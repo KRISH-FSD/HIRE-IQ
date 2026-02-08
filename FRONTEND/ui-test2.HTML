@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>AI Gradient Button</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <button class="focus-btn">
+      <span>Get Started</span>
+    </button>
+
+    <style>
+      .focus-btn {
+        position: relative;
+        padding: 15px 40px;
+        border: none;
+        border-radius: 999px;
+
+        /* Focused center gradient */
+        background: radial-gradient(
+          circle at center,
+          #8b5cf6 0%,
+          #6d28d9 40%,
+          #4c1d95 65%,
+          #312e81 100%
+        );
+
+        color: #ffffff;
+        font-size: 16px;
+        font-weight: 600;
+        letter-spacing: 0.4px;
+        cursor: pointer;
+        overflow: hidden;
+
+        box-shadow:
+          0 14px 32px rgba(76, 29, 149, 0.45),
+          inset 0 1px 0 rgba(255, 255, 255, 0.12);
+
+        transition:
+          transform 0.25s ease,
+          filter 0.25s ease;
+      }
+
+      /* Subtle highlight sweep (focus) */
+      .focus-btn::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(
+          120deg,
+          transparent,
+          rgba(255, 255, 255, 0.15),
+          transparent
+        );
+        opacity: 0;
+        transition: opacity 0.25s ease;
+      }
+
+      .focus-btn:hover {
+        transform: translateY(-2px);
+        filter: brightness(1.06);
+      }
+
+      .focus-btn:hover::before {
+        opacity: 1;
+      }
+
+      .focus-btn:active {
+        transform: translateY(0);
+        filter: brightness(0.98);
+      }
+
+      .focus-btn span {
+        position: relative;
+        z-index: 1;
+      }
+
+      .focus-btn:focus-visible {
+        outline: 2px solid #8b5cf6;
+        outline-offset: 3px;
+      }
+    </style>
+  </head>
+
+  <body></body>
+</html>
