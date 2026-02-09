@@ -1,0 +1,17 @@
+1) //ATS FRIENDLY RESUME SYSTEM
+
+User uploads resume + JD
+        ↓
+Backend receives data
+        ↓
+Resume text extraction
+        ↓
+Text cleaning (NLP)
+        ↓
+JD keyword extraction
+        ↓
+Resume vs JD comparison
+        ↓
+ATS score calculation
+        ↓
+Results sent to frontend

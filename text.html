@@ -1,0 +1,17 @@
+<!doctype html>
+<html>
+  <body>
+    <h2>ATS API Test</h2>
+
+    <form
+      action="http://127.0.0.1:5000/api/ats-check"
+      method="post"
+      enctype="multipart/form-data"
+    >
+      <input type="file" name="resume" required /><br /><br />
+      <textarea name="job_description" rows="5" cols="40" required></textarea
+      ><br /><br />
+      <button type="submit">Test ATS</button>
+    </form>
+  </body>
+</html>
