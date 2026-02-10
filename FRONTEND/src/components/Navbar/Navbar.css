@@ -31,7 +31,7 @@
   position: sticky;
   top: 18px;
 
-  z-index: 1;   /* 👈 send it back */
+  z-index: 100000000000000;   /* 👈 send it back */
 }
 
 /* LOGO */
