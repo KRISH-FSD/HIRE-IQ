@@ -2,6 +2,8 @@
 
 from flask import Flask, request, jsonify
 from flask_cors import CORS
+from flask_bcrypt import Bcrypt
+from flask_jwt_extended import JWTManager, jwt_required, get_jwt_identity
 import re
 
 # Core ATS imports
@@ -30,9 +32,42 @@ from ats_system.recruiter_logic import (
 )
 from ats_system.feedback_engine import generate_feedback, generate_verdict
 
+# DB + Auth imports
+from models import db, ATSResult
+from flask_migrate import Migrate
+from routes.auth import auth_bp
+
 app = Flask(__name__)
 CORS(app)
 
+# ─── Database & Auth Config ────────────────────────────────────
+# SQLALCHEMY_DATABASE_URI tells Flask which database to connect to.
+# Format: mysql+pymysql://username:password@host:port/database_name
+# pymysql is the Python driver that actually talks to MySQL.
+app.config["SQLALCHEMY_DATABASE_URI"] = "mysql+pymysql://root:%40Krish316208@127.0.0.1:3306/hireiq_db"
+
+# Disable a feature that sends a signal on every DB change — not needed, saves memory.
+app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+
+# Secret key used to sign JWT tokens — keep this private in production.
+app.config["JWT_SECRET_KEY"] = "hireiq-super-secret-key-change-in-production"
+
+# Attach SQLAlchemy to the Flask app — now db knows which app it belongs to.
+db.init_app(app)
+
+# Flask-Migrate bridges Flask, SQLAlchemy and Alembic (the migration engine).
+# It watches your models.py and can generate SQL to update the DB when you change it.
+Migrate(app, db)
+
+Bcrypt(app)
+JWTManager(app)
+
+# Register blueprints
+app.register_blueprint(auth_bp, url_prefix="/api/auth")
+
+# Auto-create tables if they don't exist (safety net alongside migrations)
+with app.app_context():
+    db.create_all()
 # ============================================================
 # UTILITY FUNCTIONS
 # ============================================================
@@ -50,6 +85,7 @@ def extract_years_of_experience(text):
 # ============================================================
 
 @app.route("/api/ats-check", methods=["POST"])
+@jwt_required(optional=True)
 def ats_check():
     # ---- INPUT VALIDATION ----
     resume_file = request.files.get("resume")
@@ -205,7 +241,7 @@ def ats_check():
         # ====================================================
         # STEP 12: Rich API Response
         # ====================================================
-        return jsonify({
+        result_data = {
             # --- Core Scores ---
             "ats_score": round(ats_score, 2),
             "fit_score": round(fit_score, 2),
@@ -244,7 +280,33 @@ def ats_check():
 
             # --- Resume Metadata ---
             "resume_metadata": metadata
-        })
+        }
+
+        # ====================================================
+        # STEP 13: Save to DB (only for logged-in users)
+        # ====================================================
+        current_user_id = get_jwt_identity()
+        if current_user_id:
+            try:
+                ats_entry = ATSResult(
+                    user_id=int(current_user_id),
+                    resume_filename=resume_file.filename,
+                    job_description=job_description,
+                    ats_score=round(ats_score, 2),
+                    fit_score=round(fit_score, 2),
+                    recruiter_score=round(recruiter_score, 2),
+                    verdict=verdict.get("label", "") if isinstance(verdict, dict) else str(verdict),
+                    matched_skills=sorted(matched_skills),
+                    missing_skills=sorted(missing_skills),
+                    suggestions=suggestions,
+                    full_result=result_data,
+                )
+                db.session.add(ats_entry)
+                db.session.commit()
+            except Exception:
+                db.session.rollback()
+
+        return jsonify(result_data)
 
     except Exception as e:
         return jsonify({

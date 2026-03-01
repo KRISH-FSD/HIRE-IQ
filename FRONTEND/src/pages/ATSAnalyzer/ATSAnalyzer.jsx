@@ -1,5 +1,6 @@
 import { useState, useRef } from "react";
 import Navbar from "../../components/Navbar/Navbar";
+import Footer from "../../components/Footer/Footer";
 import "./ATSAnalyzer.css";
 
 const ATSAnalyzer = () => {
@@ -55,9 +56,11 @@ const ATSAnalyzer = () => {
     formData.append("job_description", jobDescription);
 
     try {
+      const token = localStorage.getItem("hireiq_token");
       const res = await fetch("http://127.0.0.1:5000/api/ats-check", {
         method: "POST",
         body: formData,
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       const data = await res.json();
       if (data.error) {
@@ -72,7 +75,7 @@ const ATSAnalyzer = () => {
     }
   };
 
-  // ------- HELPER: Score Color -------
+  // ------- HELPERS -------
   const getScoreColor = (score) => {
     if (score >= 75) return "#22c55e";
     if (score >= 50) return "#eab308";
@@ -84,17 +87,16 @@ const ATSAnalyzer = () => {
     if (score >= 75) return "Excellent";
     if (score >= 50) return "Good";
     if (score >= 30) return "Fair";
-    return "Low";
+    return "Needs Work";
   };
 
-  // ------- HELPER: Verdict Badge -------
   const getVerdictStyle = (status) => {
     const styles = {
-      strong_match: { bg: "#dcfce7", color: "#166534", icon: "🎯" },
-      good_match: { bg: "#dbeafe", color: "#1e40af", icon: "✅" },
-      possible_fit: { bg: "#fef9c3", color: "#854d0e", icon: "🔍" },
-      weak_match: { bg: "#fee2e2", color: "#991b1b", icon: "⚠️" },
-      rejected: { bg: "#fee2e2", color: "#991b1b", icon: "❌" },
+      strong_match: { bg: "#f0fdf4", color: "#16a34a", icon: "🎯", border: "#22c55e" },
+      good_match: { bg: "#eff6ff", color: "#2563eb", icon: "✅", border: "#3b82f6" },
+      possible_fit: { bg: "#fefce8", color: "#ca8a04", icon: "🔍", border: "#eab308" },
+      weak_match: { bg: "#fef2f2", color: "#dc2626", icon: "⚠️", border: "#ef4444" },
+      rejected: { bg: "#fef2f2", color: "#dc2626", icon: "❌", border: "#ef4444" },
     };
     return styles[status] || styles.weak_match;
   };
@@ -103,6 +105,7 @@ const ATSAnalyzer = () => {
     <>
       <Navbar />
       <div className="ats-page">
+        <div className="ats-grid-bg"></div>
         <div className="ats-glow ats-glow-1"></div>
         <div className="ats-glow ats-glow-2"></div>
 
@@ -116,14 +119,13 @@ const ATSAnalyzer = () => {
             Resume <span className="gradient-text">ATS Score</span> Checker
           </h1>
           <p className="ats-subtitle">
-            Upload your resume and paste a job description to get an instant AI-powered ATS analysis
-            with skill gap insights and improvement suggestions.
+            Upload your resume and paste a job description to get an instant AI-powered
+            analysis with actionable improvement suggestions.
           </p>
         </div>
 
         {/* INPUT SECTION */}
         <div className="ats-input-section">
-          {/* FILE UPLOAD */}
           <div className="ats-card">
             <h3 className="card-title">📄 Upload Resume</h3>
             <div
@@ -157,7 +159,6 @@ const ATSAnalyzer = () => {
             </div>
           </div>
 
-          {/* JD INPUT */}
           <div className="ats-card">
             <h3 className="card-title">💼 Job Description</h3>
             <textarea
@@ -190,94 +191,85 @@ const ATSAnalyzer = () => {
         {results && (
           <div className="results-section">
 
-            {/* VERDICT BANNER */}
+            {/* VERDICT + MAIN SCORE */}
             <div
-              className="verdict-banner"
+              className="verdict-card"
               style={{
                 background: getVerdictStyle(results.verdict.status).bg,
-                color: getVerdictStyle(results.verdict.status).color,
+                borderColor: getVerdictStyle(results.verdict.status).border,
               }}
             >
-              <span className="verdict-icon">{getVerdictStyle(results.verdict.status).icon}</span>
-              <div>
-                <h2 className="verdict-label">{results.verdict.label}</h2>
-                <p className="verdict-reason">{results.verdict.reason}</p>
+              <div className="verdict-top">
+                <span className="verdict-icon">{getVerdictStyle(results.verdict.status).icon}</span>
+                <div>
+                  <h2 className="verdict-label" style={{ color: getVerdictStyle(results.verdict.status).color }}>
+                    {results.verdict.label}
+                  </h2>
+                  <p className="verdict-reason">{results.verdict.reason}</p>
+                </div>
               </div>
-              <span className="verdict-confidence">Confidence: {results.verdict.confidence}</span>
-            </div>
 
-            {/* SCORE CARDS */}
-            <div className="score-grid">
-              {[
-                { label: "ATS Score", value: results.ats_score, desc: "Keyword & skill match" },
-                { label: "Fit Score", value: results.fit_score, desc: "Overall role fitness" },
-                { label: "Recruiter Score", value: results.recruiter_score, desc: "Recruiter perspective" },
-                { label: "JD Match", value: results.jd_match_percentage, desc: "Content similarity" },
-              ].map((s, i) => (
-                <div className="score-card" key={i}>
-                  <div className="score-ring" style={{ "--score-color": getScoreColor(s.value) }}>
-                    <svg viewBox="0 0 100 100">
-                      <circle cx="50" cy="50" r="42" className="ring-bg" />
-                      <circle
-                        cx="50" cy="50" r="42"
-                        className="ring-progress"
-                        style={{ strokeDashoffset: 264 - (264 * Math.min(s.value, 100)) / 100 }}
-                      />
-                    </svg>
-                    <span className="score-value">{Math.round(s.value)}</span>
+              {/* Inline scores row */}
+              <div className="scores-inline">
+                {[
+                  { label: "ATS Score", value: results.ats_score },
+                  { label: "Fit Score", value: results.fit_score },
+                  { label: "Recruiter", value: results.recruiter_score },
+                ].map((s, i) => (
+                  <div className="score-inline" key={i}>
+                    <div className="score-circle-sm" style={{ "--sc": getScoreColor(s.value) }}>
+                      <svg viewBox="0 0 80 80">
+                        <circle cx="40" cy="40" r="34" className="ring-bg" />
+                        <circle
+                          cx="40" cy="40" r="34"
+                          className="ring-progress"
+                          style={{ strokeDashoffset: 213.6 - (213.6 * Math.min(s.value, 100)) / 100 }}
+                        />
+                      </svg>
+                      <span className="score-num">{Math.round(s.value)}</span>
+                    </div>
+                    <span className="score-inline-label">{s.label}</span>
+                    <span className="score-inline-tag" style={{ color: getScoreColor(s.value) }}>
+                      {getScoreLabel(s.value)}
+                    </span>
                   </div>
-                  <h4 className="score-label">{s.label}</h4>
-                  <p className="score-desc">{s.desc}</p>
-                  <span className="score-tag" style={{ color: getScoreColor(s.value) }}>
-                    {getScoreLabel(s.value)}
-                  </span>
-                </div>
-              ))}
-            </div>
-
-            {/* INFO CARDS ROW }
-            <div className="info-row">
-              <div className="info-card">
-                <span className="info-icon">👤</span>
-                <div>
-                  <p className="info-label">Role Level</p>
-                  <p className="info-value">{results.role_level}</p>
-                </div>
-              </div>
-              <div className="info-card">
-                <span className="info-icon">📅</span>
-                <div>
-                  <p className="info-label">Experience</p>
-                  <p className="info-value">{results.resume_years} yr (need {results.jd_years_required})</p>
-                </div>
-              </div>
-              <div className="info-card">
-                <span className="info-icon">🎓</span>
-                <div>
-                  <p className="info-label">Education</p>
-                  <p className="info-value">{results.education_level}</p>
-                </div>
-              </div>
-              <div className="info-card">
-                <span className="info-icon">📜</span>
-                <div>
-                  <p className="info-label">Certifications</p>
-                  <p className="info-value">{results.certifications?.length || 0} found</p>
-                </div>
-              </div>
-              <div className="info-card">
-                <span className="info-icon">📂</span>
-                <div>
-                  <p className="info-label">Resume Structure</p>
-                  <p className="info-value">{results.section_score}/100</p>
-                </div>
+                ))}
               </div>
             </div>
 
-            {/* SKILLS SECTION }
-            <div className="skills-section">
+            {/* QUICK STATS */}
+            <div className="quick-stats">
+              <div className="stat-chip">
+                <span className="stat-chip-icon">👤</span>
+                <span className="stat-chip-label">Role</span>
+                <span className="stat-chip-value">{results.role_level}</span>
+              </div>
+              <div className="stat-chip">
+                <span className="stat-chip-icon">📅</span>
+                <span className="stat-chip-label">Experience</span>
+                <span className="stat-chip-value">{results.resume_years} / {results.jd_years_required} yrs</span>
+              </div>
+              <div className="stat-chip">
+                <span className="stat-chip-icon">🎓</span>
+                <span className="stat-chip-label">Education</span>
+                <span className="stat-chip-value">{results.education_level}</span>
+              </div>
+              <div className="stat-chip">
+                <span className="stat-chip-icon">📊</span>
+                <span className="stat-chip-label">JD Match</span>
+                <span className="stat-chip-value">{Math.round(results.jd_match_percentage)}%</span>
+              </div>
+              <div className="stat-chip">
+                <span className="stat-chip-icon">📂</span>
+                <span className="stat-chip-label">Structure</span>
+                <span className="stat-chip-value">{results.section_score}/100</span>
+              </div>
+            </div>
+
+            {/* SKILLS — MATCHED & MISSING */}
+            <div className="skills-row">
               <div className="ats-card skills-card">
-                <h3 className="card-title">✅ Matched Skills ({results.matched_skills?.length || 0})</h3>
+                <h3 className="card-title">✅ Matched Skills <span className="skill-count">{results.matched_skills?.length || 0}</span></h3>
                 <div className="skill-tags">
                   {results.matched_skills?.map((s, i) => (
                     <span key={i} className="skill-tag matched">{s}</span>
@@ -288,7 +280,7 @@ const ATSAnalyzer = () => {
                 </div>
               </div>
               <div className="ats-card skills-card">
-                <h3 className="card-title">❌ Missing Skills ({results.missing_skills?.length || 0})</h3>
+                <h3 className="card-title">❌ Missing Skills <span className="skill-count miss">{results.missing_skills?.length || 0}</span></h3>
                 <div className="skill-tags">
                   {results.missing_skills?.map((s, i) => (
                     <span key={i} className="skill-tag missing">{s}</span>
@@ -300,79 +292,15 @@ const ATSAnalyzer = () => {
               </div>
             </div>
 
-            {/* CATEGORY BREAKDOWN }
-            {results.category_breakdown && Object.keys(results.category_breakdown).length > 0 && (
-              <div className="ats-card">
-                <h3 className="card-title">📊 Category Breakdown</h3>
-                <div className="category-grid">
-                  {Object.entries(results.category_breakdown).map(([cat, detail], i) => (
-                    <div className="category-item" key={i}>
-                      <div className="cat-header">
-                        <span className="cat-name">{cat.replace(/_/g, " ")}</span>
-                        <span className="cat-pct" style={{ color: getScoreColor(detail.match_ratio) }}>
-                          {detail.match_ratio}%
-                        </span>
-                      </div>
-                      <div className="cat-bar-bg">
-                        <div
-                          className="cat-bar-fill"
-                          style={{
-                            width: `${Math.min(detail.match_ratio, 100)}%`,
-                            background: getScoreColor(detail.match_ratio),
-                          }}
-                        />
-                      </div>
-                      <div className="cat-skills">
-                        {detail.matched?.map((s, j) => (
-                          <span key={j} className="skill-tag matched small">{s}</span>
-                        ))}
-                        {detail.missing?.map((s, j) => (
-                          <span key={j} className="skill-tag missing small">{s}</span>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* PENALTIES & BONUSES }
-            {(Object.keys(results.penalties || {}).length > 0 || Object.keys(results.bonuses || {}).length > 0) && (
-              <div className="adjustments-row">
-                {Object.keys(results.penalties || {}).length > 0 && (
-                  <div className="ats-card adj-card">
-                    <h3 className="card-title">⚠️ Penalties</h3>
-                    {Object.entries(results.penalties).map(([k, v], i) => (
-                      <div key={i} className="adj-item penalty">
-                        <span>{k.replace(/_/g, " ")}</span>
-                        <span>-{v} pts</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {Object.keys(results.bonuses || {}).length > 0 && (
-                  <div className="ats-card adj-card">
-                    <h3 className="card-title">🌟 Bonuses</h3>
-                    {Object.entries(results.bonuses).map(([k, v], i) => (
-                      <div key={i} className="adj-item bonus">
-                        <span>{k.replace(/_/g, " ")}</span>
-                        <span>+{v} pts</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* SUGGESTIONS }
+            {/* SUGGESTIONS */}
             {results.suggestions && results.suggestions.length > 0 && (
               <div className="ats-card">
-                <h3 className="card-title">💡 Improvement Suggestions</h3>
+                <h3 className="card-title">💡 How to Improve</h3>
                 <div className="suggestions-list">
                   {results.suggestions.map((tip, i) => (
                     <div key={i} className={`suggestion-item priority-${tip.priority}`}>
                       <div className="sug-header">
-                        <span className={`priority-badge ${tip.priority}`}>{tip.priority}</span>
+                        <span className={`priority-dot ${tip.priority}`} />
                         <span className="sug-category">{tip.category}</span>
                       </div>
                       <p className="sug-message">{tip.message}</p>
@@ -381,11 +309,12 @@ const ATSAnalyzer = () => {
                   ))}
                 </div>
               </div>
-            )*/}
+            )}
 
           </div>
         )}
       </div>
+      <Footer />
     </>
   );
 };
