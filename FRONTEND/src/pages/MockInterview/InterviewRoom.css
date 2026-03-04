@@ -1,0 +1,951 @@
+/* ============================================
+   INTERVIEW ROOM — Modern White Mode
+   Uses Scene3D for 3D animated background
+   ============================================ */
+
+.ir-page {
+    position: relative;
+    min-height: 100vh;
+    padding: 90px 3% 40px;
+    overflow: hidden;
+    background: #fafbff;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+/* ─── LAYOUT ─── */
+.ir-layout {
+    display: grid;
+    grid-template-columns: 380px 1fr;
+    gap: 24px;
+    max-width: 1380px;
+    margin: 0 auto;
+    position: relative;
+    z-index: 2;
+}
+
+/* ─── LEFT PANEL ─── */
+.ir-left {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    position: sticky;
+    top: 100px;
+    align-self: start;
+}
+
+/* ═══════════════════════════════════════════
+   WEBCAM CONTAINER — Modern Frame
+   ═══════════════════════════════════════════ */
+.ir-webcam-container {
+    position: relative;
+    border-radius: 22px;
+    overflow: hidden;
+    background: #0f0a1e;
+    border: 2px solid rgba(124, 58, 237, 0.18);
+    box-shadow:
+        0 12px 40px rgba(124, 58, 237, 0.1),
+        0 0 0 1px rgba(124, 58, 237, 0.05);
+    aspect-ratio: 4 / 3;
+    transition: all 0.35s;
+}
+
+.ir-webcam-container:hover {
+    border-color: rgba(124, 58, 237, 0.3);
+    box-shadow:
+        0 16px 50px rgba(124, 58, 237, 0.14),
+        0 0 0 1px rgba(124, 58, 237, 0.1);
+}
+
+.ir-webcam-video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    border-radius: 20px;
+}
+
+/* ─── Connection Badge ─── */
+.ir-connection-badge {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 700;
+    backdrop-filter: blur(12px);
+    z-index: 10;
+}
+
+.ir-connection-badge.connected {
+    background: rgba(34, 197, 94, 0.2);
+    border: 1px solid rgba(34, 197, 94, 0.3);
+    color: #4ade80;
+}
+
+.ir-connection-badge.disconnected {
+    background: rgba(239, 68, 68, 0.2);
+    border: 1px solid rgba(239, 68, 68, 0.3);
+    color: #f87171;
+}
+
+.conn-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+}
+
+.connected .conn-dot {
+    background: #22c55e;
+    box-shadow: 0 0 8px #22c55e;
+    animation: connPulse 2s ease infinite;
+}
+
+.disconnected .conn-dot {
+    background: #ef4444;
+}
+
+@keyframes connPulse {
+
+    0%,
+    100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0.4;
+    }
+}
+
+.conn-text {
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+/* ─── Emotion Badge ─── */
+.ir-emotion-badge {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    background: rgba(0, 0, 0, 0.65);
+    backdrop-filter: blur(14px);
+    border-radius: 14px;
+    border: 2px solid;
+    z-index: 10;
+}
+
+.emotion-emoji {
+    font-size: 22px;
+}
+
+.emotion-info {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.emotion-text {
+    font-size: 12px;
+    font-weight: 800;
+    text-transform: capitalize;
+}
+
+.emotion-conf {
+    font-size: 10px;
+    color: rgba(255, 255, 255, 0.55);
+    font-weight: 600;
+}
+
+/* ─── Eye Contact ─── */
+.ir-eye-indicator {
+    position: absolute;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 5px 14px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    backdrop-filter: blur(10px);
+    z-index: 10;
+    transition: all 0.3s;
+}
+
+.ir-eye-indicator.good {
+    background: rgba(34, 197, 94, 0.2);
+    border: 1px solid rgba(34, 197, 94, 0.3);
+    color: #4ade80;
+}
+
+.ir-eye-indicator.warn {
+    background: rgba(239, 68, 68, 0.2);
+    border: 1px solid rgba(239, 68, 68, 0.3);
+    color: #f87171;
+    animation: eyeWarn 1.5s ease infinite;
+}
+
+@keyframes eyeWarn {
+
+    0%,
+    100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0.6;
+    }
+}
+
+/* ─── Recording ─── */
+.ir-rec-indicator {
+    position: absolute;
+    bottom: 10px;
+    right: 10px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    background: rgba(239, 68, 68, 0.25);
+    border: 1px solid rgba(239, 68, 68, 0.4);
+    border-radius: 999px;
+    color: #f87171;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    z-index: 10;
+}
+
+.rec-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #ef4444;
+    animation: recPulse 1s ease infinite;
+}
+
+@keyframes recPulse {
+
+    0%,
+    100% {
+        opacity: 1;
+        transform: scale(1);
+    }
+
+    50% {
+        opacity: 0.3;
+        transform: scale(0.8);
+    }
+}
+
+/* ═══════════════════════════════════════════
+   LIVE STATS PANEL — Compact Modern
+   ═══════════════════════════════════════════ */
+.ir-live-stats {
+    background: rgba(255, 255, 255, 0.85);
+    backdrop-filter: blur(24px);
+    border: 1px solid rgba(124, 58, 237, 0.1);
+    border-radius: 20px;
+    padding: 22px;
+    box-shadow: 0 4px 20px rgba(124, 58, 237, 0.04);
+    transition: all 0.3s;
+    position: relative;
+    overflow: hidden;
+}
+
+.ir-live-stats::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 15%;
+    right: 15%;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(124, 58, 237, 0.2), transparent);
+}
+
+.ir-live-stats:hover {
+    border-color: rgba(124, 58, 237, 0.2);
+    box-shadow: 0 8px 30px rgba(124, 58, 237, 0.08);
+}
+
+.stats-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #312e81;
+    margin-bottom: 14px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.stats-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.stat-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.stat-gauge {
+    flex-direction: column;
+    align-items: center;
+    padding: 6px 0;
+}
+
+.gauge-container {
+    position: relative;
+    width: 120px;
+    height: 65px;
+}
+
+.gauge-svg {
+    width: 100%;
+    height: 100%;
+}
+
+.gauge-value {
+    position: absolute;
+    bottom: 2px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 22px;
+    font-weight: 800;
+    color: #312e81;
+}
+
+.stat-gauge .stat-label {
+    font-size: 11px;
+    color: #6b7280;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-top: 4px;
+}
+
+.stat-label {
+    font-size: 12px;
+    color: #6b7280;
+    font-weight: 600;
+    min-width: 80px;
+}
+
+.stat-bar-container {
+    flex: 1;
+    height: 7px;
+    background: rgba(124, 58, 237, 0.08);
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.stat-bar {
+    height: 100%;
+    border-radius: 999px;
+    transition: width 0.5s ease;
+}
+
+.stat-value {
+    font-size: 13px;
+    font-weight: 800;
+    color: #312e81;
+    min-width: 44px;
+    text-align: right;
+}
+
+.stat-wpm small {
+    font-size: 10px;
+    font-weight: 500;
+    color: #9ca3af;
+}
+
+.stat-warning {
+    color: #ef4444 !important;
+}
+
+/* ─── RIGHT PANEL ─── */
+.ir-right {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+/* ─── Progress bar ─── */
+.ir-progress-bar {
+    background: rgba(255, 255, 255, 0.85);
+    backdrop-filter: blur(24px);
+    border: 1px solid rgba(124, 58, 237, 0.1);
+    border-radius: 18px;
+    padding: 16px 22px;
+    box-shadow: 0 2px 12px rgba(124, 58, 237, 0.04);
+    position: relative;
+    overflow: hidden;
+}
+
+.ir-progress-bar::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 20%;
+    right: 20%;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(124, 58, 237, 0.2), transparent);
+}
+
+.progress-info {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 10px;
+}
+
+.progress-text {
+    font-size: 14px;
+    font-weight: 700;
+    color: #312e81;
+}
+
+.progress-role {
+    font-size: 12px;
+    color: #9ca3af;
+    font-weight: 500;
+}
+
+.progress-track {
+    height: 5px;
+    background: rgba(124, 58, 237, 0.08);
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #7c3aed, #a78bfa);
+    border-radius: 999px;
+    transition: width 0.5s ease;
+}
+
+/* ─── Question card ─── */
+.ir-question-card {
+    background: rgba(255, 255, 255, 0.88);
+    backdrop-filter: blur(24px);
+    border: 1px solid rgba(124, 58, 237, 0.12);
+    border-radius: 24px;
+    padding: 32px;
+    box-shadow: 0 4px 24px rgba(124, 58, 237, 0.06);
+    position: relative;
+    overflow: hidden;
+}
+
+.ir-question-card::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 12%;
+    right: 12%;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, rgba(124, 58, 237, 0.25), transparent);
+}
+
+.question-number {
+    display: inline-block;
+    padding: 6px 16px;
+    background: linear-gradient(135deg, #7c3aed, #8b5cf6);
+    color: white;
+    font-size: 12px;
+    font-weight: 700;
+    border-radius: 999px;
+    margin-bottom: 14px;
+    box-shadow: 0 4px 14px rgba(124, 58, 237, 0.2);
+    letter-spacing: 0.3px;
+}
+
+.question-text {
+    font-size: 20px;
+    font-weight: 700;
+    color: #1e1b4b;
+    line-height: 1.5;
+    margin: 0 0 20px;
+}
+
+/* Timer */
+.ir-timer {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.timer-bar {
+    flex: 1;
+    height: 7px;
+    background: rgba(124, 58, 237, 0.08);
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.timer-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #7c3aed, #a78bfa);
+    border-radius: 999px;
+    transition: width 1s linear;
+}
+
+.timer-bar.timer-warning .timer-fill {
+    background: linear-gradient(90deg, #eab308, #facc15);
+}
+
+.timer-bar.timer-danger .timer-fill {
+    background: linear-gradient(90deg, #ef4444, #f87171);
+    animation: timerPulse 0.5s ease infinite;
+}
+
+@keyframes timerPulse {
+
+    0%,
+    100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0.6;
+    }
+}
+
+.timer-text {
+    font-size: 15px;
+    font-weight: 800;
+    color: #312e81;
+    min-width: 55px;
+}
+
+.timer-red {
+    color: #ef4444 !important;
+    animation: timerPulse 0.5s ease infinite;
+}
+
+/* ═══════════════════════════════════════════
+   CONTROLS
+   ═══════════════════════════════════════════ */
+.ir-controls {
+    display: flex;
+    justify-content: center;
+    gap: 14px;
+}
+
+.ir-record-btn {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 15px 40px;
+    border-radius: 16px;
+    border: none;
+    cursor: pointer;
+    background: linear-gradient(135deg, #7c3aed, #8b5cf6);
+    color: white;
+    font-size: 15px;
+    font-weight: 700;
+    box-shadow: 0 8px 26px rgba(124, 58, 237, 0.3);
+    font-family: inherit;
+    transition: all 0.3s;
+    position: relative;
+    overflow: hidden;
+}
+
+.ir-record-btn::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.1) 50%, transparent 70%);
+    transform: translateX(-100%);
+    transition: transform 0.5s;
+}
+
+.ir-record-btn:hover::before {
+    transform: translateX(100%);
+}
+
+.ir-record-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 36px rgba(124, 58, 237, 0.4);
+}
+
+.record-dot {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: #ef4444;
+    animation: recordPulse 1.5s ease infinite;
+}
+
+@keyframes recordPulse {
+
+    0%,
+    100% {
+        opacity: 1;
+        transform: scale(1);
+    }
+
+    50% {
+        opacity: 0.5;
+        transform: scale(0.8);
+    }
+}
+
+.ir-stop-btn {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 15px 40px;
+    border-radius: 16px;
+    border: none;
+    cursor: pointer;
+    background: linear-gradient(135deg, #dc2626, #ef4444);
+    color: white;
+    font-size: 15px;
+    font-weight: 700;
+    box-shadow: 0 8px 26px rgba(239, 68, 68, 0.3);
+    font-family: inherit;
+    transition: all 0.3s;
+}
+
+.ir-stop-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 36px rgba(239, 68, 68, 0.4);
+}
+
+.stop-square {
+    width: 11px;
+    height: 11px;
+    border-radius: 3px;
+    background: white;
+}
+
+.ir-submitting {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: #6d28d9;
+    font-weight: 600;
+    font-size: 15px;
+}
+
+/* ═══════════════════════════════════════════
+   FEEDBACK CARD
+   ═══════════════════════════════════════════ */
+.ir-feedback-card {
+    background: rgba(255, 255, 255, 0.9);
+    backdrop-filter: blur(24px);
+    border: 1px solid rgba(34, 197, 94, 0.2);
+    border-radius: 22px;
+    padding: 28px;
+    box-shadow: 0 4px 24px rgba(34, 197, 94, 0.06);
+    position: relative;
+    overflow: hidden;
+}
+
+.ir-feedback-card::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 15%;
+    right: 15%;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, rgba(34, 197, 94, 0.3), transparent);
+}
+
+.feedback-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: #312e81;
+    margin-bottom: 14px;
+}
+
+.feedback-scores {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+}
+
+.fb-score {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 14px 10px;
+    background: rgba(124, 58, 237, 0.04);
+    border-radius: 14px;
+    min-width: 75px;
+    transition: all 0.3s;
+}
+
+.fb-score:hover {
+    background: rgba(124, 58, 237, 0.08);
+    transform: translateY(-2px);
+}
+
+.fb-score.overall {
+    background: linear-gradient(135deg, rgba(124, 58, 237, 0.08), rgba(139, 92, 246, 0.06));
+    border: 1px solid rgba(124, 58, 237, 0.15);
+}
+
+.fb-label {
+    font-size: 10px;
+    color: #6b7280;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+}
+
+.fb-value {
+    font-size: 22px;
+    font-weight: 800;
+    color: #312e81;
+    margin-top: 3px;
+}
+
+.feedback-text {
+    font-size: 14px;
+    color: #4b5563;
+    line-height: 1.6;
+    padding: 14px;
+    background: rgba(124, 58, 237, 0.03);
+    border-radius: 12px;
+    border-left: 3px solid #7c3aed;
+    margin-bottom: 10px;
+}
+
+.feedback-facial-summary {
+    display: flex;
+    gap: 14px;
+    padding: 10px 14px;
+    background: rgba(124, 58, 237, 0.04);
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #4c1d95;
+    flex-wrap: wrap;
+}
+
+.ir-next-actions {
+    margin-top: 18px;
+    display: flex;
+    justify-content: center;
+}
+
+.ir-next-btn {
+    padding: 14px 36px;
+    border-radius: 16px;
+    border: none;
+    cursor: pointer;
+    background: linear-gradient(135deg, #7c3aed, #8b5cf6);
+    color: white;
+    font-size: 15px;
+    font-weight: 700;
+    box-shadow: 0 6px 20px rgba(124, 58, 237, 0.25);
+    transition: all 0.2s;
+    font-family: inherit;
+}
+
+.ir-next-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 30px rgba(124, 58, 237, 0.35);
+}
+
+.ir-finish-btn {
+    padding: 14px 36px;
+    border-radius: 16px;
+    border: none;
+    cursor: pointer;
+    background: linear-gradient(135deg, #059669, #10b981);
+    color: white;
+    font-size: 15px;
+    font-weight: 700;
+    box-shadow: 0 6px 20px rgba(16, 185, 129, 0.25);
+    transition: all 0.2s;
+    font-family: inherit;
+}
+
+.ir-finish-btn:hover:not(:disabled) {
+    transform: translateY(-2px);
+}
+
+.ir-finish-btn:disabled {
+    opacity: 0.7;
+    cursor: not-allowed;
+}
+
+.ir-end-early {
+    align-self: center;
+    padding: 10px 22px;
+    border: 1.5px solid rgba(239, 68, 68, 0.2);
+    border-radius: 12px;
+    background: rgba(239, 68, 68, 0.04);
+    color: #dc2626;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.3s;
+    font-family: inherit;
+}
+
+.ir-end-early:hover {
+    background: rgba(239, 68, 68, 0.1);
+    border-color: rgba(239, 68, 68, 0.3);
+}
+
+/* ═══════════════════════════════════════════
+   LOADING / ERROR
+   ═══════════════════════════════════════════ */
+.ir-loading {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 60vh;
+    gap: 16px;
+    position: relative;
+    z-index: 2;
+}
+
+.ir-loading h2 {
+    font-size: 24px;
+    color: #312e81;
+    font-weight: 800;
+}
+
+.ir-loading p {
+    font-size: 14px;
+    color: #9ca3af;
+}
+
+.ir-loading-spinner {
+    width: 48px;
+    height: 48px;
+    border: 4px solid rgba(124, 58, 237, 0.15);
+    border-top-color: #7c3aed;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+}
+
+.ir-loading-spinner.small {
+    width: 20px;
+    height: 20px;
+    border-width: 2px;
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.ir-error-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.4);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+}
+
+.ir-error-card {
+    background: white;
+    border-radius: 22px;
+    padding: 36px;
+    text-align: center;
+    max-width: 400px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.15);
+}
+
+.ir-error-card span {
+    font-size: 40px;
+}
+
+.ir-error-card p {
+    font-size: 15px;
+    color: #4b5563;
+    margin: 12px 0 20px;
+}
+
+.ir-error-card button {
+    padding: 10px 28px;
+    border: none;
+    border-radius: 12px;
+    background: #7c3aed;
+    color: white;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+}
+
+/* ═══════════════════════════════════════════
+   RESPONSIVE
+   ═══════════════════════════════════════════ */
+@media (max-width: 1024px) {
+    .ir-layout {
+        grid-template-columns: 1fr;
+    }
+
+    .ir-left {
+        position: static;
+        flex-direction: row;
+        gap: 14px;
+    }
+
+    .ir-webcam-container {
+        flex: 1;
+        aspect-ratio: 16 / 9;
+    }
+
+    .ir-live-stats {
+        flex: 1;
+    }
+}
+
+@media (max-width: 700px) {
+    .ir-page {
+        padding: 80px 3% 32px;
+    }
+
+    .ir-left {
+        flex-direction: column;
+    }
+
+    .question-text {
+        font-size: 17px;
+    }
+
+    .feedback-scores {
+        flex-wrap: wrap;
+    }
+
+    .fb-score {
+        min-width: 70px;
+    }
+
+    .ir-record-btn,
+    .ir-stop-btn {
+        width: 100%;
+        justify-content: center;
+    }
+
+    .ir-emotion-badge {
+        padding: 6px 10px;
+    }
+
+    .emotion-emoji {
+        font-size: 18px;
+    }
+
+    .emotion-text {
+        font-size: 11px;
+    }
+}

@@ -50,59 +50,6 @@
   }
 }
 
-/* ─── Decorative Orbs (Scroll Parallax) ─── */
-.hero-orb {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(80px);
-  pointer-events: none;
-  z-index: 0;
-  will-change: transform;
-  transform: translateY(calc(var(--scroll-y, 0) * -0.25px));
-  transition: transform 0.1s linear;
-}
-
-.hero-orb-1 {
-  width: 450px;
-  height: 450px;
-  top: -8%;
-  left: -8%;
-  background: radial-gradient(circle, rgba(124, 58, 237, 0.3), rgba(139, 92, 246, 0.12), transparent 70%);
-  animation: orbFloat 8s ease-in-out infinite;
-}
-
-.hero-orb-2 {
-  width: 400px;
-  height: 400px;
-  bottom: 0;
-  right: -5%;
-  background: radial-gradient(circle, rgba(167, 139, 250, 0.25), rgba(196, 181, 253, 0.1), transparent 70%);
-  animation: orbFloat 10s ease-in-out infinite 2s;
-}
-
-.hero-orb-3 {
-  width: 220px;
-  height: 220px;
-  top: 20%;
-  right: 30%;
-  background: radial-gradient(circle, rgba(139, 92, 246, 0.2), transparent 70%);
-  animation: orbFloat 7s ease-in-out infinite 4s;
-}
-
-@keyframes orbFloat {
-
-  0%,
-  100% {
-    transform: translate(0, 0) scale(1);
-    opacity: 0.7;
-  }
-
-  50% {
-    transform: translate(20px, -15px) scale(1.12);
-    opacity: 1;
-  }
-}
-
 /* ─── Content Layout ─── */
 .hero-content {
   position: relative;
@@ -704,7 +651,7 @@
   }
 }
 
-/* ─── Trust Section (below the fold) ─── */
+/* ─── Trust Section ─── */
 .trust-section {
   position: relative;
   z-index: 5;
@@ -754,7 +701,6 @@
   }
 }
 
-/* Logo items inside marquee */
 .trust-logo-item {
   display: flex;
   align-items: center;
@@ -779,24 +725,7 @@
   object-fit: contain;
 }
 
-/* Fallback text logos */
-.trust-logo {
-  font-size: 17px;
-  font-weight: 700;
-  color: rgba(30, 27, 75, 0.15);
-  letter-spacing: 1.5px;
-  transition: color 0.3s ease;
-  cursor: default;
-  user-select: none;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.trust-logo:hover {
-  color: rgba(124, 58, 237, 0.4);
-}
-
-/* ─── Scroll Indicator (bottom-right) ─── */
+/* ─── Scroll Indicator ─── */
 .hero-scroll-indicator {
   position: absolute;
   bottom: 28px;
@@ -849,7 +778,7 @@
   letter-spacing: 1.5px;
 }
 
-/* ─── Animations ─── */
+/* ─── Shared Animations ─── */
 @keyframes fadeSlideDown {
   from {
     opacity: 0;
@@ -874,9 +803,258 @@
   }
 }
 
-/* ============================================
+/* ════════════════════════════════════════════
+   SCROLL REVEAL — shared animation
+   ════════════════════════════════════════════ */
+.scroll-reveal {
+  opacity: 0;
+  transform: translateY(30px);
+  transition: opacity 0.7s cubic-bezier(0.4, 0, 0.2, 1),
+    transform 0.7s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.scroll-reveal.revealed {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* ════════════════════════════════════════════
+   WHAT WE OFFER — Features Section
+   ════════════════════════════════════════════ */
+.home-features-section {
+  position: relative;
+  padding: 100px 0 80px;
+  background: #fafbff;
+  overflow: hidden;
+}
+
+.home-section-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 5%;
+  position: relative;
+  z-index: 2;
+}
+
+.home-section-header {
+  text-align: center;
+  margin-bottom: 52px;
+}
+
+.home-section-badge {
+  display: inline-block;
+  padding: 8px 20px;
+  background: rgba(124, 58, 237, 0.07);
+  border: 1px solid rgba(124, 58, 237, 0.15);
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #7c3aed;
+  margin-bottom: 18px;
+}
+
+.home-section-title {
+  font-size: 42px;
+  font-weight: 900;
+  color: #1e1b4b;
+  margin: 0 0 14px;
+  letter-spacing: -1.5px;
+}
+
+.home-gradient-text {
+  background: linear-gradient(135deg, #7c3aed, #8b5cf6, #a78bfa);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-size: 200% 200%;
+  animation: gradientShift 4s ease infinite;
+}
+
+@keyframes gradientShift {
+
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+.home-section-desc {
+  font-size: 16px;
+  color: #6b7280;
+  margin: 0;
+  line-height: 1.6;
+}
+
+/* ─── Features Grid ─── */
+.home-features-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 24px;
+}
+
+.home-feature-card {
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(124, 58, 237, 0.08);
+  border-radius: 24px;
+  padding: 36px 28px 32px;
+  position: relative;
+  overflow: hidden;
+  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.home-feature-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 20%;
+  right: 20%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--accent, #7c3aed), transparent);
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.home-feature-card:hover {
+  transform: translateY(-8px);
+  border-color: rgba(124, 58, 237, 0.22);
+  box-shadow: 0 20px 50px rgba(124, 58, 237, 0.1);
+}
+
+.home-feature-card:hover::before {
+  opacity: 0.6;
+}
+
+.home-feature-icon-wrap {
+  width: 60px;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.08), rgba(139, 92, 246, 0.04));
+  margin-bottom: 20px;
+}
+
+.home-feature-icon {
+  font-size: 30px;
+}
+
+.home-feature-title {
+  font-size: 20px;
+  font-weight: 800;
+  color: #1e1b4b;
+  margin: 0 0 10px;
+}
+
+.home-feature-desc {
+  font-size: 14px;
+  color: #6b7280;
+  line-height: 1.65;
+  margin: 0 0 20px;
+}
+
+.home-feature-link {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent, #7c3aed);
+  text-decoration: none;
+  transition: all 0.2s;
+}
+
+.home-feature-link:hover {
+  letter-spacing: 0.5px;
+}
+
+/* ════════════════════════════════════════════
+   HOW IT WORKS — Steps Section
+   ════════════════════════════════════════════ */
+.home-steps-section {
+  position: relative;
+  padding: 80px 0 100px;
+  background: linear-gradient(180deg, #fafbff 0%, #f3edff 100%);
+  overflow: hidden;
+}
+
+.home-steps-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 28px;
+  position: relative;
+}
+
+/* Connecting line behind cards */
+.home-steps-grid::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 10%;
+  right: 10%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(124, 58, 237, 0.12), rgba(124, 58, 237, 0.12), transparent);
+  z-index: 0;
+}
+
+.home-step-card {
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(124, 58, 237, 0.08);
+  border-radius: 24px;
+  padding: 36px 28px;
+  text-align: center;
+  position: relative;
+  z-index: 1;
+  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.home-step-card:hover {
+  transform: translateY(-6px);
+  border-color: rgba(124, 58, 237, 0.2);
+  box-shadow: 0 16px 40px rgba(124, 58, 237, 0.08);
+}
+
+.home-step-num {
+  font-size: 14px;
+  font-weight: 900;
+  color: white;
+  background: linear-gradient(135deg, #7c3aed, #8b5cf6);
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 16px;
+  box-shadow: 0 6px 18px rgba(124, 58, 237, 0.25);
+}
+
+.home-step-icon {
+  font-size: 38px;
+  display: block;
+  margin-bottom: 14px;
+}
+
+.home-step-title {
+  font-size: 18px;
+  font-weight: 800;
+  color: #1e1b4b;
+  margin: 0 0 10px;
+}
+
+.home-step-desc {
+  font-size: 14px;
+  color: #6b7280;
+  line-height: 1.65;
+  margin: 0;
+}
+
+/* ════════════════════════════════════════════
    RESPONSIVE — TABLET (≤ 960px)
-   ============================================ */
+   ════════════════════════════════════════════ */
 @media (max-width: 960px) {
   .hero-page {
     padding: 110px 5% 0;
@@ -941,32 +1119,31 @@
     right: 0;
   }
 
-  .hero-orb-1 {
-    width: 280px;
-    height: 280px;
-  }
-
-  .hero-orb-2 {
-    width: 220px;
-    height: 220px;
-  }
-
-  .hero-orb-3 {
-    display: none;
-  }
-
-  .trust-logos {
-    gap: 24px;
-  }
-
   .hero-scroll-indicator {
     display: none;
   }
+
+  .home-features-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .home-steps-grid {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+
+  .home-steps-grid::before {
+    display: none;
+  }
+
+  .home-section-title {
+    font-size: 34px;
+  }
 }
 
-/* ============================================
+/* ════════════════════════════════════════════
    RESPONSIVE — MOBILE (≤ 600px)
-   ============================================ */
+   ════════════════════════════════════════════ */
 @media (max-width: 600px) {
   .hero-page {
     padding: 100px 4% 0;
@@ -1028,15 +1205,23 @@
     max-width: 280px;
   }
 
-  .trust-logos {
-    gap: 14px;
+  .home-features-grid {
+    grid-template-columns: 1fr;
   }
 
-  .trust-logo {
-    font-size: 14px;
+  .home-feature-card {
+    padding: 28px 22px;
   }
 
-  .hero-orb {
-    display: none;
+  .home-section-title {
+    font-size: 28px;
+  }
+
+  .home-features-section {
+    padding: 60px 0 50px;
+  }
+
+  .home-steps-section {
+    padding: 50px 0 60px;
   }
 }

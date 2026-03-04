@@ -1,7 +1,16 @@
 import { useState, useRef } from "react";
+import { motion } from "framer-motion";
 import Navbar from "../../components/Navbar/Navbar";
 import Footer from "../../components/Footer/Footer";
+import Scene3D from "../../components/Scene3D/Scene3D";
 import "./ATSAnalyzer.css";
+
+const ATS_FEATURES = [
+  { icon: "🎯", title: "ATS Score", desc: "Know your resume's compatibility score" },
+  { icon: "🔍", title: "Skill Gap Analysis", desc: "Find missing keywords & skills" },
+  { icon: "📊", title: "Detailed Breakdown", desc: "Section-by-section quality metrics" },
+  { icon: "💡", title: "Smart Suggestions", desc: "AI-generated improvement tips" },
+];
 
 const ATSAnalyzer = () => {
   const [resume, setResume] = useState(null);
@@ -101,91 +110,225 @@ const ATSAnalyzer = () => {
     return styles[status] || styles.weak_match;
   };
 
+  // Letter animation
+  const letterVariants = {
+    hidden: { opacity: 0, y: 18 },
+    visible: (i) => ({
+      opacity: 1, y: 0,
+      transition: { delay: i * 0.035, duration: 0.45, ease: "easeOut" },
+    }),
+  };
+
+  const heroText = "ATS Resume Analyzer";
+
   return (
     <>
       <Navbar />
       <div className="ats-page">
-        <div className="ats-grid-bg"></div>
-        <div className="ats-glow ats-glow-1"></div>
-        <div className="ats-glow ats-glow-2"></div>
+        <Scene3D />
 
-        {/* HEADER */}
-        <div className="ats-header">
-          <div className="ats-badges">
-            <span className="badge badge-purple">ATS Analyzer</span>
-            <span className="badge badge-blue">AI-Powered</span>
-          </div>
-          <h1 className="ats-title">
-            Resume <span className="gradient-text">ATS Score</span> Checker
-          </h1>
-          <p className="ats-subtitle">
-            Upload your resume and paste a job description to get an instant AI-powered
-            analysis with actionable improvement suggestions.
-          </p>
-        </div>
-
-        {/* INPUT SECTION */}
-        <div className="ats-input-section">
-          <div className="ats-card">
-            <h3 className="card-title">📄 Upload Resume</h3>
-            <div
-              className={`drop-zone ${dragActive ? "drop-active" : ""} ${resume ? "has-file" : ""}`}
-              onDragEnter={handleDrag}
-              onDragOver={handleDrag}
-              onDragLeave={handleDrag}
-              onDrop={handleDrop}
-              onClick={() => fileInputRef.current?.click()}
-            >
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".pdf,.docx,.txt"
-                onChange={handleFileChange}
-                hidden
-              />
-              {resume ? (
-                <div className="file-info">
-                  <span className="file-icon">📎</span>
-                  <span className="file-name">{resume.name}</span>
-                  <button className="remove-file" onClick={(e) => { e.stopPropagation(); removeFile(); }}>✕</button>
-                </div>
-              ) : (
-                <div className="drop-content">
-                  <span className="upload-icon">⬆️</span>
-                  <p>Drag & drop your resume here</p>
-                  <span className="drop-hint">or click to browse • PDF, DOCX, TXT</span>
-                </div>
-              )}
+        {/* ═══════════════════════════════════════
+            HERO SECTION
+        ═══════════════════════════════════════ */}
+        <section className="ats-hero">
+          <motion.div
+            className="ats-hero-content"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.7 }}
+          >
+            <div className="ats-badges">
+              <motion.span className="badge badge-purple"
+                initial={{ opacity: 0, scale: 0.8 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ delay: 0.3 }}
+              >✨ ATS Analyzer</motion.span>
+              <motion.span className="badge badge-blue"
+                initial={{ opacity: 0, scale: 0.8 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ delay: 0.4 }}
+              >🤖 AI-Powered</motion.span>
             </div>
+
+            <h1 className="ats-hero-title">
+              {heroText.split("").map((char, i) => (
+                <motion.span
+                  key={i}
+                  custom={i}
+                  variants={letterVariants}
+                  initial="hidden"
+                  animate="visible"
+                  className={char === " " ? "space" : ""}
+                >
+                  {char === " " ? "\u00A0" : char}
+                </motion.span>
+              ))}
+            </h1>
+
+            <motion.p className="ats-hero-subtitle"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.8, duration: 0.5 }}
+            >
+              Upload your resume and paste a job description to get an instant AI-powered
+              analysis with actionable improvement suggestions.
+            </motion.p>
+
+            <motion.a href="#upload" className="ats-hero-cta-btn"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 1, duration: 0.4 }}
+            >
+              <span>Start Analyzing</span>
+              <span className="cta-arrow">→</span>
+            </motion.a>
+          </motion.div>
+
+          {/* Hero right — floating 3D card mockup */}
+          <motion.div
+            className="ats-hero-visual"
+            initial={{ opacity: 0, x: 30, rotateY: -10 }}
+            animate={{ opacity: 1, x: 0, rotateY: 0 }}
+            transition={{ delay: 0.5, duration: 0.9, ease: "easeOut" }}
+          >
+            <div className="ats-mockup-card">
+              <div className="ats-mockup-header">
+                <div className="ats-mockup-dots"><span></span><span></span><span></span></div>
+                <span className="ats-mockup-title">ATS Report</span>
+              </div>
+              <div className="ats-mockup-body">
+                <div className="ats-mockup-score">
+                  <svg viewBox="0 0 100 100" className="ats-mockup-ring">
+                    <circle cx="50" cy="50" r="40" fill="none" stroke="#f3f4f6" strokeWidth="6" />
+                    <circle cx="50" cy="50" r="40" fill="none" stroke="url(#gradient)" strokeWidth="6"
+                      strokeLinecap="round" strokeDasharray="251.2" strokeDashoffset="50"
+                      style={{ transform: "rotate(-90deg)", transformOrigin: "center" }} />
+                    <defs><linearGradient id="gradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                      <stop offset="0%" stopColor="#7c3aed" />
+                      <stop offset="100%" stopColor="#22c55e" />
+                    </linearGradient></defs>
+                  </svg>
+                  <span className="ats-mockup-num">82</span>
+                </div>
+                <div className="ats-mockup-tags">
+                  <span className="ats-tag-matched">✅ React</span>
+                  <span className="ats-tag-matched">✅ Node.js</span>
+                  <span className="ats-tag-missing">❌ Docker</span>
+                  <span className="ats-tag-matched">✅ Python</span>
+                  <span className="ats-tag-missing">❌ AWS</span>
+                </div>
+              </div>
+            </div>
+          </motion.div>
+        </section>
+
+        {/* ─── FEATURES STRIP ─── */}
+        <section className="ats-features-strip">
+          {ATS_FEATURES.map((f, i) => (
+            <motion.div key={f.title} className="ats-feature-chip"
+              initial={{ opacity: 0, y: 18 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ delay: i * 0.1 }}
+            >
+              <span className="ats-feat-icon">{f.icon}</span>
+              <div>
+                <h4 className="ats-feat-title">{f.title}</h4>
+                <p className="ats-feat-desc">{f.desc}</p>
+              </div>
+            </motion.div>
+          ))}
+        </section>
+
+        {/* ═══════════════════════════════════════
+            INPUT SECTION
+        ═══════════════════════════════════════ */}
+        <section className="ats-upload-section" id="upload">
+          <motion.div className="ats-section-header"
+            initial={{ opacity: 0, y: 18 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+          >
+            <h2 className="ats-section-title">
+              Upload & <span className="gradient-text">Analyze</span>
+            </h2>
+            <p className="ats-section-desc">Provide your resume and target job description</p>
+          </motion.div>
+
+          <div className="ats-input-section">
+            <motion.div className="ats-card"
+              initial={{ opacity: 0, y: 18 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ delay: 0.1 }}
+            >
+              <h3 className="card-title">📄 Upload Resume</h3>
+              <div
+                className={`drop-zone ${dragActive ? "drop-active" : ""} ${resume ? "has-file" : ""}`}
+                onDragEnter={handleDrag}
+                onDragOver={handleDrag}
+                onDragLeave={handleDrag}
+                onDrop={handleDrop}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".pdf,.docx,.txt"
+                  onChange={handleFileChange}
+                  hidden
+                />
+                {resume ? (
+                  <div className="file-info">
+                    <span className="file-icon">📎</span>
+                    <span className="file-name">{resume.name}</span>
+                    <button className="remove-file" onClick={(e) => { e.stopPropagation(); removeFile(); }}>✕</button>
+                  </div>
+                ) : (
+                  <div className="drop-content">
+                    <span className="upload-icon">⬆️</span>
+                    <p>Drag & drop your resume here</p>
+                    <span className="drop-hint">or click to browse • PDF, DOCX, TXT</span>
+                  </div>
+                )}
+              </div>
+            </motion.div>
+
+            <motion.div className="ats-card"
+              initial={{ opacity: 0, y: 18 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ delay: 0.15 }}
+            >
+              <h3 className="card-title">💼 Job Description</h3>
+              <textarea
+                className="jd-input"
+                placeholder="Paste the full job description here..."
+                value={jobDescription}
+                onChange={(e) => setJobDescription(e.target.value)}
+                rows={8}
+              />
+            </motion.div>
           </div>
 
-          <div className="ats-card">
-            <h3 className="card-title">💼 Job Description</h3>
-            <textarea
-              className="jd-input"
-              placeholder="Paste the full job description here..."
-              value={jobDescription}
-              onChange={(e) => setJobDescription(e.target.value)}
-              rows={8}
-            />
-          </div>
-        </div>
+          {/* ERROR */}
+          {error && <div className="ats-error">{error}</div>}
 
-        {/* ERROR */}
-        {error && <div className="ats-error">{error}</div>}
-
-        {/* SUBMIT */}
-        <button
-          className={`analyze-btn ${loading ? "loading" : ""}`}
-          onClick={handleSubmit}
-          disabled={loading}
-        >
-          {loading ? (
-            <><span className="spinner"></span> Analyzing...</>
-          ) : (
-            "🚀 Analyze Resume"
-          )}
-        </button>
+          {/* SUBMIT */}
+          <motion.button
+            className={`analyze-btn ${loading ? "loading" : ""}`}
+            onClick={handleSubmit}
+            disabled={loading}
+            whileHover={{ scale: 1.03, y: -3 }}
+            whileTap={{ scale: 0.98 }}
+          >
+            {loading ? (
+              <><span className="spinner"></span> Analyzing...</>
+            ) : (
+              "🚀 Analyze Resume"
+            )}
+          </motion.button>
+        </section>
 
         {/* ============ RESULTS ============ */}
         {results && (

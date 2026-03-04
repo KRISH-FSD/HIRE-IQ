@@ -1,0 +1,602 @@
+import { useState, useEffect, useRef, useCallback } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
+import { motion, AnimatePresence } from "framer-motion";
+import Webcam from "react-webcam";
+import { io } from "socket.io-client";
+import { startSession, submitAnswer, endSession } from "../../services/interviewApi";
+import Navbar from "../../components/Navbar/Navbar";
+import Scene3D from "../../components/Scene3D/Scene3D";
+import "./InterviewRoom.css";
+
+const SOCKET_URL = "http://localhost:5000";
+
+const InterviewRoom = () => {
+    const location = useLocation();
+    const navigate = useNavigate();
+    const { isAuthenticated } = useAuth();
+    const { role, difficulty, numQuestions, feedbackStyle } = location.state || {};
+
+    // Refs
+    const webcamRef = useRef(null);
+    const socketRef = useRef(null);
+    const frameIntervalRef = useRef(null);
+    const timerRef = useRef(null);
+
+    // Session state
+    const [sessionId, setSessionId] = useState(null);
+    const [questions, setQuestions] = useState([]);
+    const [currentIdx, setCurrentIdx] = useState(0);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
+
+    // Answer state
+    const [isRecording, setIsRecording] = useState(false);
+    const [answering, setAnswering] = useState(false);
+    const [answerSubmitted, setAnswerSubmitted] = useState(false);
+    const [currentFeedback, setCurrentFeedback] = useState(null);
+    const [submitting, setSubmitting] = useState(false);
+
+    // Timer
+    const [timeLeft, setTimeLeft] = useState(120);
+
+    // Live facial analysis (from Socket.IO)
+    const [liveEmotion, setLiveEmotion] = useState("neutral");
+    const [liveConfidence, setLiveConfidence] = useState(75);
+    const [liveEyeContact, setLiveEyeContact] = useState(85);
+    const [livePosture, setLivePosture] = useState(80);
+    const [lookingAtCamera, setLookingAtCamera] = useState(true);
+    const [emotionHistory, setEmotionHistory] = useState([]);
+    const [analysisType, setAnalysisType] = useState("connecting...");
+
+    // Live voice stats (placeholder for Phase 3)
+    const [liveWpm, setLiveWpm] = useState(0);
+    const [liveFillers, setLiveFillers] = useState(0);
+
+    // Connection status
+    const [socketConnected, setSocketConnected] = useState(false);
+    const [ending, setEnding] = useState(false);
+    const [webcamReady, setWebcamReady] = useState(false);
+
+    // ─── Socket.IO Connection ───
+    useEffect(() => {
+        const socket = io(SOCKET_URL, {
+            transports: ["websocket", "polling"],
+            reconnection: true,
+            reconnectionAttempts: 5,
+        });
+        socketRef.current = socket;
+
+        socket.on("connect", () => {
+            console.log("[Socket.IO] Connected:", socket.id);
+            setSocketConnected(true);
+        });
+
+        socket.on("disconnect", () => {
+            console.log("[Socket.IO] Disconnected");
+            setSocketConnected(false);
+        });
+
+        socket.on("connected", (data) => {
+            console.log("[Socket.IO] Server says:", data.message);
+        });
+
+        // Handle emotion results from backend
+        socket.on("emotion_result", (data) => {
+            setLiveEmotion(data.emotion || "neutral");
+            setLiveConfidence(Math.round(data.confidence || 50));
+            setLiveEyeContact(Math.round(data.eye_contact || 70));
+            setLivePosture(Math.round(data.posture_score || 70));
+            setLookingAtCamera(data.looking_at_camera !== false);
+            setAnalysisType(data.analysis_type || "simulated");
+
+            // Add to emotion history timeline
+            setEmotionHistory((prev) => [
+                ...prev,
+                {
+                    time: new Date().toISOString(),
+                    emotion: data.emotion,
+                    confidence: data.confidence,
+                    eye_contact: data.eye_contact,
+                },
+            ]);
+        });
+
+        // Handle live voice feedback
+        socket.on("live_feedback", (data) => {
+            setLiveWpm(Math.round(data.pace || 0));
+            setLiveFillers((prev) => prev + (data.filler_count || 0));
+        });
+
+        return () => {
+            socket.disconnect();
+        };
+    }, []);
+
+    // ─── Initialize Session ───
+    useEffect(() => {
+        if (!role || !isAuthenticated) {
+            navigate("/interview");
+            return;
+        }
+
+        const init = async () => {
+            try {
+                const data = await startSession(role, difficulty, numQuestions, feedbackStyle);
+                setSessionId(data.session_id);
+                setQuestions(data.questions);
+                setTimeLeft(data.questions[0]?.time_limit || 120);
+                setLoading(false);
+            } catch {
+                setError("Failed to start session. Make sure the Flask server is running.");
+                setLoading(false);
+            }
+        };
+        init();
+    }, [role, difficulty, numQuestions, feedbackStyle, isAuthenticated, navigate]);
+
+    // ─── Webcam Frame Capture (every 3 seconds) ───
+    const startFrameCapture = useCallback(() => {
+        if (frameIntervalRef.current) clearInterval(frameIntervalRef.current);
+
+        frameIntervalRef.current = setInterval(() => {
+            if (webcamRef.current && socketRef.current?.connected) {
+                const imageSrc = webcamRef.current.getScreenshot();
+                if (imageSrc) {
+                    socketRef.current.emit("send_frame", {
+                        session_id: sessionId,
+                        frame_base64: imageSrc,
+                    });
+                }
+            }
+        }, 3000); // Every 3 seconds
+    }, [sessionId]);
+
+    const stopFrameCapture = useCallback(() => {
+        if (frameIntervalRef.current) {
+            clearInterval(frameIntervalRef.current);
+            frameIntervalRef.current = null;
+        }
+    }, []);
+
+    // Start/stop frame capture when recording state changes
+    useEffect(() => {
+        if (isRecording && webcamReady) {
+            startFrameCapture();
+        } else {
+            stopFrameCapture();
+        }
+        return () => stopFrameCapture();
+    }, [isRecording, webcamReady, startFrameCapture, stopFrameCapture]);
+
+    // ─── Timer ───
+    useEffect(() => {
+        if (isRecording && timeLeft > 0) {
+            timerRef.current = setInterval(() => {
+                setTimeLeft((prev) => {
+                    if (prev <= 1) {
+                        clearInterval(timerRef.current);
+                        handleStopRecording();
+                        return 0;
+                    }
+                    return prev - 1;
+                });
+            }, 1000);
+        }
+        return () => clearInterval(timerRef.current);
+    }, [isRecording]);
+
+    // ─── Record Controls ───
+    const handleStartRecording = () => {
+        setIsRecording(true);
+        setAnswering(true);
+        setLiveFillers(0);
+        setEmotionHistory([]);
+        const q = questions[currentIdx];
+        setTimeLeft(q?.time_limit || 120);
+    };
+
+    const handleStopRecording = useCallback(async () => {
+        clearInterval(timerRef.current);
+        stopFrameCapture();
+        setIsRecording(false);
+        setSubmitting(true);
+
+        try {
+            const q = questions[currentIdx];
+            const result = await submitAnswer(sessionId, q.id, null, "Placeholder transcript — Whisper integration in Phase 3");
+            setCurrentFeedback(result);
+            setAnswerSubmitted(true);
+        } catch {
+            setError("Failed to submit answer.");
+        }
+        setSubmitting(false);
+    }, [currentIdx, questions, sessionId, stopFrameCapture]);
+
+    const handleNextQuestion = () => {
+        if (currentIdx + 1 >= questions.length) {
+            handleEndSession();
+            return;
+        }
+        setCurrentIdx((prev) => prev + 1);
+        setAnswerSubmitted(false);
+        setCurrentFeedback(null);
+        setIsRecording(false);
+        setAnswering(false);
+        setLiveFillers(0);
+        setEmotionHistory([]);
+        const nextQ = questions[currentIdx + 1];
+        setTimeLeft(nextQ?.time_limit || 120);
+    };
+
+    const handleEndSession = async () => {
+        setEnding(true);
+        stopFrameCapture();
+        try {
+            await endSession(sessionId);
+            navigate(`/interview/report/${sessionId}`);
+        } catch {
+            setError("Failed to end session.");
+            setEnding(false);
+        }
+    };
+
+    // ─── Helpers ───
+    const formatTime = (secs) => {
+        const m = Math.floor(secs / 60);
+        const s = secs % 60;
+        return `${m}:${s.toString().padStart(2, "0")}`;
+    };
+
+    const emotionConfig = {
+        neutral: { emoji: "😐", color: "#6b7280", label: "Neutral" },
+        confident: { emoji: "😎", color: "#22c55e", label: "Confident" },
+        happy: { emoji: "😊", color: "#eab308", label: "Happy" },
+        nervous: { emoji: "😰", color: "#ef4444", label: "Nervous" },
+        surprised: { emoji: "😲", color: "#3b82f6", label: "Surprised" },
+    };
+
+    const currentEmotionConfig = emotionConfig[liveEmotion] || emotionConfig.neutral;
+    const timerPercent = questions[currentIdx]
+        ? (timeLeft / (questions[currentIdx].time_limit || 120)) * 100
+        : 100;
+
+    // ─── Loading Screen ───
+    if (loading) {
+        return (
+            <>
+                <Navbar />
+                <div className="ir-page">
+                    <Scene3D />
+                    <div className="ir-loading">
+                        <div className="ir-loading-spinner"></div>
+                        <h2>Preparing Your Interview...</h2>
+                        <p>Generating questions for {role} ({difficulty})</p>
+                    </div>
+                </div>
+            </>
+        );
+    }
+
+    return (
+        <>
+            <Navbar />
+            <div className="ir-page">
+                <Scene3D />
+
+                <div className="ir-layout">
+                    {/* ═══════ LEFT — Webcam & Live Analysis ═══════ */}
+                    <div className="ir-left">
+                        {/* Webcam Feed */}
+                        <div className="ir-webcam-container">
+                            <Webcam
+                                ref={webcamRef}
+                                audio={false}
+                                mirrored={true}
+                                screenshotFormat="image/jpeg"
+                                screenshotQuality={0.6}
+                                videoConstraints={{
+                                    width: 640,
+                                    height: 480,
+                                    facingMode: "user",
+                                }}
+                                onUserMedia={() => setWebcamReady(true)}
+                                onUserMediaError={() => setWebcamReady(false)}
+                                className="ir-webcam-video"
+                            />
+
+                            {/* Connection indicator */}
+                            <div className={`ir-connection-badge ${socketConnected ? "connected" : "disconnected"}`}>
+                                <span className="conn-dot"></span>
+                                <span className="conn-text">
+                                    {socketConnected ? analysisType === "real" ? "AI Live" : "Connected" : "Offline"}
+                                </span>
+                            </div>
+
+                            {/* Emotion badge overlay */}
+                            <AnimatePresence mode="wait">
+                                {isRecording && (
+                                    <motion.div
+                                        className="ir-emotion-badge"
+                                        initial={{ opacity: 0, scale: 0.8, y: -10 }}
+                                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                                        exit={{ opacity: 0, scale: 0.8 }}
+                                        key={liveEmotion}
+                                        style={{ borderColor: currentEmotionConfig.color }}
+                                    >
+                                        <span className="emotion-emoji">{currentEmotionConfig.emoji}</span>
+                                        <div className="emotion-info">
+                                            <span className="emotion-text" style={{ color: currentEmotionConfig.color }}>
+                                                {currentEmotionConfig.label}
+                                            </span>
+                                            <span className="emotion-conf">{liveConfidence}%</span>
+                                        </div>
+                                    </motion.div>
+                                )}
+                            </AnimatePresence>
+
+                            {/* Eye contact indicator */}
+                            {isRecording && (
+                                <div className={`ir-eye-indicator ${lookingAtCamera ? "good" : "warn"}`}>
+                                    <span>{lookingAtCamera ? "👁️ Good Eye Contact" : "👁️ Look at Camera"}</span>
+                                </div>
+                            )}
+
+                            {/* Recording indicator */}
+                            {isRecording && (
+                                <div className="ir-rec-indicator">
+                                    <span className="rec-dot"></span>
+                                    <span>REC</span>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* ─── Live Analysis Panel ─── */}
+                        <div className="ir-live-stats">
+                            <h4 className="stats-title">📊 Live Analysis</h4>
+                            <div className="stats-grid">
+                                {/* Confidence gauge */}
+                                <div className="stat-item stat-gauge">
+                                    <span className="stat-label">Confidence</span>
+                                    <div className="gauge-container">
+                                        <svg viewBox="0 0 100 50" className="gauge-svg">
+                                            <path
+                                                d="M 10 50 A 40 40 0 0 1 90 50"
+                                                fill="none"
+                                                stroke="rgba(124,58,237,0.1)"
+                                                strokeWidth="8"
+                                                strokeLinecap="round"
+                                            />
+                                            <motion.path
+                                                d="M 10 50 A 40 40 0 0 1 90 50"
+                                                fill="none"
+                                                stroke={liveConfidence > 70 ? "#22c55e" : liveConfidence > 50 ? "#eab308" : "#ef4444"}
+                                                strokeWidth="8"
+                                                strokeLinecap="round"
+                                                strokeDasharray="125.66"
+                                                animate={{ strokeDashoffset: 125.66 - (125.66 * liveConfidence) / 100 }}
+                                                transition={{ duration: 0.8 }}
+                                            />
+                                        </svg>
+                                        <span className="gauge-value">{liveConfidence}%</span>
+                                    </div>
+                                </div>
+
+                                {/* Eye contact bar */}
+                                <div className="stat-item">
+                                    <span className="stat-label">Eye Contact</span>
+                                    <div className="stat-bar-container">
+                                        <motion.div
+                                            className="stat-bar"
+                                            animate={{ width: `${liveEyeContact}%` }}
+                                            style={{
+                                                background: liveEyeContact > 70 ? "#22c55e" : liveEyeContact > 50 ? "#eab308" : "#ef4444",
+                                            }}
+                                            transition={{ duration: 0.5 }}
+                                        />
+                                    </div>
+                                    <span className="stat-value">{liveEyeContact}%</span>
+                                </div>
+
+                                {/* Posture bar */}
+                                <div className="stat-item">
+                                    <span className="stat-label">Posture</span>
+                                    <div className="stat-bar-container">
+                                        <motion.div
+                                            className="stat-bar"
+                                            animate={{ width: `${livePosture}%` }}
+                                            style={{
+                                                background: livePosture > 70 ? "#22c55e" : livePosture > 50 ? "#eab308" : "#ef4444",
+                                            }}
+                                            transition={{ duration: 0.5 }}
+                                        />
+                                    </div>
+                                    <span className="stat-value">{livePosture}%</span>
+                                </div>
+
+                                {/* Voice stats */}
+                                <div className="stat-item">
+                                    <span className="stat-label">Speech Pace</span>
+                                    <span className="stat-value stat-wpm">{liveWpm} <small>WPM</small></span>
+                                </div>
+
+                                <div className="stat-item">
+                                    <span className="stat-label">Filler Words</span>
+                                    <span className={`stat-value ${liveFillers > 5 ? "stat-warning" : ""}`}>
+                                        {liveFillers}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* ═══════ RIGHT — Question & Controls ═══════ */}
+                    <div className="ir-right">
+                        {/* Progress bar */}
+                        <div className="ir-progress-bar">
+                            <div className="progress-info">
+                                <span className="progress-text">
+                                    Question {currentIdx + 1} of {questions.length}
+                                </span>
+                                <span className="progress-role">{role} • {difficulty}</span>
+                            </div>
+                            <div className="progress-track">
+                                <motion.div
+                                    className="progress-fill"
+                                    animate={{ width: `${((currentIdx + 1) / questions.length) * 100}%` }}
+                                />
+                            </div>
+                        </div>
+
+                        {/* Question card */}
+                        <AnimatePresence mode="wait">
+                            <motion.div
+                                className="ir-question-card"
+                                key={currentIdx}
+                                initial={{ opacity: 0, x: 30 }}
+                                animate={{ opacity: 1, x: 0 }}
+                                exit={{ opacity: 0, x: -30 }}
+                                transition={{ duration: 0.3 }}
+                            >
+                                <div className="question-number">Q{currentIdx + 1}</div>
+                                <p className="question-text">{questions[currentIdx]?.text}</p>
+
+                                {/* Timer */}
+                                <div className="ir-timer">
+                                    <div className={`timer-bar ${timerPercent < 20 ? "timer-danger" : timerPercent < 40 ? "timer-warning" : ""}`}>
+                                        <motion.div
+                                            className="timer-fill"
+                                            animate={{ width: `${timerPercent}%` }}
+                                        />
+                                    </div>
+                                    <span className={`timer-text ${timeLeft <= 10 ? "timer-red" : ""}`}>
+                                        ⏱ {formatTime(timeLeft)}
+                                    </span>
+                                </div>
+                            </motion.div>
+                        </AnimatePresence>
+
+                        {/* Controls */}
+                        <div className="ir-controls">
+                            {!answering && !answerSubmitted && (
+                                <motion.button
+                                    className="ir-record-btn"
+                                    onClick={handleStartRecording}
+                                    whileHover={{ scale: 1.03 }}
+                                    whileTap={{ scale: 0.97 }}
+                                    id="start-recording-btn"
+                                >
+                                    <span className="record-dot"></span>
+                                    Record Answer
+                                </motion.button>
+                            )}
+
+                            {isRecording && (
+                                <motion.button
+                                    className="ir-stop-btn"
+                                    onClick={handleStopRecording}
+                                    whileHover={{ scale: 1.03 }}
+                                    whileTap={{ scale: 0.97 }}
+                                    initial={{ opacity: 0, scale: 0.9 }}
+                                    animate={{ opacity: 1, scale: 1 }}
+                                    id="stop-recording-btn"
+                                >
+                                    <span className="stop-square"></span>
+                                    Stop Recording
+                                </motion.button>
+                            )}
+
+                            {submitting && (
+                                <div className="ir-submitting">
+                                    <div className="ir-loading-spinner small"></div>
+                                    <span>Analyzing your answer...</span>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Feedback card */}
+                        <AnimatePresence>
+                            {answerSubmitted && currentFeedback && (
+                                <motion.div
+                                    className="ir-feedback-card"
+                                    initial={{ opacity: 0, y: 20 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    exit={{ opacity: 0, y: -20 }}
+                                >
+                                    <h4 className="feedback-title">📝 Answer Analysis</h4>
+                                    <div className="feedback-scores">
+                                        {[
+                                            { label: "Relevance", val: currentFeedback.answer?.relevance_score },
+                                            { label: "Depth", val: currentFeedback.answer?.depth_score },
+                                            { label: "Communication", val: currentFeedback.answer?.communication_score },
+                                            { label: "Overall", val: currentFeedback.answer?.overall_answer_score, overall: true },
+                                        ].map((s) => (
+                                            <div key={s.label} className={`fb-score ${s.overall ? "overall" : ""}`}>
+                                                <span className="fb-label">{s.label}</span>
+                                                <motion.span
+                                                    className="fb-value"
+                                                    initial={{ scale: 0 }}
+                                                    animate={{ scale: 1 }}
+                                                    transition={{ type: "spring", stiffness: 200, delay: 0.1 }}
+                                                >
+                                                    {s.val}
+                                                </motion.span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                    <p className="feedback-text">{currentFeedback.answer?.ai_feedback}</p>
+
+                                    {/* Facial summary for this answer */}
+                                    {currentFeedback.facial && (
+                                        <div className="feedback-facial-summary">
+                                            <span>😊 {currentFeedback.facial.dominant_emotion}</span>
+                                            <span>🎯 Confidence: {currentFeedback.facial.confidence_score}%</span>
+                                            <span>👁️ Eye Contact: {currentFeedback.facial.eye_contact_score}%</span>
+                                        </div>
+                                    )}
+
+                                    <div className="ir-next-actions">
+                                        {currentIdx + 1 < questions.length ? (
+                                            <button className="ir-next-btn" onClick={handleNextQuestion} id="next-question-btn">
+                                                Next Question →
+                                            </button>
+                                        ) : (
+                                            <button
+                                                className="ir-finish-btn"
+                                                onClick={handleEndSession}
+                                                disabled={ending}
+                                                id="finish-interview-btn"
+                                            >
+                                                {ending ? "Generating Report..." : "🏁 Finish Interview"}
+                                            </button>
+                                        )}
+                                    </div>
+                                </motion.div>
+                            )}
+                        </AnimatePresence>
+
+                        {/* End session early */}
+                        {!ending && (
+                            <button className="ir-end-early" onClick={handleEndSession} id="end-session-btn">
+                                End Interview Early
+                            </button>
+                        )}
+                    </div>
+                </div>
+
+                {/* Error overlay */}
+                {error && (
+                    <div className="ir-error-overlay">
+                        <div className="ir-error-card">
+                            <span>⚠️</span>
+                            <p>{error}</p>
+                            <button onClick={() => setError("")}>Dismiss</button>
+                        </div>
+                    </div>
+                )}
+            </div>
+        </>
+    );
+};
+
+export default InterviewRoom;

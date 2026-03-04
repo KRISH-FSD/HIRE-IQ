@@ -1,0 +1,498 @@
+/* ============================================
+   INTERVIEW REPORT — Purple Glassmorphism
+   ============================================ */
+
+.rp-page {
+    position: relative;
+    min-height: 100vh;
+    padding: 110px 5% 60px;
+    overflow: hidden;
+    background: linear-gradient(160deg, #faf8ff 0%, #f3edff 35%, #ede5ff 65%, #f8f5ff 100%);
+}
+
+.rp-grid-bg {
+    position: absolute;
+    inset: 0;
+    background-image:
+        linear-gradient(rgba(124, 58, 237, 0.05) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(124, 58, 237, 0.05) 1px, transparent 1px);
+    background-size: 60px 60px;
+    mask-image: radial-gradient(ellipse at 50% 30%, black 20%, transparent 70%);
+    -webkit-mask-image: radial-gradient(ellipse at 50% 30%, black 20%, transparent 70%);
+    pointer-events: none;
+    z-index: 0;
+}
+
+.rp-glow {
+    position: absolute;
+    width: 400px;
+    height: 400px;
+    border-radius: 50%;
+    filter: blur(100px);
+    opacity: 0.25;
+    pointer-events: none;
+    z-index: 0;
+}
+
+.rp-glow-1 {
+    top: 5%;
+    left: -5%;
+    background: radial-gradient(circle, rgba(124, 58, 237, 0.25), transparent 65%);
+}
+
+.rp-glow-2 {
+    bottom: 10%;
+    right: -5%;
+    background: radial-gradient(circle, rgba(167, 139, 250, 0.2), transparent 65%);
+}
+
+/* ─── HEADER ─── */
+.rp-header {
+    text-align: center;
+    margin-bottom: 36px;
+    position: relative;
+    z-index: 2;
+}
+
+.rp-badges {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    margin-bottom: 16px;
+}
+
+.rp-title {
+    font-size: 42px;
+    font-weight: 800;
+    color: #1e1b4b;
+    letter-spacing: -1.5px;
+}
+
+.rp-content {
+    max-width: 900px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+    position: relative;
+    z-index: 2;
+}
+
+/* ─── HERO SCORE ─── */
+.rp-hero-card {
+    border: 2px solid;
+    border-radius: 24px;
+    padding: 36px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+    text-align: center;
+}
+
+.hero-top {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.hero-icon {
+    font-size: 42px;
+}
+
+.hero-verdict {
+    font-size: 28px;
+    font-weight: 800;
+    margin: 0;
+}
+
+.hero-meta {
+    font-size: 13px;
+    color: #6b7280;
+    margin: 4px 0 0;
+}
+
+.hero-score-ring {
+    position: relative;
+    width: 140px;
+    height: 140px;
+}
+
+.score-ring-svg {
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+}
+
+.score-ring-svg .ring-bg {
+    fill: none;
+    stroke: rgba(124, 58, 237, 0.1);
+    stroke-width: 8;
+}
+
+.score-ring-svg .ring-fill {
+    fill: none;
+    stroke-width: 8;
+    stroke-linecap: round;
+    stroke-dasharray: 314.16;
+    transition: stroke-dashoffset 1.5s ease;
+}
+
+.score-center {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    display: flex;
+    align-items: baseline;
+    gap: 2px;
+}
+
+.score-center .score-num {
+    font-size: 36px;
+    font-weight: 800;
+    color: #1e1b4b;
+}
+
+.score-center .score-of {
+    font-size: 14px;
+    color: #9ca3af;
+    font-weight: 600;
+}
+
+.hero-date {
+    font-size: 13px;
+    color: #9ca3af;
+}
+
+/* ─── ACCORDION ─── */
+.section-title {
+    font-size: 18px;
+    font-weight: 700;
+    color: #312e81;
+    margin-bottom: 16px;
+}
+
+.rp-accordion {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.accordion-item {
+    background: rgba(255, 255, 255, 0.8);
+    backdrop-filter: blur(20px);
+    border: 1px solid rgba(124, 58, 237, 0.1);
+    border-radius: 16px;
+    overflow: hidden;
+    transition: all 0.3s;
+}
+
+.accordion-item.open {
+    border-color: rgba(124, 58, 237, 0.2);
+    box-shadow: 0 4px 20px rgba(124, 58, 237, 0.06);
+}
+
+.accordion-trigger {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 18px 22px;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    font-family: inherit;
+    text-align: left;
+}
+
+.acc-q-num {
+    padding: 4px 12px;
+    background: linear-gradient(135deg, #7c3aed, #8b5cf6);
+    color: white;
+    font-size: 12px;
+    font-weight: 700;
+    border-radius: 999px;
+    flex-shrink: 0;
+}
+
+.acc-q-text {
+    flex: 1;
+    font-size: 14px;
+    font-weight: 600;
+    color: #1e1b4b;
+    line-height: 1.4;
+}
+
+.acc-score {
+    font-size: 18px;
+    font-weight: 800;
+}
+
+.acc-arrow {
+    font-size: 16px;
+    color: #7c3aed;
+    transition: transform 0.3s;
+}
+
+.acc-arrow.open {
+    transform: rotate(180deg);
+}
+
+.accordion-content {
+    padding: 0 22px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    overflow: hidden;
+}
+
+.acc-scores {
+    display: flex;
+    gap: 12px;
+}
+
+.acc-score-item {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 12px;
+    background: rgba(124, 58, 237, 0.04);
+    border-radius: 12px;
+}
+
+.acc-sl {
+    font-size: 11px;
+    color: #6b7280;
+    font-weight: 600;
+    text-transform: uppercase;
+}
+
+.acc-sv {
+    font-size: 22px;
+    font-weight: 800;
+    color: #312e81;
+}
+
+.acc-feedback,
+.acc-voice,
+.acc-facial,
+.acc-tips {
+    padding: 14px;
+    background: rgba(124, 58, 237, 0.03);
+    border-radius: 12px;
+}
+
+.acc-feedback h5,
+.acc-voice h5,
+.acc-facial h5,
+.acc-tips h5 {
+    font-size: 13px;
+    font-weight: 700;
+    color: #4c1d95;
+    margin: 0 0 8px;
+}
+
+.acc-feedback p {
+    font-size: 14px;
+    color: #4b5563;
+    line-height: 1.6;
+    margin: 0;
+}
+
+.voice-stats-row {
+    display: flex;
+    gap: 20px;
+    font-size: 13px;
+    color: #4b5563;
+}
+
+.voice-stats-row strong {
+    color: #312e81;
+}
+
+.acc-tips ul {
+    margin: 0;
+    padding-left: 18px;
+}
+
+.acc-tips li {
+    font-size: 13px;
+    color: #4b5563;
+    line-height: 1.6;
+}
+
+/* ─── ROADMAP ─── */
+.rp-roadmap .rp-card {
+    background: rgba(255, 255, 255, 0.8);
+    backdrop-filter: blur(20px);
+    border: 1px solid rgba(124, 58, 237, 0.1);
+    border-radius: 20px;
+    padding: 28px;
+}
+
+.roadmap-section {
+    margin-bottom: 20px;
+}
+
+.roadmap-section:last-child {
+    margin-bottom: 0;
+}
+
+.roadmap-heading {
+    font-size: 14px;
+    font-weight: 700;
+    margin-bottom: 8px;
+}
+
+.roadmap-heading.strengths {
+    color: #16a34a;
+}
+
+.roadmap-heading.improve {
+    color: #ca8a04;
+}
+
+.roadmap-heading.actions {
+    color: #7c3aed;
+}
+
+.roadmap-section ul {
+    margin: 0;
+    padding-left: 20px;
+}
+
+.roadmap-section li {
+    font-size: 14px;
+    color: #4b5563;
+    line-height: 1.7;
+}
+
+/* ─── ACTIONS ─── */
+.rp-actions {
+    display: flex;
+    justify-content: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding-bottom: 20px;
+}
+
+.rp-btn {
+    padding: 14px 32px;
+    border-radius: 14px;
+    border: none;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 700;
+    transition: all 0.3s;
+    font-family: inherit;
+}
+
+.rp-btn.primary {
+    background: linear-gradient(135deg, #7c3aed, #8b5cf6);
+    color: white;
+    box-shadow: 0 6px 20px rgba(124, 58, 237, 0.25);
+}
+
+.rp-btn.primary:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 30px rgba(124, 58, 237, 0.35);
+}
+
+.rp-btn.secondary {
+    background: rgba(124, 58, 237, 0.08);
+    color: #6d28d9;
+    border: 1px solid rgba(124, 58, 237, 0.15);
+}
+
+.rp-btn.secondary:hover {
+    background: rgba(124, 58, 237, 0.14);
+}
+
+.rp-btn.outline {
+    background: transparent;
+    color: #6b7280;
+    border: 1px solid rgba(107, 114, 128, 0.2);
+}
+
+.rp-btn.outline:hover {
+    border-color: rgba(107, 114, 128, 0.4);
+    color: #4b5563;
+}
+
+/* ─── LOADING ─── */
+.rp-loading {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 60vh;
+    gap: 16px;
+}
+
+.rp-loading h2 {
+    font-size: 24px;
+    color: #312e81;
+    font-weight: 800;
+}
+
+.rp-spinner {
+    width: 48px;
+    height: 48px;
+    border: 4px solid rgba(124, 58, 237, 0.15);
+    border-top-color: #7c3aed;
+    border-radius: 50%;
+    animation: rpSpin 0.8s linear infinite;
+}
+
+@keyframes rpSpin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.rp-back-btn {
+    padding: 12px 28px;
+    border-radius: 12px;
+    border: none;
+    background: #7c3aed;
+    color: white;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+}
+
+/* ─── RESPONSIVE ─── */
+@media (max-width: 768px) {
+    .rp-page {
+        padding: 100px 4% 40px;
+    }
+
+    .rp-title {
+        font-size: 32px;
+    }
+
+    .hero-top {
+        flex-direction: column;
+        text-align: center;
+    }
+
+    .acc-scores {
+        flex-wrap: wrap;
+    }
+
+    .voice-stats-row {
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+
+    .rp-actions {
+        flex-direction: column;
+    }
+
+    .rp-btn {
+        width: 100%;
+        text-align: center;
+    }
+}

@@ -1,10 +1,24 @@
 # app.py — HireIQ ATS Backend API
 
+# ⚠️ IMPORTANT: Import mediapipe BEFORE flask_socketio/eventlet
+# eventlet monkey-patches Python and can break mediapipe internals
+try:
+    import mediapipe as mp
+    from mediapipe.tasks.python import BaseOptions, vision
+    print("[app.py] ✅ MediaPipe Tasks API pre-imported")
+except ImportError:
+    print("[app.py] ⚠️ MediaPipe not installed")
+
+# Pre-import facial analyzer (uses mediapipe imported above)
+from services.facial_analyzer import facial_analyzer
+
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 from flask_bcrypt import Bcrypt
 from flask_jwt_extended import JWTManager, jwt_required, get_jwt_identity
+from flask_socketio import SocketIO, emit
 import re
+import random
 
 # Core ATS imports
 from ats_system.resume_parser import extract_resume_text
@@ -36,9 +50,13 @@ from ats_system.feedback_engine import generate_feedback, generate_verdict
 from models import db, ATSResult
 from flask_migrate import Migrate
 from routes.auth import auth_bp
+from routes.mock_interview import mock_bp
 
 app = Flask(__name__)
-CORS(app)
+CORS(app, resources={r"/api/*": {"origins": "*"}})
+
+# ─── Socket.IO Setup (real-time WebSocket) ─────────────────────
+socketio = SocketIO(app, cors_allowed_origins="*", async_mode="eventlet")
 
 # ─── Database & Auth Config ────────────────────────────────────
 # SQLALCHEMY_DATABASE_URI tells Flask which database to connect to.
@@ -64,6 +82,7 @@ JWTManager(app)
 
 # Register blueprints
 app.register_blueprint(auth_bp, url_prefix="/api/auth")
+app.register_blueprint(mock_bp, url_prefix="/api/mock")
 
 # Auto-create tables if they don't exist (safety net alongside migrations)
 with app.app_context():
@@ -320,8 +339,80 @@ def ats_check():
 
 @app.route("/api/health", methods=["GET"])
 def health():
-    return jsonify({"status": "ok", "service": "HireIQ ATS"})
+    return jsonify({"status": "ok", "service": "HireIQ ATS", "socketio": True})
+
+
+# ════════════════════════════════════════════════════════════════════
+# SOCKET.IO EVENT HANDLERS
+# Real-time bidirectional communication for live interview analysis
+# ════════════════════════════════════════════════════════════════════
+
+@socketio.on("connect")
+def handle_connect():
+    print(f"[Socket.IO] Client connected")
+    emit("connected", {"status": "connected", "message": "Welcome to HireIQ Mock Interview"})
+
+
+@socketio.on("disconnect")
+def handle_disconnect():
+    print(f"[Socket.IO] Client disconnected")
+
+
+@socketio.on("send_frame")
+def handle_frame(data):
+    """Receives webcam frame from React, analyzes with MediaPipe.
+    Returns emotion, confidence, eye contact score, and posture score."""
+
+    session_id = data.get("session_id")
+    frame_base64 = data.get("frame_base64", "")
+
+    if not frame_base64:
+        emit("emotion_result", {
+            "session_id": session_id,
+            "emotion": "neutral",
+            "confidence": 50.0,
+            "eye_contact": 70.0,
+            "posture_score": 70.0,
+            "error": "No frame data received"
+        })
+        return
+
+    # Run full analysis pipeline
+    result = facial_analyzer.analyze_frame(frame_base64)
+
+    emit("emotion_result", {
+        "session_id": session_id,
+        "emotion": result.get("emotion", "neutral"),
+        "raw_emotion": result.get("raw_emotion", "neutral"),
+        "confidence": result.get("confidence", 50.0),
+        "eye_contact": result.get("eye_contact", 70.0),
+        "looking_at_camera": result.get("looking_at_camera", True),
+        "posture_score": result.get("posture_score", 70.0),
+        "emotion_scores": result.get("emotion_scores", {}),
+        "analysis_type": result.get("analysis_type", "simulated")
+    })
+
+
+@socketio.on("voice_chunk")
+def handle_voice_chunk(data):
+    """Receives audio chunks during recording for live analysis.
+    Phase 1: Returns placeholder live feedback.
+    Phase 3: Will use Librosa for real-time voice stats."""
+    session_id = data.get("session_id")
+    result = {
+        "session_id": session_id,
+        "pace": round(random.uniform(110, 170), 1),
+        "pitch": round(random.uniform(100, 250), 1),
+        "filler_count": random.randint(0, 3)
+    }
+    emit("live_feedback", result)
+
+
+@socketio.on("echo_test")
+def handle_echo(data):
+    """Echo test for verifying Socket.IO connection."""
+    emit("echo_response", {"received": data, "status": "ok"})
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    socketio.run(app, debug=True, host="0.0.0.0", port=5000)

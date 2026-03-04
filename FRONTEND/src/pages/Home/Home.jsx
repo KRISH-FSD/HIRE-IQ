@@ -3,6 +3,7 @@ import { useEffect, useState, useRef, useCallback } from "react";
 import Navbar from "../../components/Navbar/Navbar";
 import Footer from "../../components/Footer/Footer";
 import HeroParticles from "../../components/HeroParticles/HeroParticles";
+import Scene3D from "../../components/Scene3D/Scene3D";
 import "./Home.css";
 import heroImg from "../../assets/images/current-hero.png";
 
@@ -59,6 +60,41 @@ const TRUST_LOGOS = [
   { name: "Adobe", logo: "https://logo.clearbit.com/adobe.com" },
 ];
 
+// ─── Features list ───
+const FEATURES = [
+  {
+    icon: "🎯",
+    title: "AI Mock Interviews",
+    desc: "Practice with AI-generated questions tailored to your target role. Get real-time facial emotion & confidence analysis.",
+    link: "/interview",
+    linkText: "Start Interview →",
+    color: "#7c3aed",
+  },
+  {
+    icon: "📄",
+    title: "ATS Resume Analyzer",
+    desc: "Upload your resume and get instant ATS compatibility scores, skill-gap analysis, and smart improvement suggestions.",
+    link: "/ats",
+    linkText: "Analyze Resume →",
+    color: "#3b82f6",
+  },
+  {
+    icon: "📈",
+    title: "Career Insights",
+    desc: "Track your interview performance over time. Identify strengths, weaknesses, and areas for growth with detailed analytics.",
+    link: "/ats",
+    linkText: "View Insights →",
+    color: "#10b981",
+  },
+];
+
+// ─── How It Works steps ───
+const STEPS = [
+  { num: "01", title: "Choose Your Path", desc: "Select AI mock interview or ATS resume analysis to begin your career prep.", icon: "🧭" },
+  { num: "02", title: "AI Does the Heavy Lifting", desc: "Our AI analyzes your responses, facial expressions, resume keywords, and skill gaps in real time.", icon: "🤖" },
+  { num: "03", title: "Get Actionable Results", desc: "Receive detailed scores, personalized feedback, and improvement tips to land your dream job.", icon: "🚀" },
+];
+
 const Home = () => {
   const usersCount = useCounter(12000, 2200);
   const interviewsCount = useCounter(5400, 2000);
@@ -94,17 +130,34 @@ const Home = () => {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
+  // ─── Scroll reveal (IntersectionObserver) ───
+  useEffect(() => {
+    const reveals = document.querySelectorAll(".scroll-reveal");
+    if (!reveals.length) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("revealed");
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.15 }
+    );
+    reveals.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <>
       <Navbar />
       <section className="hero-page">
+        {/* 3D Background Scene */}
+        <Scene3D />
+
         {/* Particle Canvas */}
         <HeroParticles />
-
-        {/* Decorative gradient orbs */}
-        <div className="hero-orb hero-orb-1" />
-        <div className="hero-orb hero-orb-2" />
-        <div className="hero-orb hero-orb-3" />
 
         {/* Grid pattern background (panning via CSS) */}
         <div className="hero-grid-bg" />
@@ -252,6 +305,74 @@ const Home = () => {
           <span className="scroll-text">Scroll</span>
         </div>
       </section>
+
+      {/* ═══════════════════════════════════════
+          WHAT WE OFFER — Features Section
+      ═══════════════════════════════════════ */}
+      <section className="home-features-section">
+        <Scene3D />
+        <div className="home-section-inner">
+          <div className="home-section-header scroll-reveal">
+            <span className="home-section-badge">✨ What We Offer</span>
+            <h2 className="home-section-title">
+              Everything You Need to <span className="home-gradient-text">Ace Your Career</span>
+            </h2>
+            <p className="home-section-desc">
+              Powerful AI tools designed to give you the edge in interviews and job applications.
+            </p>
+          </div>
+
+          <div className="home-features-grid">
+            {FEATURES.map((f, i) => (
+              <div
+                className="home-feature-card scroll-reveal"
+                key={f.title}
+                style={{ transitionDelay: `${i * 0.12}s`, "--accent": f.color }}
+              >
+                <div className="home-feature-icon-wrap">
+                  <span className="home-feature-icon">{f.icon}</span>
+                </div>
+                <h3 className="home-feature-title">{f.title}</h3>
+                <p className="home-feature-desc">{f.desc}</p>
+                <Link to={f.link} className="home-feature-link">{f.linkText}</Link>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ═══════════════════════════════════════
+          HOW IT WORKS — Steps Section
+      ═══════════════════════════════════════ */}
+      <section className="home-steps-section">
+        <div className="home-section-inner">
+          <div className="home-section-header scroll-reveal">
+            <span className="home-section-badge">🔄 How It Works</span>
+            <h2 className="home-section-title">
+              Three Simple <span className="home-gradient-text">Steps</span>
+            </h2>
+            <p className="home-section-desc">
+              From choosing your path to getting AI-powered results — it's effortless.
+            </p>
+          </div>
+
+          <div className="home-steps-grid">
+            {STEPS.map((s, i) => (
+              <div
+                className="home-step-card scroll-reveal"
+                key={s.num}
+                style={{ transitionDelay: `${i * 0.15}s` }}
+              >
+                <div className="home-step-num">{s.num}</div>
+                <span className="home-step-icon">{s.icon}</span>
+                <h3 className="home-step-title">{s.title}</h3>
+                <p className="home-step-desc">{s.desc}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
       <Footer />
     </>
   );
