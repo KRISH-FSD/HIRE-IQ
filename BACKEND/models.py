@@ -1,9 +1,7 @@
-from flask_sqlalchemy import SQLAlchemy
+from extensions import db
 from datetime import datetime
 
-# db is the SQLAlchemy object — it is the bridge between Python and MySQL.
-# Every table you create in this file will be managed by this one object.
-db = SQLAlchemy()
+# db is now imported from extensions to avoid circular dependencies.
 
 
 # ─────────────────────────────────────────────────────────────────

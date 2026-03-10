@@ -1,372 +1,265 @@
 import { Link } from "react-router-dom";
 import { useEffect, useState, useRef, useCallback } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import Navbar from "../../components/Navbar/Navbar";
 import Footer from "../../components/Footer/Footer";
-import HeroParticles from "../../components/HeroParticles/HeroParticles";
-import Scene3D from "../../components/Scene3D/Scene3D";
+import KeyboardScroll from "../../components/KeyboardScroll";
 import "./Home.css";
-import heroImg from "../../assets/images/current-hero.png";
 
-// ─── Animated counter hook ───
-const useCounter = (end, duration = 2000) => {
-  const [count, setCount] = useState(0);
-  useEffect(() => {
-    let start = 0;
-    const step = end / (duration / 16);
-    const timer = setInterval(() => {
-      start += step;
-      if (start >= end) {
-        setCount(end);
-        clearInterval(timer);
-      } else {
-        setCount(Math.floor(start));
-      }
-    }, 16);
-    return () => clearInterval(timer);
-  }, [end, duration]);
-  return count;
-};
+// Company logos
+import amazonLogo from "../../assets/images/companies/amazon.png";
+import appleLogo from "../../assets/images/companies/apple.png";
+import ctsLogo from "../../assets/images/companies/cts.png";
+import deloitteLogo from "../../assets/images/companies/delloite.png";
+import flipkartLogo from "../../assets/images/companies/flipkart.png";
+import tcsLogo from "../../assets/images/companies/tcs.png";
+import zohoLogo from "../../assets/images/companies/zoho.png";
 
-// ─── Rotating text hook ───
-const ROTATING_WORDS = ["Powered by AI", "Driven by AI", "Optimized by AI"];
+/* ── Rotating tagline ── */
+const TAGLINES = ["Powered by AI", "Driven by Intelligence", "Optimized for You"];
 
-const useRotatingText = (words, interval = 3000) => {
-  const [index, setIndex] = useState(0);
-  const [animClass, setAnimClass] = useState("text-enter");
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setAnimClass("text-exit");
-      setTimeout(() => {
-        setIndex((prev) => (prev + 1) % words.length);
-        setAnimClass("text-enter");
-      }, 350);
-    }, interval);
-    return () => clearInterval(timer);
-  }, [words, interval]);
-
-  return { word: words[index], animClass };
-};
-
-// ─── Trusted-by logo list ───
-const TRUST_LOGOS = [
-  { name: "Google", logo: "https://logo.clearbit.com/google.com" },
-  { name: "Microsoft", logo: "https://logo.clearbit.com/microsoft.com" },
-  { name: "Amazon", logo: "https://logo.clearbit.com/amazon.com" },
-  { name: "Meta", logo: "https://logo.clearbit.com/meta.com" },
-  { name: "Apple", logo: "https://logo.clearbit.com/apple.com" },
-  { name: "Netflix", logo: "https://logo.clearbit.com/netflix.com" },
-  { name: "Spotify", logo: "https://logo.clearbit.com/spotify.com" },
-  { name: "Adobe", logo: "https://logo.clearbit.com/adobe.com" },
+/* ── Data ── */
+const LOGOS = [
+  { name: "Amazon", logo: amazonLogo },
+  { name: "Apple", logo: appleLogo },
+  { name: "Cognizant", logo: ctsLogo },
+  { name: "Deloitte", logo: deloitteLogo },
+  { name: "Flipkart", logo: flipkartLogo },
+  { name: "TCS", logo: tcsLogo },
+  { name: "Zoho", logo: zohoLogo },
 ];
 
-// ─── Features list ───
 const FEATURES = [
   {
     icon: "🎯",
     title: "AI Mock Interviews",
-    desc: "Practice with AI-generated questions tailored to your target role. Get real-time facial emotion & confidence analysis.",
+    desc: "Practice with role-specific AI questions. Get real-time facial emotion & confidence analysis to sharpen your performance.",
     link: "/interview",
-    linkText: "Start Interview →",
-    color: "#7c3aed",
+    cta: "Start Practicing",
+    accent: "#8b5cf6",
+    accentLight: "rgba(139,92,246,.08)",
   },
   {
     icon: "📄",
     title: "ATS Resume Analyzer",
-    desc: "Upload your resume and get instant ATS compatibility scores, skill-gap analysis, and smart improvement suggestions.",
+    desc: "Instantly score your resume for ATS compatibility. Get skill-gap analysis and smart improvement suggestions.",
     link: "/ats",
-    linkText: "Analyze Resume →",
-    color: "#3b82f6",
+    cta: "Analyze Resume",
+    accent: "#3b82f6",
+    accentLight: "rgba(59,130,246,.08)",
   },
   {
     icon: "📈",
     title: "Career Insights",
-    desc: "Track your interview performance over time. Identify strengths, weaknesses, and areas for growth with detailed analytics.",
+    desc: "Track your interview performance over time. See strengths, weaknesses, and personalized growth analytics.",
     link: "/ats",
-    linkText: "View Insights →",
-    color: "#10b981",
+    cta: "View Analytics",
+    accent: "#10b981",
+    accentLight: "rgba(16,185,129,.08)",
   },
 ];
 
-// ─── How It Works steps ───
 const STEPS = [
-  { num: "01", title: "Choose Your Path", desc: "Select AI mock interview or ATS resume analysis to begin your career prep.", icon: "🧭" },
-  { num: "02", title: "AI Does the Heavy Lifting", desc: "Our AI analyzes your responses, facial expressions, resume keywords, and skill gaps in real time.", icon: "🤖" },
-  { num: "03", title: "Get Actionable Results", desc: "Receive detailed scores, personalized feedback, and improvement tips to land your dream job.", icon: "🚀" },
+  { num: "01", title: "Choose Your Path", desc: "Pick AI mock interview or ATS resume analysis to kick off your prep.", icon: "🧭" },
+  { num: "02", title: "AI Analyzes Everything", desc: "Responses, facial cues, resume keywords, skill gaps — assessed in real time.", icon: "🤖" },
+  { num: "03", title: "Get Your Results", desc: "Detailed scores, personalized feedback, and improvement roadmaps delivered instantly.", icon: "🚀" },
 ];
 
 const Home = () => {
-  const usersCount = useCounter(12000, 2200);
-  const interviewsCount = useCounter(5400, 2000);
-  const accuracyCount = useCounter(97, 1800);
+  const [taglineIdx, setTaglineIdx] = useState(0);
 
-  const { word: rotatingWord, animClass } = useRotatingText(ROTATING_WORDS, 3000);
+  useEffect(() => {
+    const t = setInterval(() => {
+      setTaglineIdx((p) => (p + 1) % TAGLINES.length);
+    }, 3200);
+    return () => clearInterval(t);
+  }, []);
 
-  // ─── Magnetic hover on primary button ───
+  /* Magnetic CTA */
   const btnRef = useRef(null);
-  const [magnetStyle, setMagnetStyle] = useState({});
-
-  const handleMagnetMove = useCallback((e) => {
-    const btn = btnRef.current;
-    if (!btn) return;
-    const rect = btn.getBoundingClientRect();
-    const dx = e.clientX - (rect.left + rect.width / 2);
-    const dy = e.clientY - (rect.top + rect.height / 2);
-    setMagnetStyle({
-      transform: `translate(${dx * 0.25}px, ${dy * 0.25}px)`,
-    });
+  const [mag, setMag] = useState({});
+  const onMagMove = useCallback((e) => {
+    const b = btnRef.current;
+    if (!b) return;
+    const r = b.getBoundingClientRect();
+    setMag({ transform: `translate(${(e.clientX - r.left - r.width / 2) * 0.15}px,${(e.clientY - r.top - r.height / 2) * 0.15}px)` });
   }, []);
+  const onMagLeave = useCallback(() => setMag({ transform: "translate(0,0)" }), []);
 
-  const handleMagnetLeave = useCallback(() => {
-    setMagnetStyle({ transform: "translate(0, 0)" });
-  }, []);
-
-  // ─── Scroll parallax (--scroll-y CSS variable) ───
+  /* Scroll reveals */
   useEffect(() => {
-    const handleScroll = () => {
-      document.documentElement.style.setProperty("--scroll-y", window.scrollY);
-    };
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
-
-  // ─── Scroll reveal (IntersectionObserver) ───
-  useEffect(() => {
-    const reveals = document.querySelectorAll(".scroll-reveal");
-    if (!reveals.length) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add("revealed");
-            observer.unobserve(entry.target);
-          }
-        });
-      },
-      { threshold: 0.15 }
+    const els = document.querySelectorAll(".sr");
+    if (!els.length) return;
+    const obs = new IntersectionObserver(
+      (entries) => entries.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("sr-visible"); obs.unobserve(e.target); } }),
+      { threshold: 0.12 }
     );
-    reveals.forEach((el) => observer.observe(el));
-    return () => observer.disconnect();
+    els.forEach((el) => obs.observe(el));
+    return () => obs.disconnect();
   }, []);
 
   return (
     <>
       <Navbar />
-      <section className="hero-page">
-        {/* 3D Background Scene */}
-        <Scene3D />
 
-        {/* Particle Canvas */}
-        <HeroParticles />
+      {/* ═══════════ HERO ═══════════ */}
+      <section className="hq-hero" id="hero">
+        {/* Subtle animated background */}
+        <div className="hq-hero__bg">
+          <div className="hq-hero__bg-orb hq-hero__bg-orb--1" />
+          <div className="hq-hero__bg-orb hq-hero__bg-orb--2" />
+          <div className="hq-hero__bg-orb hq-hero__bg-orb--3" />
+          <div className="hq-hero__bg-grid" />
+        </div>
 
-        {/* Grid pattern background (panning via CSS) */}
-        <div className="hero-grid-bg" />
-
-        <div className="hero-content">
-          <div className="hero">
-            {/* Announcement banner */}
-            <div className="hero-announcement">
-              <span className="announcement-dot" />
-              <span>New: AI Mock Interviews are live!</span>
-              <span className="announcement-arrow">→</span>
+        <div className="hq-hero__container">
+          {/* Left column */}
+          <div className="hq-hero__left">
+            <div className="hq-hero__pill">
+              <span className="hq-hero__pill-dot" />
+              <span>AI Mock Interviews are live!</span>
+              <span className="hq-hero__pill-arrow">→</span>
             </div>
 
-            {/* Top badges */}
-            <div className="hero-badges">
-              <span className="badge badge-yellow">
-                <span className="badge-icon">⚡</span> Interview
-              </span>
-              <span className="badge badge-purple">
-                <span className="badge-icon">📊</span> Analysis
-              </span>
-              <span className="badge badge-blue">
-                <span className="badge-icon">🎯</span> Get Result
-              </span>
-            </div>
-
-            {/* Heading with typewriter effect */}
-            <h1 className="hero-title">
+            <h1 className="hq-hero__heading">
               Your Career,<br />
-              <span className="gradient-text-wrapper">
-                <span className={`gradient-text ${animClass}`} key={rotatingWord}>
-                  {rotatingWord}
-                </span>
+              <span className="hq-hero__heading-rotating">
+                <AnimatePresence mode="popLayout">
+                  <motion.span
+                    key={taglineIdx}
+                    className="hq-hero__tag"
+                    initial={{ y: 24, opacity: 0, filter: "blur(8px)" }}
+                    animate={{ y: 0, opacity: 1, filter: "blur(0px)" }}
+                    exit={{ y: -24, opacity: 0, filter: "blur(8px)" }}
+                    transition={{
+                      type: "spring",
+                      stiffness: 300,
+                      damping: 30,
+                      mass: 1,
+                    }}
+                  >
+                    {TAGLINES[taglineIdx]}
+                  </motion.span>
+                </AnimatePresence>
               </span>
             </h1>
 
-            {/* Subtitle */}
-            <p className="hero-subtitle">
-              Supercharge your job search with AI-powered mock interviews,
-              resume analysis, and career insights — all in one platform.
+            <p className="hq-hero__sub">
+              AI-powered mock interviews, resume analysis, and career insights — everything you need to land your dream role, in one place.
             </p>
 
-            {/* CTA buttons with magnetic hover */}
-            <div className="hero-actions">
-              <Link to="/ats" className="primary-btn-link">
+            <div className="hq-hero__ctas">
+              <Link to="/ats" className="hq-hero__cta-link">
                 <button
                   ref={btnRef}
-                  className="primary-btn"
-                  style={magnetStyle}
-                  onMouseMove={handleMagnetMove}
-                  onMouseLeave={handleMagnetLeave}
+                  className="hq-hero__cta-primary"
+                  style={mag}
+                  onMouseMove={onMagMove}
+                  onMouseLeave={onMagLeave}
                 >
-                  Get Started Free
-                  <span className="btn-arrow">→</span>
+                  Get Started Free <span className="hq-hero__cta-arrow">→</span>
                 </button>
               </Link>
-              <button className="secondary-btn">
-                <span className="play-icon">▶</span>
-                Watch Demo
-              </button>
+              <Link to="/interview" className="hq-hero__cta-secondary">
+                Try Mock Interview
+              </Link>
             </div>
 
-            {/* Stats row */}
-            <div className="hero-stats">
-              <div className="hero-stat">
-                <span className="stat-number">{usersCount.toLocaleString()}+</span>
-                <span className="stat-label">Active Users</span>
-              </div>
-              <div className="hero-stat-divider" />
-              <div className="hero-stat">
-                <span className="stat-number">{interviewsCount.toLocaleString()}+</span>
-                <span className="stat-label">Interviews Done</span>
-              </div>
-              <div className="hero-stat-divider" />
-              <div className="hero-stat">
-                <span className="stat-number">{accuracyCount}%</span>
-                <span className="stat-label">ATS Accuracy</span>
-              </div>
-            </div>
           </div>
 
-          {/* Hero image with decorative elements */}
-          <div className="hero-visual">
-            {/* Animated rotating ring */}
-            <div className="hero-ring hero-ring-1" />
-            <div className="hero-ring hero-ring-2" />
-
-            {/* Pulsing glow behind image */}
-            <div className="hero-glow-pulse" />
-
-            {/* Sparkle dots */}
-            <div className="hero-sparkle hero-sparkle-1" />
-            <div className="hero-sparkle hero-sparkle-2" />
-            <div className="hero-sparkle hero-sparkle-3" />
-            <div className="hero-sparkle hero-sparkle-4" />
-            <div className="hero-sparkle hero-sparkle-5" />
-
-            <div className="hero-img-wrapper">
-              <img src={heroImg} alt="HireIQ Platform Preview" className="hero-main-img" />
-              {/* Floating feature cards */}
-              <div className="float-card float-card-1">
-                <span className="float-card-icon">✅</span>
-                <div>
-                  <span className="float-card-title">Resume Matched</span>
-                  <span className="float-card-desc">ATS Score: 92%</span>
-                </div>
-              </div>
-              <div className="float-card float-card-2">
-                <span className="float-card-icon">🤖</span>
-                <div>
-                  <span className="float-card-title">AI Interview</span>
-                  <span className="float-card-desc">Next: 2:30 PM</span>
-                </div>
-              </div>
-              <div className="float-card float-card-3" id="skill-card">
-                <span className="float-card-icon">📈</span>
-                <div>
-                  <span className="float-card-title">Skills Gap</span>
-                  <span className="float-card-desc">3 areas found</span>
+          {/* Right column — scroll hint visual */}
+          <div className="hq-hero__right">
+            <div className="hq-hero__visual">
+              <div className="hq-hero__visual-glow" />
+              <div className="hq-hero__visual-card">
+                <div className="hq-hero__visual-icon">🤖</div>
+                <h3>Meet Your AI Interviewer</h3>
+                <p>Scroll down to see the magic</p>
+                <div className="hq-hero__visual-scroll-hint">
+                  <div className="hq-hero__scroll-mouse">
+                    <div className="hq-hero__scroll-dot" />
+                  </div>
+                  <span>Scroll</span>
                 </div>
               </div>
             </div>
           </div>
-        </div>
-
-        {/* Trusted by — Company logos marquee */}
-        <div className="trust-section">
-          <p className="trust-label">Trusted by professionals from</p>
-          <div className="trust-marquee">
-            <div className="trust-marquee-track">
-              {[...TRUST_LOGOS, ...TRUST_LOGOS].map((company, i) => (
-                <div className="trust-logo-item" key={`${company.name}-${i}`} title={company.name}>
-                  <img src={company.logo} alt={company.name} />
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Scroll indicator — bottom right */}
-        <div className="hero-scroll-indicator">
-          <div className="scroll-mouse">
-            <div className="scroll-dot" />
-          </div>
-          <span className="scroll-text">Scroll</span>
         </div>
       </section>
 
-      {/* ═══════════════════════════════════════
-          WHAT WE OFFER — Features Section
-      ═══════════════════════════════════════ */}
-      <section className="home-features-section">
-        <Scene3D />
-        <div className="home-section-inner">
-          <div className="home-section-header scroll-reveal">
-            <span className="home-section-badge">✨ What We Offer</span>
-            <h2 className="home-section-title">
-              Everything You Need to <span className="home-gradient-text">Ace Your Career</span>
-            </h2>
-            <p className="home-section-desc">
-              Powerful AI tools designed to give you the edge in interviews and job applications.
-            </p>
-          </div>
-
-          <div className="home-features-grid">
-            {FEATURES.map((f, i) => (
-              <div
-                className="home-feature-card scroll-reveal"
-                key={f.title}
-                style={{ transitionDelay: `${i * 0.12}s`, "--accent": f.color }}
-              >
-                <div className="home-feature-icon-wrap">
-                  <span className="home-feature-icon">{f.icon}</span>
-                </div>
-                <h3 className="home-feature-title">{f.title}</h3>
-                <p className="home-feature-desc">{f.desc}</p>
-                <Link to={f.link} className="home-feature-link">{f.linkText}</Link>
+      {/* ═══════════ LOGO MARQUEE ═══════════ */}
+      <section className="hq-logos" id="brands">
+        <p className="hq-logos__label">TRUSTED BY PROFESSIONALS FROM LEADING COMPANIES</p>
+        <div className="hq-logos__track-wrap">
+          <div className="hq-logos__track">
+            {[...LOGOS, ...LOGOS, ...LOGOS].map((c, i) => (
+              <div className="hq-logos__item" key={`${c.name}-${i}`}>
+                <img src={c.logo} alt={c.name} />
+                <span>{c.name}</span>
               </div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* ═══════════════════════════════════════
-          HOW IT WORKS — Steps Section
-      ═══════════════════════════════════════ */}
-      <section className="home-steps-section">
-        <div className="home-section-inner">
-          <div className="home-section-header scroll-reveal">
-            <span className="home-section-badge">🔄 How It Works</span>
-            <h2 className="home-section-title">
-              Three Simple <span className="home-gradient-text">Steps</span>
+      {/* ═══════════ SCROLLYTELLING — ROBOT SEQUENCE ═══════════ */}
+      <KeyboardScroll />
+
+      {/* ═══════════ FEATURES ═══════════ */}
+      <section className="hq-features" id="features">
+        <div className="hq-features__inner">
+          <div className="hq-features__header sr">
+            <span className="hq-section-badge">What We Offer</span>
+            <h2 className="hq-section-title">
+              Everything to <em>Ace</em> Your Career
             </h2>
-            <p className="home-section-desc">
+            <p className="hq-section-sub">
+              Powerful AI tools designed to give you the competitive edge.
+            </p>
+          </div>
+
+          <div className="hq-features__grid">
+            {FEATURES.map((f, i) => (
+              <div
+                className="hq-features__card sr"
+                key={f.title}
+                style={{ "--card-accent": f.accent, "--card-accent-light": f.accentLight, transitionDelay: `${i * 0.1}s` }}
+              >
+                <div className="hq-features__card-icon">{f.icon}</div>
+                <h3>{f.title}</h3>
+                <p>{f.desc}</p>
+                <Link to={f.link} className="hq-features__card-cta">
+                  {f.cta} <span>→</span>
+                </Link>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ═══════════ HOW IT WORKS ═══════════ */}
+      <section className="hq-steps" id="how-it-works">
+        <div className="hq-steps__inner">
+          <div className="hq-steps__header sr">
+            <span className="hq-section-badge">How It Works</span>
+            <h2 className="hq-section-title">
+              Three Simple <em>Steps</em>
+            </h2>
+            <p className="hq-section-sub">
               From choosing your path to getting AI-powered results — it's effortless.
             </p>
           </div>
 
-          <div className="home-steps-grid">
+          <div className="hq-steps__timeline">
             {STEPS.map((s, i) => (
-              <div
-                className="home-step-card scroll-reveal"
-                key={s.num}
-                style={{ transitionDelay: `${i * 0.15}s` }}
-              >
-                <div className="home-step-num">{s.num}</div>
-                <span className="home-step-icon">{s.icon}</span>
-                <h3 className="home-step-title">{s.title}</h3>
-                <p className="home-step-desc">{s.desc}</p>
+              <div className="hq-steps__row sr" key={s.num} style={{ transitionDelay: `${i * 0.12}s` }}>
+                <div className="hq-steps__num">{s.num}</div>
+                <div className="hq-steps__connector" />
+                <div className="hq-steps__card">
+                  <span className="hq-steps__card-emoji">{s.icon}</span>
+                  <h3>{s.title}</h3>
+                  <p>{s.desc}</p>
+                </div>
               </div>
             ))}
           </div>

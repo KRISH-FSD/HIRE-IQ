@@ -1,1 +1,48 @@
 backend/venv
+# ══════════════════════════════════════════════════════════════════
+#  HIREIQ PROJECT GITIGNORE
+# ══════════════════════════════════════════════════════════════════
+
+# --- Environment & Secrets ---
+.env
+.env.local
+.env.*.local
+*.env
+**/.env
+
+# --- Backend (Python/Flask) ---
+BACKEND/venv/
+BACKEND/.venv/
+**/__pycache__/
+**/*.pyc
+BACKEND/instance/
+BACKEND/hireiq_db.sqlite
+*.db
+*.sqlite
+
+# --- Frontend (Node/React) ---
+FRONTEND/node_modules/
+FRONTEND/dist/
+FRONTEND/build/
+FRONTEND/.vite/
+FRONTEND/npm-debug.log*
+FRONTEND/yarn-debug.log*
+FRONTEND/yarn-error.log*
+
+# --- IDE & Editors ---
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# --- Logs & Temp ---
+*.log
+logs/
+temp/
+tmp/
+
+# --- System Generated ---
+.gemini/
+.agents/

@@ -1,21 +1,21 @@
+# ats_system/resume_parser.py — Resume text extraction (PDF, DOCX, TXT)
+
 import pdfplumber
 import docx
 import os
 
 
 def extract_resume_text(file):
-    """
-    Extract text from resume files.
-    Supports: PDF, DOCX, TXT
-    Returns: (text, metadata)
+    """Extract text from resume files (PDF/DOCX/TXT).
+    Returns: (text, metadata_dict)
     """
     filename = file.filename.lower()
     metadata = {
-        "filename": file.filename,
-        "file_type": "",
-        "page_count": 0,
+        "filename":           file.filename,
+        "file_type":          "",
+        "page_count":         0,
         "extraction_success": True,
-        "error": None
+        "error":              None,
     }
 
     try:
@@ -28,7 +28,7 @@ def extract_resume_text(file):
         elif filename.endswith(".docx"):
             metadata["file_type"] = "docx"
             text = _extract_docx(file)
-            metadata["page_count"] = 1  # DOCX doesn't have pages
+            metadata["page_count"] = 1
             return text, metadata
 
         elif filename.endswith(".txt"):
@@ -51,25 +51,16 @@ def extract_resume_text(file):
 def _extract_pdf(file):
     """Extract text from PDF using pdfplumber."""
     text = ""
-    page_count = 0
-
     with pdfplumber.open(file) as pdf:
         page_count = len(pdf.pages)
         for page in pdf.pages:
             page_text = page.extract_text()
             if page_text:
                 text += page_text + "\n"
-
     return text.strip(), page_count
 
 
 def _extract_docx(file):
-    """Extract text from DOCX."""
+    """Extract text from DOCX using python-docx."""
     doc = docx.Document(file)
-    paragraphs = []
-
-    for para in doc.paragraphs:
-        if para.text.strip():
-            paragraphs.append(para.text)
-
-    return "\n".join(paragraphs)
+    return "\n".join(p.text for p in doc.paragraphs if p.text.strip())

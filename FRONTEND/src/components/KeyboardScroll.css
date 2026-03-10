@@ -1,0 +1,82 @@
+/* ═══════════════════════════════════════════════
+   SCROLLYTELLING — Ultra-smooth · Zero text
+   ═══════════════════════════════════════════════ */
+
+.ks {
+    position: relative;
+    height: 300vh; /* Reduced height to keep scroll faster and cleaner */
+    margin: 0;
+    padding: 0;
+    background: #e8e4ed;
+    contain: layout style;
+}
+
+.ks__pin {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    width: 100%;
+    overflow: hidden;
+    background: #e8e4ed;
+    contain: layout style paint;
+}
+
+/* Canvas — GPU accelerated, full bleed */
+.ks__cv {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 100%;
+    height: 100%;
+    display: block;
+    z-index: 1;
+    transition: opacity 0.5s ease;
+    contain: strict;
+    transform: translate(-50%, -50%) translateZ(0); /* Center absolutely and enable GPU layer */
+}
+
+
+
+/* ══════════════════════════════
+   SKIP BUTTON
+   ══════════════════════════════ */
+.ks__skip {
+    position: absolute;
+    bottom: 1.5rem;
+    right: 1.5rem;
+    z-index: 20;
+    padding: 0.5rem 1rem;
+    border: 1px solid rgba(108, 92, 231, 0.12);
+    border-radius: 100px;
+    font: 500 0.7rem/1 'Inter', system-ui, sans-serif;
+    color: rgba(26, 26, 46, 0.45);
+    background: rgba(255, 255, 255, 0.6);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+.ks__skip:hover {
+    color: #6C5CE7;
+    background: rgba(255, 255, 255, 0.95);
+    border-color: rgba(108, 92, 231, 0.25);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 14px rgba(108, 92, 231, 0.15);
+}
+
+/* ══════════════════════════════
+   RESPONSIVE — mobile
+   ══════════════════════════════ */
+@media (max-width: 768px) {
+    .ks {
+        height: 250vh; /* Shorter scroll map for mobile */
+    }
+
+    .ks__skip {
+        bottom: 1rem;
+        right: 1rem;
+        font-size: 0.65rem;
+        padding: 0.4rem 0.8rem;
+    }
+}

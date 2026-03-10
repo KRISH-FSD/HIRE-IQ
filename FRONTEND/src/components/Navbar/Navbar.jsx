@@ -2,19 +2,16 @@ import { useState, useEffect, useRef } from "react";
 import { Link, useLocation } from "react-router-dom";
 import "./Navbar.css";
 import logo from "../../assets/images/Logo.png";
-import AuthModal from "../AuthModal/AuthModal";
 import { useAuth } from "../../context/AuthContext";
 
 const Navbar = () => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authMode, setAuthMode] = useState("login");
   const [scrolled, setScrolled] = useState(false);
   const navRef = useRef(null);
   const location = useLocation();
 
-  const { isAuthenticated, user, login, logout } = useAuth();
+  const { isAuthenticated, user, logout } = useAuth();
 
   // Detect scroll for enhanced glass effect
   useEffect(() => {
@@ -46,16 +43,6 @@ const Navbar = () => {
     setDropdownOpen(false);
   };
 
-  const openAuth = (mode) => {
-    closeMobileMenu();
-    setAuthMode(mode);
-    setAuthModalOpen(true);
-  };
-
-  const handleAuthSuccess = (data) => {
-    login(data);
-  };
-
   const handleLogout = () => {
     closeMobileMenu();
     logout();
@@ -65,14 +52,34 @@ const Navbar = () => {
 
   return (
     <>
+      {/* ═══════ TOP NAVBAR — Logo + Auth ═══════ */}
       <nav className={`navbar ${scrolled ? "navbar-scrolled" : ""}`} ref={navRef}>
         {/* Logo */}
         <Link to="/" className="nav-logo" onClick={closeMobileMenu}>
           <img src={logo} alt="HIRE IQ" />
-          <span className="nav-logo-text">HIRE<span className="nav-logo-accent">IQ</span></span>
+          <span className="nav-logo-text">HIRE<span className="nav-logo-accent"> IQ</span></span>
         </Link>
 
-        {/* Center nav links (desktop) */}
+        {/* Top bar links (desktop) */}
+        <div className="nav-top-links">
+          <Link to="/" className="nav-home-btn">
+            Home
+          </Link>
+          <Link to="/fake-job-detector" className={`nav-top-link ${isActive("/fake-job-detector") ? "active" : ""}`}>
+            Fake Job Detector
+          </Link>
+          <Link to="/ats" className={`nav-top-link ${isActive("/ats") ? "active" : ""}`}>
+            ATS Analyzer
+          </Link>
+          <Link to="/interview" className={`nav-top-link ${isActive("/interview") ? "active" : ""}`}>
+            Mock Interview
+          </Link>
+          <Link to="/roadmap" className={`nav-top-link ${isActive("/roadmap") ? "active" : ""}`}>
+            AI Roadmap
+          </Link>
+        </div>
+
+        {/* Center nav links — mobile slide panel only */}
         <div className={`nav-center ${menuOpen ? "open" : ""}`}>
           <div className="nav-links">
             <Link to="/" className={`nav-link ${isActive("/") ? "active" : ""}`} onClick={closeMobileMenu}>
@@ -85,7 +92,7 @@ const Navbar = () => {
               ATS Analyzer
             </Link>
 
-            {/* AI Tools Dropdown */}
+            {/* AI Tools Dropdown — mobile only */}
             <div className={`nav-dropdown ${dropdownOpen ? "mobile-open" : ""}`}>
               <button
                 className="nav-link nav-dropdown-trigger"
@@ -97,20 +104,21 @@ const Navbar = () => {
                 </svg>
               </button>
               <div className="nav-dropdown-panel">
-                <a href="#" className="dropdown-item" onClick={closeMobileMenu}>
+                <Link to="/fake-job-detector" className="dropdown-item" onClick={closeMobileMenu}>
                   <span className="dropdown-item-icon">🛡️</span>
                   <div>
                     <span className="dropdown-item-title">Fake Job Detection</span>
                     <span className="dropdown-item-desc">Verify job post authenticity</span>
                   </div>
-                </a>
-                <a href="#" className="dropdown-item" onClick={closeMobileMenu}>
+                </Link>
+                <Link to="/roadmap" className="dropdown-item" onClick={closeMobileMenu}>
                   <span className="dropdown-item-icon">🗺️</span>
                   <div>
-                    <span className="dropdown-item-title">AI Roadmap Generator</span>
+                    <span className="dropdown-item-title">AI Roadmap</span>
                     <span className="dropdown-item-desc">Personalized career roadmaps</span>
                   </div>
-                </a>
+                </Link>
+
                 <a href="#" className="dropdown-item" onClick={closeMobileMenu}>
                   <span className="dropdown-item-icon">📊</span>
                   <div>
@@ -136,8 +144,8 @@ const Navbar = () => {
               </>
             ) : (
               <>
-                <button className="nav-btn nav-btn-ghost" onClick={() => openAuth("login")}>Login</button>
-                <button className="nav-btn nav-btn-primary" onClick={() => openAuth("signup")}>Sign Up Free</button>
+                <Link to="/login" className="nav-btn nav-btn-ghost" onClick={closeMobileMenu}>Login</Link>
+                <Link to="/login" className="nav-btn nav-btn-primary" onClick={closeMobileMenu}>Sign Up Free</Link>
               </>
             )}
           </div>
@@ -157,10 +165,10 @@ const Navbar = () => {
             </>
           ) : (
             <>
-              <button className="nav-btn nav-btn-ghost" onClick={() => openAuth("login")}>Login</button>
-              <button className="nav-btn nav-btn-primary" onClick={() => openAuth("signup")}>
+              <Link to="/login" className="nav-btn nav-btn-ghost">Login</Link>
+              <Link to="/login" className="nav-btn nav-btn-primary">
                 Sign Up Free
-              </button>
+              </Link>
             </>
           )}
         </div>
@@ -180,13 +188,27 @@ const Navbar = () => {
         {menuOpen && <div className="nav-backdrop" onClick={closeMobileMenu} />}
       </nav>
 
-      {/* AUTH MODAL */}
-      <AuthModal
-        isOpen={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
-        initialMode={authMode}
-        onAuthSuccess={handleAuthSuccess}
-      />
+      {/* ═══════ BOTTOM DOCK — iOS Glassmorphism ═══════ */}
+      <div className="nav-dock">
+        <Link to="/ats" className={`dock-link ${isActive("/ats") ? "active" : ""}`}>
+          <span className="dock-link-icon">📄</span>
+          <span className="dock-link-text">ATS Analyzer</span>
+        </Link>
+
+        <Link to="/interview" className={`dock-link ${isActive("/interview") ? "active" : ""}`}>
+          <span className="dock-link-icon">🎤</span>
+          <span className="dock-link-text">Mock Interview</span>
+        </Link>
+
+        <Link to="/fake-job-detector" className={`dock-link ${isActive("/fake-job-detector") ? "active" : ""}`}>
+          <span className="dock-link-icon">🛡️</span>
+          <span className="dock-link-text">Fake Job Detector</span>
+        </Link>
+        <Link to="/roadmap" className={`dock-link ${isActive("/roadmap") ? "active" : ""}`}>
+          <span className="dock-link-icon">🗺️</span>
+          <span className="dock-link-text">AI Roadmap</span>
+        </Link>
+      </div>
     </>
   );
 };

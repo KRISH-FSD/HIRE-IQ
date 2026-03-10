@@ -1,3 +1,5 @@
+# ats_system/fit_logic.py — Multi-factor candidate fit scoring
+
 from .config import (
     FIT_EXPERIENCE_WEIGHT, FIT_SKILLS_WEIGHT,
     FIT_EDUCATION_WEIGHT, FIT_CERTIFICATION_WEIGHT,
@@ -9,16 +11,15 @@ def calculate_fit_score(ats_score, resume_years, jd_years_required,
                         education_score=50, certification_count=0,
                         role_level="fresher"):
     """
-    Multi-factor fit score combining:
-    - Experience match (40%)
-    - Skills/ATS score (30%)
-    - Education level (15%)
-    - Certifications (15%)
-
-    Returns: fit_score (0-100)
+    Multi-factor fit score:
+      - Experience match    (40%)
+      - Skills/ATS score    (30%)
+      - Education level     (15%)
+      - Certifications      (15%)
+    Returns: 0-100
     """
 
-    # ------- EXPERIENCE FACTOR (40%) -------
+    # ── Experience factor (40%) ───────────────────────────────
     if jd_years_required <= 0:
         exp_ratio = 1.0
     elif resume_years <= 0:
@@ -28,24 +29,22 @@ def calculate_fit_score(ats_score, resume_years, jd_years_required,
         else:
             exp_ratio = 0.0
     elif resume_years >= jd_years_required:
-        # Bonus for exceeding requirements (capped at 1.15x)
         exp_ratio = min(1.0 + (resume_years - jd_years_required) * 0.05, 1.15)
     else:
         exp_ratio = resume_years / jd_years_required
 
     experience_component = exp_ratio * FIT_EXPERIENCE_WEIGHT
 
-    # ------- SKILLS FACTOR (30%) -------
+    # ── Skills factor (30%) ───────────────────────────────────
     skills_component = (ats_score / 100) * FIT_SKILLS_WEIGHT
 
-    # ------- EDUCATION FACTOR (15%) -------
+    # ── Education factor (15%) ────────────────────────────────
     edu_component = (education_score / 100) * FIT_EDUCATION_WEIGHT
 
-    # ------- CERTIFICATION FACTOR (15%) -------
-    cert_score = min(certification_count * 25, 100)  # Each cert = 25 points, max 100
+    # ── Certification factor (15%) ────────────────────────────
+    cert_score = min(certification_count * 25, 100)
     cert_component = (cert_score / 100) * FIT_CERTIFICATION_WEIGHT
 
-    # ------- TOTAL -------
+    # ── Total ─────────────────────────────────────────────────
     total = experience_component + skills_component + edu_component + cert_component
-
     return round(min(total, 100), 2)

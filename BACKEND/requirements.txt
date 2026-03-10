@@ -35,3 +35,9 @@ redis
 
 # Mock Interview — PDF Reports
 reportlab>=4.0
+
+# Fake Job Detector — Phase 2 & 3 Upgrades
+python-whois>=0.9.4
+tldextract>=5.1
+requests>=2.31.0
+beautifulsoup4>=4.12.0

@@ -1,4 +1,4 @@
-# routes/mock_interview.py — Mock Interview API Blueprint
+# routes/mock_interview.py — Mock Interview API
 # All routes are prefixed with /api/mock (registered in app.py)
 
 from flask import Blueprint, request, jsonify, send_file
@@ -12,7 +12,10 @@ import random
 mock_bp = Blueprint("mock", __name__)
 
 
-# ─── Placeholder question bank (Claude API replaces this in Phase 4) ────────
+# ══════════════════════════════════════════════════════════════════
+#  QUESTION BANK
+# ══════════════════════════════════════════════════════════════════
+
 QUESTION_BANK = {
     "Software Engineer": {
         "easy": [
@@ -123,7 +126,6 @@ QUESTION_BANK = {
     },
 }
 
-# Default fallback questions for roles not in the bank
 DEFAULT_QUESTIONS = {
     "easy": [
         "Tell me about yourself.",
@@ -153,98 +155,101 @@ def get_questions_for_session(job_role, difficulty, num_questions):
     """Select questions from the bank based on role and difficulty."""
     role_questions = QUESTION_BANK.get(job_role, {})
     difficulty_lower = difficulty.lower()
-    pool = role_questions.get(difficulty_lower, DEFAULT_QUESTIONS.get(difficulty_lower, DEFAULT_QUESTIONS["medium"]))
+    pool = role_questions.get(
+        difficulty_lower,
+        DEFAULT_QUESTIONS.get(difficulty_lower, DEFAULT_QUESTIONS["medium"])
+    )
+    return random.sample(pool, min(num_questions, len(pool)))
 
-    # Shuffle and pick the requested number
-    selected = random.sample(pool, min(num_questions, len(pool)))
-    return selected
 
+# ══════════════════════════════════════════════════════════════════
+#  ROUTE 1: POST /api/mock/start — Create new interview session
+# ══════════════════════════════════════════════════════════════════
 
-# ════════════════════════════════════════════════════════════════════
-# ROUTE 1: POST /api/mock/start
-# Creates a new interview session and generates questions
-# ════════════════════════════════════════════════════════════════════
 @mock_bp.route("/start", methods=["POST"])
 @jwt_required()
 def start_session():
     user_id = get_jwt_identity()
     data = request.json
 
-    job_role = data.get("role", "Software Engineer")
-    difficulty = data.get("difficulty", "Medium")
-    num_questions = data.get("num_questions", 5)
+    job_role       = data.get("role", "Software Engineer")
+    difficulty     = data.get("difficulty", "Medium")
+    num_questions  = data.get("num_questions", 5)
     feedback_style = data.get("feedback_style", "FAANG")
 
-    # Generate questions (placeholder — Claude API in Phase 4)
-    questions = get_questions_for_session(job_role, difficulty, num_questions)
+    try:
+        questions = get_questions_for_session(job_role, difficulty, num_questions)
 
-    # Create session record
-    session = MockInterview(
-        user_id=int(user_id),
-        job_role=job_role,
-        difficulty=difficulty,
-        num_questions=num_questions,
-        feedback_style=feedback_style,
-        total_score=0,
-        questions=questions,
-        answers=[],
-        feedback=[],
-        status="in_progress",
-        created_at=datetime.utcnow()
-    )
-
-    db.session.add(session)
-    db.session.commit()
-
-    # Save questions to interview_questions table
-    question_records = []
-    for index, q_text in enumerate(questions):
-        q = InterviewQuestion(
-            session_id=session.id,
-            question_text=q_text,
+        session = MockInterview(
+            user_id=int(user_id),
+            job_role=job_role,
             difficulty=difficulty,
-            order_num=index + 1,
-            time_limit_secs=120 if difficulty.lower() == "easy" else 150 if difficulty.lower() == "medium" else 180
+            num_questions=num_questions,
+            feedback_style=feedback_style,
+            total_score=0,
+            questions=questions,
+            answers=[],
+            feedback=[],
+            status="in_progress",
+            created_at=datetime.utcnow()
         )
-        db.session.add(q)
-        question_records.append(q)
+        db.session.add(session)
+        db.session.commit()
 
-    db.session.commit()
+        # Save individual question records
+        question_records = []
+        for index, q_text in enumerate(questions):
+            q = InterviewQuestion(
+                session_id=session.id,
+                question_text=q_text,
+                difficulty=difficulty,
+                order_num=index + 1,
+                time_limit_secs=(120 if difficulty.lower() == "easy"
+                                 else 150 if difficulty.lower() == "medium"
+                                 else 180)
+            )
+            db.session.add(q)
+            question_records.append(q)
 
-    return jsonify({
-        "session_id": session.id,
-        "job_role": job_role,
-        "difficulty": difficulty,
-        "feedback_style": feedback_style,
-        "questions": [
-            {
-                "id": q.id,
-                "text": q.question_text,
-                "order": q.order_num,
-                "time_limit": q.time_limit_secs
-            }
-            for q in question_records
-        ]
-    }), 201
+        db.session.commit()
+
+        return jsonify({
+            "session_id":     session.id,
+            "job_role":       job_role,
+            "difficulty":     difficulty,
+            "feedback_style": feedback_style,
+            "questions": [
+                {
+                    "id":         q.id,
+                    "text":       q.question_text,
+                    "order":      q.order_num,
+                    "time_limit": q.time_limit_secs,
+                }
+                for q in question_records
+            ]
+        }), 201
+
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({"error": f"Failed to start session: {str(e)}"}), 500
 
 
-# ════════════════════════════════════════════════════════════════════
-# ROUTE 2: POST /api/mock/submit-answer
-# Receives answer for a question and returns analysis scores
-# (Placeholder — real Whisper + Librosa + Claude in Phases 3-4)
-# ════════════════════════════════════════════════════════════════════
+# ══════════════════════════════════════════════════════════════════
+#  ROUTE 2: POST /api/mock/submit-answer — Submit answer + analysis
+# ══════════════════════════════════════════════════════════════════
+
 @mock_bp.route("/submit-answer", methods=["POST"])
 @jwt_required()
 def submit_answer():
     user_id = get_jwt_identity()
 
-    session_id = request.form.get("session_id") or (request.json or {}).get("session_id")
+    session_id  = request.form.get("session_id")  or (request.json or {}).get("session_id")
     question_id = request.form.get("question_id") or (request.json or {}).get("question_id")
 
     if not session_id or not question_id:
         return jsonify({"error": "session_id and question_id are required"}), 400
 
-    # Verify session belongs to user
+    # Verify ownership
     session = MockInterview.query.filter_by(id=int(session_id), user_id=int(user_id)).first()
     if not session:
         return jsonify({"error": "Session not found"}), 404
@@ -253,7 +258,7 @@ def submit_answer():
     if not question:
         return jsonify({"error": "Question not found"}), 404
 
-    # Handle audio file if sent (will be processed by Whisper in Phase 3)
+    # Save audio file if provided
     audio_file = request.files.get("audio")
     audio_path = None
     if audio_file:
@@ -263,10 +268,13 @@ def submit_answer():
         audio_path = os.path.join(upload_dir, audio_filename)
         audio_file.save(audio_path)
 
-    # ── Placeholder analysis scores (replaced by real AI in Phases 3-4) ──
-    placeholder_transcript = request.form.get("transcript", "") or (request.json or {}).get("transcript", "")
+    # Get transcript text
+    placeholder_transcript = (
+        request.form.get("transcript", "")
+        or (request.json or {}).get("transcript", "")
+    )
 
-    # Voice Analysis placeholder
+    # ── Placeholder analyses (real AI in Phases 3-4) ──────────
     voice_data = VoiceAnalysis(
         session_id=int(session_id),
         question_id=int(question_id),
@@ -277,11 +285,10 @@ def submit_answer():
         filler_word_count=random.randint(0, 8),
         filler_words_detail=[],
         clarity_score=round(random.uniform(60, 95), 1),
-        audio_file_path=audio_path
+        audio_file_path=audio_path,
     )
     db.session.add(voice_data)
 
-    # Facial Analysis placeholder
     facial_data = FacialAnalysis(
         session_id=int(session_id),
         question_id=int(question_id),
@@ -289,15 +296,14 @@ def submit_answer():
         confidence_score=round(random.uniform(50, 95), 1),
         eye_contact_score=round(random.uniform(60, 98), 1),
         posture_score=round(random.uniform(55, 95), 1),
-        emotion_timeline=[]
+        emotion_timeline=[],
     )
     db.session.add(facial_data)
 
-    # Answer Analysis placeholder
-    relevance = round(random.uniform(60, 95), 1)
-    depth = round(random.uniform(55, 90), 1)
+    relevance     = round(random.uniform(60, 95), 1)
+    depth         = round(random.uniform(55, 90), 1)
     communication = round(random.uniform(60, 95), 1)
-    overall = round((relevance * 0.4 + depth * 0.3 + communication * 0.3), 1)
+    overall       = round(relevance * 0.4 + depth * 0.3 + communication * 0.3, 1)
 
     answer_data = AnswerAnalysis(
         session_id=int(session_id),
@@ -306,46 +312,49 @@ def submit_answer():
         depth_score=depth,
         communication_score=communication,
         overall_answer_score=overall,
-        ai_feedback="Placeholder feedback — real AI analysis will be generated in Phase 4 using Claude API.",
-        improvement_tips=["Provide more specific examples", "Structure your answer using the STAR method", "Be more concise"],
-        ideal_answer_hint="A strong answer would include specific metrics, clear structure, and demonstrate impact."
+        ai_feedback="Placeholder feedback — real AI analysis in Phase 4.",
+        improvement_tips=[
+            "Provide more specific examples",
+            "Structure your answer using the STAR method",
+            "Be more concise",
+        ],
+        ideal_answer_hint="A strong answer would include specific metrics, clear structure, and demonstrate impact.",
     )
     db.session.add(answer_data)
-
     db.session.commit()
 
     return jsonify({
         "question_id": int(question_id),
         "voice": {
-            "transcript": voice_data.transcript_text,
-            "pace_wpm": voice_data.pace_wpm,
-            "pitch_avg": voice_data.pitch_avg,
-            "energy_score": voice_data.energy_score,
+            "transcript":       voice_data.transcript_text,
+            "pace_wpm":         voice_data.pace_wpm,
+            "pitch_avg":        voice_data.pitch_avg,
+            "energy_score":     voice_data.energy_score,
             "filler_word_count": voice_data.filler_word_count,
-            "clarity_score": voice_data.clarity_score
+            "clarity_score":    voice_data.clarity_score,
         },
         "facial": {
-            "dominant_emotion": facial_data.dominant_emotion,
-            "confidence_score": facial_data.confidence_score,
+            "dominant_emotion":  facial_data.dominant_emotion,
+            "confidence_score":  facial_data.confidence_score,
             "eye_contact_score": facial_data.eye_contact_score,
-            "posture_score": facial_data.posture_score
+            "posture_score":     facial_data.posture_score,
         },
         "answer": {
-            "relevance_score": answer_data.relevance_score,
-            "depth_score": answer_data.depth_score,
-            "communication_score": answer_data.communication_score,
+            "relevance_score":      answer_data.relevance_score,
+            "depth_score":          answer_data.depth_score,
+            "communication_score":  answer_data.communication_score,
             "overall_answer_score": answer_data.overall_answer_score,
-            "ai_feedback": answer_data.ai_feedback,
-            "improvement_tips": answer_data.improvement_tips,
-            "ideal_answer_hint": answer_data.ideal_answer_hint
-        }
+            "ai_feedback":          answer_data.ai_feedback,
+            "improvement_tips":     answer_data.improvement_tips,
+            "ideal_answer_hint":    answer_data.ideal_answer_hint,
+        },
     })
 
 
-# ════════════════════════════════════════════════════════════════════
-# ROUTE 3: POST /api/mock/end-session
-# Finalizes session, computes aggregate scores, generates roadmap
-# ════════════════════════════════════════════════════════════════════
+# ══════════════════════════════════════════════════════════════════
+#  ROUTE 3: POST /api/mock/end-session — Finalize & compute scores
+# ══════════════════════════════════════════════════════════════════
+
 @mock_bp.route("/end-session", methods=["POST"])
 @jwt_required()
 def end_session():
@@ -359,101 +368,98 @@ def end_session():
     session = MockInterview.query.filter_by(id=int(session_id), user_id=int(user_id)).first()
     if not session:
         return jsonify({"error": "Session not found"}), 404
-
     if session.status == "completed":
         return jsonify({"error": "Session already completed"}), 400
 
-    # Aggregate scores from all answer analyses
+    # ── Aggregate scores ──────────────────────────────────────
     answer_analyses = AnswerAnalysis.query.filter_by(session_id=int(session_id)).all()
-    voice_analyses = VoiceAnalysis.query.filter_by(session_id=int(session_id)).all()
+    voice_analyses  = VoiceAnalysis.query.filter_by(session_id=int(session_id)).all()
     facial_analyses = FacialAnalysis.query.filter_by(session_id=int(session_id)).all()
 
-    if answer_analyses:
-        avg_answer_score = sum(a.overall_answer_score or 0 for a in answer_analyses) / len(answer_analyses)
-    else:
-        avg_answer_score = 0
+    avg_answer_score = (
+        sum(a.overall_answer_score or 0 for a in answer_analyses) / len(answer_analyses)
+        if answer_analyses else 0
+    )
 
     if voice_analyses:
-        avg_clarity = sum(v.clarity_score or 0 for v in voice_analyses) / len(voice_analyses)
-        avg_pace = sum(v.pace_wpm or 0 for v in voice_analyses) / len(voice_analyses)
-        total_fillers = sum(v.filler_word_count or 0 for v in voice_analyses)
+        avg_clarity    = sum(v.clarity_score or 0 for v in voice_analyses) / len(voice_analyses)
+        avg_pace       = sum(v.pace_wpm or 0 for v in voice_analyses) / len(voice_analyses)
+        total_fillers  = sum(v.filler_word_count or 0 for v in voice_analyses)
     else:
-        avg_clarity = 0
-        avg_pace = 0
-        total_fillers = 0
+        avg_clarity = avg_pace = total_fillers = 0
 
     if facial_analyses:
-        avg_confidence = sum(f.confidence_score or 0 for f in facial_analyses) / len(facial_analyses)
+        avg_confidence  = sum(f.confidence_score or 0 for f in facial_analyses) / len(facial_analyses)
         avg_eye_contact = sum(f.eye_contact_score or 0 for f in facial_analyses) / len(facial_analyses)
     else:
-        avg_confidence = 0
-        avg_eye_contact = 0
+        avg_confidence = avg_eye_contact = 0
 
-    # Compute total score (weighted)
+    # Weighted total score
     total_score = round(
         avg_answer_score * 0.50 +
-        avg_clarity * 0.20 +
-        avg_confidence * 0.15 +
-        avg_eye_contact * 0.15,
+        avg_clarity      * 0.20 +
+        avg_confidence   * 0.15 +
+        avg_eye_contact  * 0.15,
         1
     )
 
-    # Placeholder improvement roadmap (Claude generates in Phase 5)
+    # ── Improvement roadmap (Claude generates in Phase 5) ─────
     roadmap = {
-        "overall_verdict": "Strong" if total_score >= 80 else "Good" if total_score >= 65 else "Needs Improvement",
+        "overall_verdict": (
+            "Strong" if total_score >= 80
+            else "Good" if total_score >= 65
+            else "Needs Improvement"
+        ),
         "strengths": [
             "Good answer structure and communication",
-            "Maintained eye contact throughout"
+            "Maintained eye contact throughout",
         ],
         "areas_to_improve": [
-            "Reduce filler words — detected {} total".format(total_fillers),
+            f"Reduce filler words — detected {total_fillers} total",
             "Provide more specific technical examples",
-            "Work on maintaining consistent speech pace"
+            "Work on maintaining consistent speech pace",
         ],
         "action_items": [
             "Practice the STAR method for behavioral questions",
             "Record yourself answering questions and review for filler words",
-            "Research company-specific details before interviews"
-        ]
+            "Research company-specific details before interviews",
+        ],
     }
 
-    # Update session
+    # ── Update session ────────────────────────────────────────
     session.total_score = total_score
     session.status = "completed"
     session.improvement_roadmap = roadmap
-
-    # Collect feedback per question
     session.feedback = [
         {
-            "question_id": a.question_id,
+            "question_id":  a.question_id,
             "overall_score": a.overall_answer_score,
-            "feedback": a.ai_feedback
+            "feedback":     a.ai_feedback,
         }
         for a in answer_analyses
     ]
-
     db.session.commit()
 
     return jsonify({
-        "session_id": session.id,
+        "session_id":  session.id,
         "total_score": total_score,
-        "status": "completed",
+        "status":      "completed",
         "summary": {
-            "avg_answer_score": round(avg_answer_score, 1),
-            "avg_clarity": round(avg_clarity, 1),
-            "avg_pace_wpm": round(avg_pace, 1),
+            "avg_answer_score":  round(avg_answer_score, 1),
+            "avg_clarity":       round(avg_clarity, 1),
+            "avg_pace_wpm":      round(avg_pace, 1),
             "total_filler_words": total_fillers,
-            "avg_confidence": round(avg_confidence, 1),
-            "avg_eye_contact": round(avg_eye_contact, 1)
+            "avg_confidence":    round(avg_confidence, 1),
+            "avg_eye_contact":   round(avg_eye_contact, 1),
         },
-        "roadmap": roadmap
+        "roadmap": roadmap,
     })
 
 
-# ════════════════════════════════════════════════════════════════════
-# ROUTE 4: GET /api/mock/report/<id>
-# Fetches full session report with all analysis data
-# ════════════════════════════════════════════════════════════════════
+# ══════════════════════════════════════════════════════════════════
+#  ROUTE 4: GET /api/mock/report/<id> — Full session report
+# ══════════════════════════════════════════════════════════════════
+
 @mock_bp.route("/report/<int:session_id>", methods=["GET"])
 @jwt_required()
 def get_report(session_id):
@@ -463,109 +469,108 @@ def get_report(session_id):
     if not session:
         return jsonify({"error": "Session not found"}), 404
 
-    questions = InterviewQuestion.query.filter_by(session_id=session_id).order_by(InterviewQuestion.order_num).all()
-    answer_analyses = {a.question_id: a for a in AnswerAnalysis.query.filter_by(session_id=session_id).all()}
-    voice_analyses = {v.question_id: v for v in VoiceAnalysis.query.filter_by(session_id=session_id).all()}
-    facial_analyses = {f.question_id: f for f in FacialAnalysis.query.filter_by(session_id=session_id).all()}
+    questions       = InterviewQuestion.query.filter_by(session_id=session_id).order_by(InterviewQuestion.order_num).all()
+    answer_map      = {a.question_id: a for a in AnswerAnalysis.query.filter_by(session_id=session_id).all()}
+    voice_map       = {v.question_id: v for v in VoiceAnalysis.query.filter_by(session_id=session_id).all()}
+    facial_map      = {f.question_id: f for f in FacialAnalysis.query.filter_by(session_id=session_id).all()}
 
     per_question = []
     for q in questions:
         q_data = {
-            "question_id": q.id,
+            "question_id":   q.id,
             "question_text": q.question_text,
-            "order": q.order_num,
-            "difficulty": q.difficulty,
-            "time_limit": q.time_limit_secs,
+            "order":         q.order_num,
+            "difficulty":    q.difficulty,
+            "time_limit":    q.time_limit_secs,
         }
 
-        # Answer analysis
-        aa = answer_analyses.get(q.id)
+        aa = answer_map.get(q.id)
         if aa:
             q_data["answer"] = {
-                "relevance_score": aa.relevance_score,
-                "depth_score": aa.depth_score,
-                "communication_score": aa.communication_score,
-                "overall_score": aa.overall_answer_score,
-                "ai_feedback": aa.ai_feedback,
-                "improvement_tips": aa.improvement_tips,
-                "ideal_answer_hint": aa.ideal_answer_hint
+                "relevance_score":      aa.relevance_score,
+                "depth_score":          aa.depth_score,
+                "communication_score":  aa.communication_score,
+                "overall_score":        aa.overall_answer_score,
+                "ai_feedback":          aa.ai_feedback,
+                "improvement_tips":     aa.improvement_tips,
+                "ideal_answer_hint":    aa.ideal_answer_hint,
             }
 
-        # Voice analysis
-        va = voice_analyses.get(q.id)
+        va = voice_map.get(q.id)
         if va:
             q_data["voice"] = {
-                "transcript": va.transcript_text,
-                "pace_wpm": va.pace_wpm,
-                "pitch_avg": va.pitch_avg,
-                "energy_score": va.energy_score,
+                "transcript":        va.transcript_text,
+                "pace_wpm":          va.pace_wpm,
+                "pitch_avg":         va.pitch_avg,
+                "energy_score":      va.energy_score,
                 "filler_word_count": va.filler_word_count,
                 "filler_words_detail": va.filler_words_detail,
-                "clarity_score": va.clarity_score
+                "clarity_score":     va.clarity_score,
             }
 
-        # Facial analysis
-        fa = facial_analyses.get(q.id)
+        fa = facial_map.get(q.id)
         if fa:
             q_data["facial"] = {
-                "dominant_emotion": fa.dominant_emotion,
-                "confidence_score": fa.confidence_score,
+                "dominant_emotion":  fa.dominant_emotion,
+                "confidence_score":  fa.confidence_score,
                 "eye_contact_score": fa.eye_contact_score,
-                "posture_score": fa.posture_score,
-                "emotion_timeline": fa.emotion_timeline
+                "posture_score":     fa.posture_score,
+                "emotion_timeline":  fa.emotion_timeline,
             }
 
         per_question.append(q_data)
 
     return jsonify({
         "session": {
-            "id": session.id,
-            "job_role": session.job_role,
-            "difficulty": session.difficulty,
-            "total_score": session.total_score,
-            "status": session.status,
-            "feedback_style": session.feedback_style,
-            "num_questions": session.num_questions,
-            "created_at": session.created_at.isoformat() if session.created_at else None,
-            "improvement_roadmap": session.improvement_roadmap
+            "id":                  session.id,
+            "job_role":            session.job_role,
+            "difficulty":          session.difficulty,
+            "total_score":         session.total_score,
+            "status":              session.status,
+            "feedback_style":      session.feedback_style,
+            "num_questions":       session.num_questions,
+            "created_at":          session.created_at.isoformat() if session.created_at else None,
+            "improvement_roadmap": session.improvement_roadmap,
         },
-        "questions": per_question
+        "questions": per_question,
     })
 
 
-# ════════════════════════════════════════════════════════════════════
-# ROUTE 5: GET /api/mock/history
-# Returns all past sessions for the logged-in user
-# ════════════════════════════════════════════════════════════════════
+# ══════════════════════════════════════════════════════════════════
+#  ROUTE 5: GET /api/mock/history — User's past sessions
+# ══════════════════════════════════════════════════════════════════
+
 @mock_bp.route("/history", methods=["GET"])
 @jwt_required()
 def get_history():
     user_id = get_jwt_identity()
-
-    sessions = MockInterview.query.filter_by(user_id=int(user_id)).order_by(MockInterview.created_at.desc()).all()
+    sessions = MockInterview.query \
+        .filter_by(user_id=int(user_id)) \
+        .order_by(MockInterview.created_at.desc()) \
+        .all()
 
     return jsonify({
         "sessions": [
             {
-                "id": s.id,
-                "job_role": s.job_role,
-                "difficulty": s.difficulty,
-                "total_score": s.total_score,
-                "status": s.status,
-                "num_questions": s.num_questions,
+                "id":             s.id,
+                "job_role":       s.job_role,
+                "difficulty":     s.difficulty,
+                "total_score":    s.total_score,
+                "status":         s.status,
+                "num_questions":  s.num_questions,
                 "feedback_style": s.feedback_style,
-                "created_at": s.created_at.isoformat() if s.created_at else None,
-                "verdict": (s.improvement_roadmap or {}).get("overall_verdict", "Pending")
+                "created_at":     s.created_at.isoformat() if s.created_at else None,
+                "verdict":        (s.improvement_roadmap or {}).get("overall_verdict", "Pending"),
             }
             for s in sessions
         ]
     })
 
 
-# ════════════════════════════════════════════════════════════════════
-# ROUTE 6: GET /api/mock/report/<id>/pdf
-# Generates and streams a PDF report (placeholder in Phase 1)
-# ════════════════════════════════════════════════════════════════════
+# ══════════════════════════════════════════════════════════════════
+#  ROUTE 6: GET /api/mock/report/<id>/pdf — PDF download (Phase 5)
+# ══════════════════════════════════════════════════════════════════
+
 @mock_bp.route("/report/<int:session_id>/pdf", methods=["GET"])
 @jwt_required()
 def download_pdf(session_id):
@@ -575,20 +580,17 @@ def download_pdf(session_id):
     if not session:
         return jsonify({"error": "Session not found"}), 404
 
-    # Placeholder — real PDF generation with reportlab in Phase 5
-    # For now, return a JSON message
     return jsonify({
-        "message": "PDF generation will be available in Phase 5.",
+        "message":    "PDF generation will be available in Phase 5.",
         "session_id": session_id,
-        "status": "coming_soon"
+        "status":     "coming_soon",
     }), 200
 
 
-# ════════════════════════════════════════════════════════════════════
-# ROUTE 7: POST /api/mock/analyze-face
-# Receives a base64 frame and returns emotion analysis
-# Phase 2: Uses DeepFace + MediaPipe via FacialAnalyzer service
-# ════════════════════════════════════════════════════════════════════
+# ══════════════════════════════════════════════════════════════════
+#  ROUTE 7: POST /api/mock/analyze-face — Facial emotion analysis
+# ══════════════════════════════════════════════════════════════════
+
 @mock_bp.route("/analyze-face", methods=["POST"])
 @jwt_required(optional=True)
 def analyze_face():
@@ -603,12 +605,12 @@ def analyze_face():
     result = facial_analyzer.analyze_frame(frame_base64)
 
     return jsonify({
-        "emotion": result.get("emotion", "neutral"),
-        "raw_emotion": result.get("raw_emotion", "neutral"),
-        "confidence": result.get("confidence", 50.0),
-        "eye_contact": result.get("eye_contact", 70.0),
+        "emotion":         result.get("emotion", "neutral"),
+        "raw_emotion":     result.get("raw_emotion", "neutral"),
+        "confidence":      result.get("confidence", 50.0),
+        "eye_contact":     result.get("eye_contact", 70.0),
         "looking_at_camera": result.get("looking_at_camera", True),
-        "posture_score": result.get("posture_score", 70.0),
-        "emotion_scores": result.get("emotion_scores", {}),
-        "analysis_type": result.get("analysis_type", "simulated")
+        "posture_score":   result.get("posture_score", 70.0),
+        "emotion_scores":  result.get("emotion_scores", {}),
+        "analysis_type":   result.get("analysis_type", "simulated"),
     })

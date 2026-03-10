@@ -1,103 +1,109 @@
+# ats_system/feedback_engine.py — Suggestions & verdict generation
+
+
+# ══════════════════════════════════════════════════════════════════
+#  FEEDBACK GENERATION
+# ══════════════════════════════════════════════════════════════════
+
 def generate_feedback(ats_score, fit_score, recruiter_score,
                       matched_skills, missing_skills,
                       category_details, section_score,
                       education_level, certification_count,
                       resume_years, jd_years_required,
                       role_level, penalties, bonuses):
-    """
-    Generate prioritized, actionable improvement suggestions.
-    Returns a list of dicts: [{priority, category, message}, ...]
+    """Generate prioritized, actionable improvement suggestions.
+    Returns: [{priority, category, message, impact}, ...]
     """
     suggestions = []
 
-    # ---- MISSING SKILLS (High Priority) ----
+    # ── Missing skills (high priority) ────────────────────────
     if missing_skills:
-        top_missing = missing_skills[:8]
         suggestions.append({
             "priority": "high",
             "category": "Missing Skills",
-            "message": f"Add these in-demand skills to your resume: {', '.join(top_missing)}",
-            "impact": "Could improve your ATS score by 10-20 points"
+            "message":  f"Add these in-demand skills to your resume: {', '.join(missing_skills[:8])}",
+            "impact":   "Could improve your ATS score by 10-20 points",
         })
 
     # Category-specific gaps
     for cat_name, details in category_details.items():
         if details["missing"] and details["weight"] >= 10:
-            cat_label = cat_name.replace("_", " ").title()
+            label = cat_name.replace("_", " ").title()
             suggestions.append({
                 "priority": "high",
-                "category": f"{cat_label} Gap",
-                "message": f"You're missing key {cat_label} skills: {', '.join(details['missing'][:5])}",
-                "impact": f"This category has {details['weight']}% weight in scoring"
+                "category": f"{label} Gap",
+                "message":  f"You're missing key {label} skills: {', '.join(details['missing'][:5])}",
+                "impact":   f"This category has {details['weight']}% weight in scoring",
             })
 
-    # ---- EXPERIENCE GAP ----
+    # ── Experience gap ────────────────────────────────────────
     if resume_years < jd_years_required:
         gap = jd_years_required - resume_years
         suggestions.append({
             "priority": "high",
             "category": "Experience Gap",
-            "message": f"The JD requires {jd_years_required} years but your resume shows {resume_years} years ({gap} year gap)",
-            "impact": "Experience mismatch is a primary rejection reason"
+            "message":  f"JD requires {jd_years_required} years but resume shows {resume_years} years ({gap} year gap)",
+            "impact":   "Experience mismatch is a primary rejection reason",
         })
 
-    # ---- RESUME STRUCTURE ----
+    # ── Resume structure ──────────────────────────────────────
     if section_score < 60:
         suggestions.append({
             "priority": "medium",
             "category": "Resume Structure",
-            "message": "Your resume is missing key sections. Add clearly labeled: Summary, Skills, Experience, Education, Projects",
-            "impact": "Well-structured resumes score 15-20% higher in ATS systems"
+            "message":  "Missing key sections. Add: Summary, Skills, Experience, Education, Projects",
+            "impact":   "Well-structured resumes score 15-20% higher in ATS systems",
         })
 
     if section_score < 40:
         suggestions.append({
             "priority": "high",
             "category": "Resume Format",
-            "message": "Your resume lacks proper formatting. Use clear section headers like 'EDUCATION', 'EXPERIENCE', 'SKILLS'",
-            "impact": "ATS systems rely on section headers to extract information"
+            "message":  "Lacks proper formatting. Use clear headers: 'EDUCATION', 'EXPERIENCE', 'SKILLS'",
+            "impact":   "ATS systems rely on section headers to extract information",
         })
 
-    # ---- EDUCATION ----
+    # ── Education ─────────────────────────────────────────────
     if education_level == "unknown":
         suggestions.append({
             "priority": "medium",
             "category": "Education",
-            "message": "Your education details are not clearly visible. Add your degree, university, and graduation year",
-            "impact": "Clear education info adds credibility"
+            "message":  "Education details not clearly visible. Add degree, university, and graduation year",
+            "impact":   "Clear education info adds credibility",
         })
 
-    # ---- CERTIFICATIONS ----
+    # ── Certifications ────────────────────────────────────────
     if certification_count == 0 and role_level in ["mid", "senior", "lead"]:
         suggestions.append({
             "priority": "medium",
             "category": "Certifications",
-            "message": f"For {role_level}-level roles, professional certifications can set you apart. Consider AWS/Azure/GCP certifications or relevant industry certs",
-            "impact": "Certifications can boost recruiter confidence by 10-15%"
+            "message":  f"For {role_level}-level roles, consider AWS/Azure/GCP or industry certifications",
+            "impact":   "Certifications can boost recruiter confidence by 10-15%",
         })
 
-    # ---- GENERAL TIPS ----
+    # ── Overall match ─────────────────────────────────────────
     if ats_score < 40:
         suggestions.append({
             "priority": "high",
             "category": "Overall Match",
-            "message": "Your resume has very low alignment with this JD. Consider tailoring your resume specifically for this role",
-            "impact": "Customized resumes are 3x more likely to pass ATS screening"
+            "message":  "Very low alignment with JD. Consider tailoring your resume for this role",
+            "impact":   "Customized resumes are 3x more likely to pass ATS screening",
         })
     elif ats_score < 60:
         suggestions.append({
             "priority": "medium",
             "category": "Overall Match",
-            "message": "Your resume partially matches this JD. Focus on adding the missing skills and using similar language as the JD",
-            "impact": "Matching JD language improves similarity scoring"
+            "message":  "Partial match. Focus on adding missing skills and using JD language",
+            "impact":   "Matching JD language improves similarity scoring",
         })
 
+    # ── Stand out ─────────────────────────────────────────────
     if not bonuses:
         suggestions.append({
             "priority": "low",
             "category": "Stand Out",
-            "message": "Add differentiators like open-source contributions, leadership experience, or side projects to stand out",
-            "impact": "These earn bonus points in recruiter evaluation"
+            "message":  "Add differentiators: open-source contributions, leadership, or side projects",
+            "impact":   "These earn bonus points in recruiter evaluation",
         })
 
     # Sort by priority
@@ -107,46 +113,50 @@ def generate_feedback(ats_score, fit_score, recruiter_score,
     return suggestions
 
 
+# ══════════════════════════════════════════════════════════════════
+#  VERDICT GENERATION
+# ══════════════════════════════════════════════════════════════════
+
 def generate_verdict(ats_score, fit_score, recruiter_score,
                      resume_years, jd_years_required):
-    """
-    Generate a final verdict with emoji and confidence level.
-    """
+    """Generate final verdict with status and confidence level."""
+
+    # Check for significant experience gap
     if resume_years < jd_years_required and jd_years_required > 0:
         exp_gap = jd_years_required - resume_years
         if exp_gap > 3:
             return {
-                "status": "rejected",
-                "label": "Not Recommended",
-                "reason": f"Significant experience gap ({exp_gap} years short)",
-                "confidence": "high"
+                "status":     "rejected",
+                "label":      "Not Recommended",
+                "reason":     f"Significant experience gap ({exp_gap} years short)",
+                "confidence": "high",
             }
 
     if recruiter_score >= 75:
         return {
-            "status": "strong_match",
-            "label": "Strong Match",
-            "reason": "Excellent alignment with role requirements",
-            "confidence": "high"
+            "status":     "strong_match",
+            "label":      "Strong Match",
+            "reason":     "Excellent alignment with role requirements",
+            "confidence": "high",
         }
     elif recruiter_score >= 55:
         return {
-            "status": "good_match",
-            "label": "Good Match",
-            "reason": "Solid alignment with some areas to improve",
-            "confidence": "medium"
+            "status":     "good_match",
+            "label":      "Good Match",
+            "reason":     "Solid alignment with some areas to improve",
+            "confidence": "medium",
         }
     elif recruiter_score >= 40:
         return {
-            "status": "possible_fit",
-            "label": "Possible Fit",
-            "reason": "Partial match — improvement suggestions available",
-            "confidence": "low"
+            "status":     "possible_fit",
+            "label":      "Possible Fit",
+            "reason":     "Partial match — improvement suggestions available",
+            "confidence": "low",
         }
     else:
         return {
-            "status": "weak_match",
-            "label": "Needs Improvement",
-            "reason": "Low alignment — significant gaps found",
-            "confidence": "high"
+            "status":     "weak_match",
+            "label":      "Needs Improvement",
+            "reason":     "Low alignment — significant gaps found",
+            "confidence": "high",
         }
