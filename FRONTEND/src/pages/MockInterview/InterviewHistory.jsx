@@ -1,13 +1,21 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-//import { motion } from "framer-motion";
+import { motion } from "framer-motion";
+import { 
+    MicOff, Rocket, Target, ArrowLeft, 
+    CheckCircle2, Clock, ChevronRight
+} from "lucide-react";
 import { getHistory } from "../../services/interviewApi";
 import Navbar from "../../components/Navbar/Navbar";
 import Footer from "../../components/Footer/Footer";
+import BackgroundDecorations from "../../components/BackgroundDecorations/BackgroundDecorations";
+import Scene3D from "../../components/Scene3D/Scene3D";
+import { useTheme } from "../../context/ThemeContext";
 import "./InterviewHistory.css";
 
 const InterviewHistory = () => {
     const navigate = useNavigate();
+    const { isLightMode } = useTheme();
     const [sessions, setSessions] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
@@ -47,6 +55,7 @@ const InterviewHistory = () => {
             <>
                 <Navbar />
                 <div className="ih-page">
+                    {isLightMode ? <Scene3D /> : <BackgroundDecorations />}
                     <div className="ih-loading">
                         <div className="ih-spinner"></div>
                         <h2>Loading History...</h2>
@@ -60,9 +69,7 @@ const InterviewHistory = () => {
         <>
             <Navbar />
             <div className="ih-page">
-                <div className="ih-grid-bg"></div>
-                <div className="ih-glow ih-glow-1"></div>
-                <div className="ih-glow ih-glow-2"></div>
+                {isLightMode ? <Scene3D /> : <BackgroundDecorations />}
 
                 {/* Header */}
                 <motion.div
@@ -91,7 +98,7 @@ const InterviewHistory = () => {
                             initial={{ opacity: 0 }}
                             animate={{ opacity: 1 }}
                         >
-                            <span className="empty-icon">🎙️</span>
+                            <span className="empty-icon"><MicOff size={48} /></span>
                             <h3>No Sessions Yet</h3>
                             <p>Start your first mock interview to see your history here.</p>
                             <button
@@ -99,7 +106,7 @@ const InterviewHistory = () => {
                                 onClick={() => navigate("/interview")}
                                 id="start-first-interview-btn"
                             >
-                                🚀 Start Interview
+                                <Rocket size={18} /> Start Interview
                             </button>
                         </motion.div>
                     ) : (
@@ -154,8 +161,10 @@ const InterviewHistory = () => {
                                             >
                                                 {s.verdict}
                                             </span>
-                                            <span className="session-status">{s.status === "completed" ? "✅ Completed" : "⏳ In Progress"}</span>
-                                            <span className="session-arrow">→</span>
+                                            <span className="session-status">
+                                                {s.status === "completed" ? <><CheckCircle2 size={14} /> Completed</> : <><Clock size={14} /> In Progress</>}
+                                            </span>
+                                            <span className="session-arrow"><ChevronRight size={18} /></span>
                                         </div>
                                     </motion.div>
                                 );
@@ -166,10 +175,10 @@ const InterviewHistory = () => {
                     {/* Action */}
                     <div className="ih-actions">
                         <button className="ih-btn primary" onClick={() => navigate("/interview")} id="new-interview-btn">
-                            🎯 New Interview
+                            <Target size={18} /> New Interview
                         </button>
                         <button className="ih-btn outline" onClick={() => navigate("/")} id="back-home-btn">
-                            ← Back to Home
+                            <ArrowLeft size={18} /> Back to Home
                         </button>
                     </div>
                 </div>

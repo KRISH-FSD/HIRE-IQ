@@ -10,27 +10,37 @@ import {
 } from "recharts";
 import {
     Shield, Zap, RotateCcw, Download, AlertTriangle,
-    CheckCircle, Search, Cpu, Globe, BarChart3
+    CheckCircle, Search, Cpu, Globe, BarChart3,
+    Brain, Building2, TrendingUp, CircleDollarSign, 
+    Mail, ShieldAlert, Bot, Info, Check, LinkIcon, ClipboardList,
+    Loader2, Circle
 } from "lucide-react";
+import { useTheme } from "../../context/ThemeContext";
+import { useAuth } from "../../context/AuthContext";
+import api from "../../services/api";
+import BackgroundDecorations from "../../components/BackgroundDecorations/BackgroundDecorations";
+import Scene3D from "../../components/Scene3D/Scene3D";
 import "./FakeJobDetector.css";
 
 const API = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
 const STAGES = [
-    { id: "parsing", label: "Parsing Job Content", icon: "🔍" },
-    { id: "nlp", label: "NLP Red-Flag Analysis", icon: "🧠" },
-    { id: "whois", label: "WHOIS Domain Age Check", icon: "🌐" },
-    { id: "company_api", label: "Company Footprint Scan", icon: "🔎" },
-    { id: "company", label: "Company Verification", icon: "🏢" },
-    { id: "salary_bench", label: "Salary Benchmarking", icon: "📈" },
-    { id: "salary", label: "Salary Anomaly Check", icon: "💰" },
-    { id: "contact", label: "Contact Legitimacy Scan", icon: "📧" },
-    { id: "phishing", label: "Phishing Link Scanner", icon: "🛡️" },
-    { id: "pattern", label: "LLM Scam Classifier (AI)", icon: "🤖" },
-    { id: "scoring", label: "Computing Risk Score", icon: "📊" },
+    { id: "parsing", label: "Parsing Job Content", icon: <Search size={16} /> },
+    { id: "nlp", label: "NLP Red-Flag Analysis", icon: <Brain size={16} /> },
+    { id: "whois", label: "WHOIS Domain Age Check", icon: <Globe size={16} /> },
+    { id: "company_api", label: "Company Footprint Scan", icon: <Building2 size={16} /> },
+    { id: "company", label: "Company Verification", icon: <Building2 size={16} /> },
+    { id: "salary_bench", label: "Salary Benchmarking", icon: <TrendingUp size={16} /> },
+    { id: "salary", label: "Salary Anomaly Check", icon: <CircleDollarSign size={16} /> },
+    { id: "contact", label: "Contact Legitimacy Scan", icon: <Mail size={16} /> },
+    { id: "phishing", label: "Phishing Link Scanner", icon: <ShieldAlert size={16} /> },
+    { id: "pattern", label: "LLM Scam Classifier (AI)", icon: <Bot size={16} /> },
+    { id: "scoring", label: "Computing Risk Score", icon: <BarChart3 size={16} /> },
 ];
 
 export default function FakeJobDetector() {
+    const { isLightMode } = useTheme();
+    const { isAuthenticated } = useAuth();
     const [mode, setMode] = useState("paste");
     const [input, setInput] = useState("");
     const [jobData, setJobData] = useState(null);
@@ -58,10 +68,8 @@ export default function FakeJobDetector() {
     /* ── SocketIO connection ─────────────────────────── */
     const connect = useCallback((sid) => {
         if (sockRef.current) sockRef.current.disconnect();
-        const token = localStorage.getItem("hireiq_token");
-
         const s = io(API, {
-            auth: { token },
+            withCredentials: true,
             transports: ["websocket", "polling"],
             reconnection: true,
             reconnectionAttempts: 3,
@@ -125,17 +133,19 @@ export default function FakeJobDetector() {
     /* ── Analyze action ──────────────────────────────── */
     const analyze = async () => {
         if (!input.trim()) return;
-        const token = localStorage.getItem("hireiq_token");
-        if (!token) { setError("Please log in to use the Fake Job Detector."); return; }
+        
+        if (!isAuthenticated) { 
+            setError("Please log in to use the Fake Job Detector."); 
+            return; 
+        }
 
         setResult(null); setError(null); setLogs([]); setStageIdx(-1); setJobData(null);
         setConnecting(true);
 
         try {
-            const { data } = await axios.post(
-                `${API}/api/fake-job/analyze`,
-                { mode, input: input.trim() },
-                { headers: { Authorization: `Bearer ${token}` } }
+            const { data } = await api.post(
+                `/api/fake-job/analyze`,
+                { mode, input: input.trim() }
             );
             setJobData(data.jobPreview);
             connect(data.sessionId);
@@ -169,6 +179,7 @@ export default function FakeJobDetector() {
 
     return (
         <div className="fjd-page">
+            {isLightMode ? <Scene3D /> : <BackgroundDecorations />}
             {/* ══════ HERO ══════ */}
             {!isAnalyzing && !result && (
                 <motion.div className="fjd-hero"
@@ -196,10 +207,10 @@ export default function FakeJobDetector() {
                 <motion.div className="fjd-features-strip"
                     initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
                     {[
-                        { icon: "🧠", title: "NLP Pattern Scan", desc: "28+ scam pattern detection" },
-                        { icon: "🌐", title: "WHOIS Verification", desc: "Domain age & registration check" },
-                        { icon: "🤖", title: "AI Deep Analysis", desc: "Claude AI semantic classifier" },
-                        { icon: "📊", title: "Risk Scoring", desc: "Weighted 10-dimension score" },
+                        { icon: <Brain size={24} />, title: "NLP Pattern Scan", desc: "28+ scam pattern detection" },
+                        { icon: <Globe size={24} />, title: "WHOIS Verification", desc: "Domain age & registration check" },
+                        { icon: <Bot size={24} />, title: "AI Deep Analysis", desc: "Claude AI semantic classifier" },
+                        { icon: <BarChart3 size={24} />, title: "Risk Scoring", desc: "Weighted 10-dimension score" },
                     ].map((f, i) => (
                         <div className="fjd-feature-chip" key={i}>
                             <span className="fjd-feat-icon">{f.icon}</span>
@@ -224,7 +235,7 @@ export default function FakeJobDetector() {
                                     <button key={m}
                                         className={`fjd-mode-tab ${mode === m ? "active" : ""}`}
                                         onClick={() => { setMode(m); setError(null); }}>
-                                        {m === "url" ? "🔗 Job URL" : "📋 Paste Text"}
+                                        {m === "url" ? <><LinkIcon size={14} /> Job URL</> : <><ClipboardList size={14} /> Paste Text</>}
                                     </button>
                                 ))}
                             </div>
@@ -294,7 +305,7 @@ export default function FakeJobDetector() {
                                             <span className="fjd-stage-icon">{s.icon}</span>
                                             <span className="fjd-stage-label">{s.label}</span>
                                             <span className="fjd-stage-status">
-                                                {st === "done" ? "✅" : st === "active" ? "⟳" : "○"}
+                                                {st === "done" ? <Check size={14} color="#16a34a" /> : st === "active" ? <Loader2 size={14} className="fjd-spin" /> : <Circle size={14} />}
                                             </span>
                                         </div>
                                     );
@@ -374,7 +385,7 @@ export default function FakeJobDetector() {
                         {/* Verdict */}
                         <div className={`fjd-verdict ${riskLevel}`}>
                             <span className="fjd-verdict-emoji">
-                                {riskLevel === "high" ? "🚨" : riskLevel === "medium" ? "⚠️" : "✅"}
+                                {riskLevel === "high" ? <ShieldAlert size={40} /> : riskLevel === "medium" ? <AlertTriangle size={40} /> : <CheckCircle size={40} />}
                             </span>
                             <div className="fjd-verdict-body">
                                 <div className="fjd-verdict-label-sm">Detection Result</div>
@@ -419,21 +430,23 @@ export default function FakeJobDetector() {
 
                             <div className="fjd-detail-card">
                                 <div className="fjd-detail-title">Risk Radar</div>
-                                <ResponsiveContainer width="100%" height={240}>
+                                <ResponsiveContainer width="100%" height={260}>
                                     <RadarChart data={radarData}>
-                                        <PolarGrid stroke="rgba(124,58,237,0.08)" />
+                                        <PolarGrid stroke="rgba(124,58,237,0.2)" />
                                         <PolarAngleAxis dataKey="subject"
-                                            tick={{ fontSize: 10, fill: "#9ca3af" }} />
+                                            tick={{ fontSize: 10, fill: "#64748b", fontWeight: 600 }} />
                                         <Radar dataKey="score" stroke="#7c3aed" fill="#8b5cf6"
-                                            fillOpacity={0.15} strokeWidth={2} />
+                                            fillOpacity={0.1} strokeWidth={3} />
                                         <Tooltip
                                             contentStyle={{
-                                                background: "white",
-                                                border: "1px solid rgba(124,58,237,0.15)",
-                                                borderRadius: 12,
+                                                background: "rgba(15, 23, 42, 0.9)",
+                                                border: "none",
+                                                borderRadius: 16,
                                                 fontSize: 12,
-                                                boxShadow: "0 4px 16px rgba(124,58,237,0.08)"
+                                                color: "white",
+                                                boxShadow: "0 10px 25px rgba(0,0,0,0.2)"
                                             }}
+                                            itemStyle={{ color: "#10b981" }}
                                             formatter={v => [`${v}/100`, "Risk"]} />
                                     </RadarChart>
                                 </ResponsiveContainer>
@@ -443,7 +456,7 @@ export default function FakeJobDetector() {
                         {/* Safety Tips */}
                         {result.safety_tips?.length > 0 && (
                             <div className="fjd-tips">
-                                <div className="fjd-tips-title">ℹ️ Safety Recommendations</div>
+                                <div className="fjd-tips-title"><Info size={18} /> Safety Recommendations</div>
                                 {result.safety_tips.map((t, i) => (
                                     <div key={i} className="fjd-tip-item">{t}</div>
                                 ))}

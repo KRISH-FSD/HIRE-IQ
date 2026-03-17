@@ -7,11 +7,14 @@ import {
     CircleDollarSign, Home, Laptop, Zap, CheckCircle2, 
     ArrowRight, Map, BarChart3, Brain, ClipboardList,
     Download, RefreshCw, AlertCircle, ExternalLink,
-    ChevronDown, ChevronUp, Star, Flame, Trophy
+    ChevronDown, ChevronUp, Star, Flame, Trophy,
+    Code, BarChart, Palette, GraduationCap, LinkIcon
 } from "lucide-react";
+import BackgroundDecorations from "../../components/BackgroundDecorations/BackgroundDecorations";
 import "./RoadmapGenerator.css";
 import Navbar from "../../components/Navbar/Navbar";
 import Footer from "../../components/Footer/Footer";
+import GlassDropdown from "../../components/GlassDropdown/GlassDropdown";
 
 const EXPERIENCE_LEVELS = ["Beginner", "Intermediate", "Advanced"];
 const TIMELINES = ["3 months", "6 months", "9 months", "12 months"];
@@ -19,9 +22,9 @@ const LEARNING_STYLES = ["Project-Based", "Theoretical", "Blended"];
 const WORK_TYPES = ["Remote", "Hybrid", "On-site"];
 
 const PRESET_ROLES = [
-    { title: "Full Stack Developer", icon: "💻", stack: "MERN" },
-    { title: "Data Scientist", icon: "📊", stack: "Python, SQL" },
-    { title: "UI/UX Designer", icon: "🎨", stack: "Figma" },
+    { title: "Full Stack Developer", icon: <Code size={16} />, stack: "MERN" },
+    { title: "Data Scientist", icon: <BarChart size={16} />, stack: "Python, SQL" },
+    { title: "UI/UX Designer", icon: <Palette size={16} />, stack: "Figma" },
 ];
 
 export default function RoadmapGenerator() {
@@ -37,8 +40,8 @@ export default function RoadmapGenerator() {
         target_role: "",
         current_skills: "",
         experience_level: "Beginner",
-        timeline: "6 months",
-        weekly_hours: "10",
+        timeline: 6, // changed to number for range slider
+        weekly_hours: 10,
         learning_style: "Project-Based",
         target_industry: "Product Companies",
         expected_salary: "10-20 LPA",
@@ -65,6 +68,12 @@ export default function RoadmapGenerator() {
             return;
         }
 
+        const hours = parseInt(formData.weekly_hours, 10);
+        if (isNaN(hours) || hours < 6) {
+            setError("You must allocate at least 6 hours weekly to generate a viable roadmap.");
+            return;
+        }
+
         setLoading(true);
         setError(null);
         
@@ -79,8 +88,13 @@ export default function RoadmapGenerator() {
             });
 
             const result = await response.json();
+            console.log("Roadmap API Result:", result);
             if (result.success) {
-                setRoadmapData(result.data);
+                setRoadmapData({
+                    ...result.data,
+                    is_fallback: result.is_fallback,
+                    note: result.note
+                });
                 setGenerated(true);
             } else {
                 setError(result.error || "Failed to generate roadmap.");
@@ -130,6 +144,9 @@ export default function RoadmapGenerator() {
         <>
             <Navbar />
             <div className="roadmap-page">
+                {/* Background 3D/Animated Elements */}
+                <BackgroundDecorations />
+
                 <div className="roadmap-container large">
                     {/* Header */}
                     {!generated && (
@@ -193,17 +210,36 @@ export default function RoadmapGenerator() {
                                             onChange={handleInputChange}
                                         />
                                     </div>
-                                    <div className="form-group">
+                                    <div className="form-group custom-select-group">
                                         <label>Experience Level</label>
-                                        <select name="experience_level" value={formData.experience_level} onChange={handleInputChange}>
-                                            {EXPERIENCE_LEVELS.map(lvl => <option key={lvl} value={lvl}>{lvl}</option>)}
-                                        </select>
+                                        <GlassDropdown
+                                            icon={Trophy}
+                                            options={EXPERIENCE_LEVELS}
+                                            value={formData.experience_level}
+                                            name="experience_level"
+                                            onChange={handleInputChange}
+                                        />
                                     </div>
-                                    <div className="form-group">
-                                        <label>Timeline</label>
-                                        <select name="timeline" value={formData.timeline} onChange={handleInputChange}>
-                                            {TIMELINES.map(t => <option key={t} value={t}>{t}</option>)}
-                                        </select>
+                                    <div className="form-group timeline-slider-group">
+                                        <div className="timeline-header">
+                                            <label>Timeline</label>
+                                            <span className="timeline-value">{formData.timeline} Months</span>
+                                        </div>
+                                        <div className="slider-track-container">
+                                            <div 
+                                                className="slider-progress-fill" 
+                                                style={{ width: `${((formData.timeline - 1) / (12 - 1)) * 100}%` }}
+                                            ></div>
+                                            <input 
+                                                type="range" 
+                                                className="modern-range-slider"
+                                                name="timeline" 
+                                                min="1" 
+                                                max="12" 
+                                                value={formData.timeline} 
+                                                onChange={handleInputChange}
+                                            />
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -211,21 +247,36 @@ export default function RoadmapGenerator() {
                             <div className="form-section">
                                 <h3 className="form-section-title"><Clock size={18} /> Schedule & Style</h3>
                                 <div className="form-grid">
-                                    <div className="form-group">
-                                        <label>Weekly Study Time</label>
-                                        <input 
-                                            type="number" 
-                                            name="weekly_hours"
-                                            placeholder="Hours per week" 
-                                            value={formData.weekly_hours}
+                                    <div className="form-group timeline-slider-group">
+                                        <div className="timeline-header">
+                                            <label>Weekly Study Time</label>
+                                            <span className="timeline-value">{formData.weekly_hours} Hours</span>
+                                        </div>
+                                        <div className="slider-track-container">
+                                            <div 
+                                                className="slider-progress-fill" 
+                                                style={{ width: `${((formData.weekly_hours - 6) / (40 - 6)) * 100}%` }}
+                                            ></div>
+                                            <input 
+                                                type="range" 
+                                                className="modern-range-slider"
+                                                name="weekly_hours"
+                                                min="6"
+                                                max="40"
+                                                value={formData.weekly_hours}
+                                                onChange={handleInputChange}
+                                            />
+                                        </div>
+                                    </div>
+                                    <div className="form-group custom-select-group">
+                                        <label>Learning Style</label>
+                                        <GlassDropdown
+                                            icon={GraduationCap}
+                                            options={LEARNING_STYLES}
+                                            value={formData.learning_style}
+                                            name="learning_style"
                                             onChange={handleInputChange}
                                         />
-                                    </div>
-                                    <div className="form-group">
-                                        <label>Learning Style</label>
-                                        <select name="learning_style" value={formData.learning_style} onChange={handleInputChange}>
-                                            {LEARNING_STYLES.map(s => <option key={s} value={s}>{s}</option>)}
-                                        </select>
                                     </div>
                                     <div className="form-group">
                                         <label>Preferred Stack</label>
@@ -263,11 +314,15 @@ export default function RoadmapGenerator() {
                                             onChange={handleInputChange}
                                         />
                                     </div>
-                                    <div className="form-group">
+                                    <div className="form-group custom-select-group">
                                         <label>Work Type</label>
-                                        <select name="work_type" value={formData.work_type} onChange={handleInputChange}>
-                                            {WORK_TYPES.map(w => <option key={w} value={w}>{w}</option>)}
-                                        </select>
+                                        <GlassDropdown
+                                            icon={Building2}
+                                            options={WORK_TYPES}
+                                            value={formData.work_type}
+                                            name="work_type"
+                                            onChange={handleInputChange}
+                                        />
                                     </div>
                                 </div>
                             </div>
@@ -284,13 +339,19 @@ export default function RoadmapGenerator() {
                             {/* Advisor Top Bar */}
                             <div className="advisor-top-bar">
                                 <div className="top-bar-role">
-                                    <div className="role-icon-box">{formData.target_role.charAt(0)}</div>
+                                    <div className="role-icon-box"><Brain size={24} /></div>
                                     <div>
                                         <h2>{formData.target_role}</h2>
                                         <p>Personalized AI Strategy</p>
                                     </div>
                                 </div>
                                 <div className="top-bar-actions">
+                                    {roadmapData.is_fallback && (
+                                        <div className="fallback-warning">
+                                            <AlertCircle size={14} /> 
+                                            <span>Fallback Active: {roadmapData.note}</span>
+                                        </div>
+                                    )}
                                     <button className="action-btn" onClick={handlePrint}><Download size={16} /> Save PDF</button>
                                     <button className="action-btn primary" onClick={() => setGenerated(false)}><RefreshCw size={16} /> Regenerate</button>
                                 </div>
@@ -506,7 +567,7 @@ export default function RoadmapGenerator() {
                                     {roadmapData.recommended_resources.map((res, i) => (
                                         <a href={res.url} target="_blank" rel="noreferrer" className="resource-item-modern" key={i}>
                                             <div className="res-icon">
-                                                {res.type === "Course" ? "🎓" : res.type === "Book" ? "📚" : "🔗"}
+                                                {res.type === "Course" ? <GraduationCap size={20} /> : res.type === "Book" ? <BookOpen size={20} /> : <LinkIcon size={20} />}
                                             </div>
                                             <div className="res-info">
                                                 <h6>{res.name}</h6>

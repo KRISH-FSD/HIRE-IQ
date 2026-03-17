@@ -1,14 +1,24 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
+import { 
+    Trophy, CheckCircle2, Search, AlertTriangle, 
+    ClipboardCheck, Lightbulb, Mic, Smile, Target, 
+    Map, Zap, TrendingUp, CheckSquare, RefreshCw, 
+    History, ArrowLeft, ChevronDown
+} from "lucide-react";
 import { getReport } from "../../services/interviewApi";
 import Navbar from "../../components/Navbar/Navbar";
 import Footer from "../../components/Footer/Footer";
+import BackgroundDecorations from "../../components/BackgroundDecorations/BackgroundDecorations";
+import Scene3D from "../../components/Scene3D/Scene3D";
+import { useTheme } from "../../context/ThemeContext";
 import "./InterviewReport.css";
 
 const InterviewReport = () => {
     const { id } = useParams();
     const navigate = useNavigate();
+    const { isLightMode } = useTheme();
     const [report, setReport] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
@@ -35,10 +45,10 @@ const InterviewReport = () => {
     };
 
     const getVerdict = (score) => {
-        if (score >= 80) return { label: "Excellent", icon: "🏆", bg: "#f0fdf4", border: "#22c55e" };
-        if (score >= 65) return { label: "Good", icon: "✅", bg: "#eff6ff", border: "#3b82f6" };
-        if (score >= 45) return { label: "Needs Work", icon: "🔍", bg: "#fefce8", border: "#eab308" };
-        return { label: "Poor", icon: "⚠️", bg: "#fef2f2", border: "#ef4444" };
+        if (score >= 80) return { label: "Excellent", icon: <Trophy />, bg: "#f0fdf4", border: "#22c55e" };
+        if (score >= 65) return { label: "Good", icon: <CheckCircle2 />, bg: "#eff6ff", border: "#3b82f6" };
+        if (score >= 45) return { label: "Needs Work", icon: <Search />, bg: "#fefce8", border: "#eab308" };
+        return { label: "Poor", icon: <AlertTriangle />, bg: "#fef2f2", border: "#ef4444" };
     };
 
     if (loading) {
@@ -46,6 +56,7 @@ const InterviewReport = () => {
             <>
                 <Navbar />
                 <div className="rp-page">
+                    {isLightMode ? <Scene3D /> : <BackgroundDecorations />}
                     <div className="rp-loading">
                         <div className="rp-spinner"></div>
                         <h2>Loading Report...</h2>
@@ -60,8 +71,9 @@ const InterviewReport = () => {
             <>
                 <Navbar />
                 <div className="rp-page">
+                    {isLightMode ? <Scene3D /> : <BackgroundDecorations />}
                     <div className="rp-loading">
-                        <span style={{ fontSize: 48 }}>⚠️</span>
+                        <AlertTriangle size={48} color="#ef4444" />
                         <h2>{error || "Report not found"}</h2>
                         <button className="rp-back-btn" onClick={() => navigate("/interview")}>
                             Back to Setup
@@ -80,9 +92,7 @@ const InterviewReport = () => {
         <>
             <Navbar />
             <div className="rp-page">
-                <div className="rp-grid-bg"></div>
-                <div className="rp-glow rp-glow-1"></div>
-                <div className="rp-glow rp-glow-2"></div>
+                {isLightMode ? <Scene3D /> : <BackgroundDecorations />}
 
                 {/* Header */}
                 <motion.div
@@ -149,7 +159,7 @@ const InterviewReport = () => {
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ delay: 0.15 }}
                     >
-                        <h3 className="section-title">📝 Per-Question Breakdown</h3>
+                    <h3 className="section-title"><ClipboardCheck size={20} /> Per-Question Breakdown</h3>
                         <div className="rp-accordion">
                             {questions.map((q, idx) => (
                                 <div
@@ -166,7 +176,7 @@ const InterviewReport = () => {
                                         <span className="acc-score" style={{ color: getScoreColor(q.answer?.overall_score || 0) }}>
                                             {Math.round(q.answer?.overall_score || 0)}
                                         </span>
-                                        <span className={`acc-arrow ${openAccordion === idx ? "open" : ""}`}>▾</span>
+                                        <span className={`acc-arrow ${openAccordion === idx ? "open" : ""}`}><ChevronDown size={18} /></span>
                                     </button>
 
                                     {openAccordion === idx && (
@@ -197,7 +207,7 @@ const InterviewReport = () => {
                                             {/* AI Feedback */}
                                             {q.answer?.ai_feedback && (
                                                 <div className="acc-feedback">
-                                                    <h5>💡 AI Feedback</h5>
+                                                    <h5><Lightbulb size={16} /> AI Feedback</h5>
                                                     <p>{q.answer.ai_feedback}</p>
                                                 </div>
                                             )}
@@ -205,7 +215,7 @@ const InterviewReport = () => {
                                             {/* Voice stats */}
                                             {q.voice && (
                                                 <div className="acc-voice">
-                                                    <h5>🎙️ Voice Analysis</h5>
+                                                    <h5><Mic size={16} /> Voice Analysis</h5>
                                                     <div className="voice-stats-row">
                                                         <span>Pace: <strong>{q.voice.pace_wpm} WPM</strong></span>
                                                         <span>Clarity: <strong>{q.voice.clarity_score}</strong></span>
@@ -217,7 +227,7 @@ const InterviewReport = () => {
                                             {/* Facial */}
                                             {q.facial && (
                                                 <div className="acc-facial">
-                                                    <h5>😊 Facial Analysis</h5>
+                                                    <h5><Smile size={16} /> Facial Analysis</h5>
                                                     <div className="voice-stats-row">
                                                         <span>Emotion: <strong>{q.facial.dominant_emotion}</strong></span>
                                                         <span>Confidence: <strong>{q.facial.confidence_score}%</strong></span>
@@ -229,7 +239,7 @@ const InterviewReport = () => {
                                             {/* Improvement tips */}
                                             {q.answer?.improvement_tips?.length > 0 && (
                                                 <div className="acc-tips">
-                                                    <h5>🎯 Improvement Tips</h5>
+                                                    <h5><Target size={16} /> Improvement Tips</h5>
                                                     <ul>
                                                         {q.answer.improvement_tips.map((tip, i) => (
                                                             <li key={i}>{tip}</li>
@@ -252,11 +262,11 @@ const InterviewReport = () => {
                             animate={{ opacity: 1, y: 0 }}
                             transition={{ delay: 0.25 }}
                         >
-                            <h3 className="section-title">🗺️ Improvement Roadmap</h3>
+                            <h3 className="section-title"><Map size={20} /> Improvement Roadmap</h3>
                             <div className="rp-card">
                                 {roadmap.strengths?.length > 0 && (
                                     <div className="roadmap-section">
-                                        <h4 className="roadmap-heading strengths">💪 Strengths</h4>
+                                        <h4 className="roadmap-heading strengths"><Zap size={16} /> Strengths</h4>
                                         <ul>
                                             {roadmap.strengths.map((s, i) => <li key={i}>{s}</li>)}
                                         </ul>
@@ -264,7 +274,7 @@ const InterviewReport = () => {
                                 )}
                                 {roadmap.areas_to_improve?.length > 0 && (
                                     <div className="roadmap-section">
-                                        <h4 className="roadmap-heading improve">📈 Areas to Improve</h4>
+                                        <h4 className="roadmap-heading improve"><TrendingUp size={16} /> Areas to Improve</h4>
                                         <ul>
                                             {roadmap.areas_to_improve.map((a, i) => <li key={i}>{a}</li>)}
                                         </ul>
@@ -272,7 +282,7 @@ const InterviewReport = () => {
                                 )}
                                 {roadmap.action_items?.length > 0 && (
                                     <div className="roadmap-section">
-                                        <h4 className="roadmap-heading actions">✅ Action Items</h4>
+                                        <h4 className="roadmap-heading actions"><CheckSquare size={16} /> Action Items</h4>
                                         <ul>
                                             {roadmap.action_items.map((a, i) => <li key={i}>{a}</li>)}
                                         </ul>
@@ -290,13 +300,13 @@ const InterviewReport = () => {
                         transition={{ delay: 0.35 }}
                     >
                         <button className="rp-btn primary" onClick={() => navigate("/interview")} id="try-again-btn">
-                            🔄 Try Again
+                            <RefreshCw size={18} /> Try Again
                         </button>
                         <button className="rp-btn secondary" onClick={() => navigate("/interview/history")} id="view-history-btn">
-                            📊 View History
+                            <History size={18} /> View History
                         </button>
                         <button className="rp-btn outline" onClick={() => navigate("/")} id="back-dashboard-btn">
-                            ← Back to Dashboard
+                            <ArrowLeft size={18} /> Back to Dashboard
                         </button>
                     </motion.div>
                 </div>

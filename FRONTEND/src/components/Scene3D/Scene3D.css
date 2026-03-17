@@ -12,6 +12,24 @@
     overflow: hidden;
 }
 
+.light-mode .scene-3d-bg {
+    background: transparent;
+}
+
+.light-mode .scene-grid {
+    opacity: 0.05;
+}
+
+.light-mode .scene-sphere {
+    filter: saturate(0.8) brightness(1.2);
+    opacity: 0.6;
+}
+
+.light-mode .scene-blob {
+    opacity: 0.3;
+}
+
+
 /* ─── Animated Grid ─── */
 .scene-grid {
     position: absolute;

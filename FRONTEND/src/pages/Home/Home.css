@@ -5,21 +5,33 @@
 
 /* ── CSS Variables ── */
 :root {
-  --color-bg: #ffffff;
-  --color-bg-elevated: #f8f7fc;
-  --color-surface: #f3f1fa;
-  --color-primary: #6C5CE7;
-  --color-primary-light: #A855F7;
-  --color-accent: #7C3AED;
-  --color-text: #1a1a2e;
-  --color-text-muted: rgba(26, 26, 46, 0.55);
-  --color-border: rgba(108, 92, 231, 0.08);
+  --color-bg: transparent;
+  --color-bg-elevated: rgba(255, 255, 255, 0.02);
+  --color-surface: rgba(255, 255, 255, 0.05);
+  --color-primary: #7c3aed;
+  --color-primary-light: #a78bfa;
+  --color-accent: #f43f5e;
+  --color-text: #f8fafc;
+  --color-text-muted: #94a3b8;
+  --color-border: rgba(255, 255, 255, 0.08);
 
   /* Scrollytelling section */
-  --color-scroll-bg: #e8e4ed;
-  --color-scroll-heading: rgba(0, 0, 0, 0.88);
-  --color-scroll-body: rgba(0, 0, 0, 0.55);
+  --color-scroll-bg: #0f172a;
+  --color-scroll-heading: #f8fafc;
+  --color-scroll-body: #94a3b8;
 }
+
+body.light-mode {
+  --color-text: #1e293b;
+  --color-text-muted: #64748b;
+  --color-border: #f1f5f9;
+  --color-surface: #ffffff;
+  --color-bg-elevated: #f8fafc;
+  --color-scroll-bg: #f1f5f9;
+  --color-scroll-heading: #1e1b4b;
+  --color-scroll-body: #4b5563;
+}
+
 
 /* ═══════════ SCROLL REVEAL ═══════════ */
 .sr {
@@ -47,8 +59,14 @@
   justify-content: center;
   padding: 8rem 2rem 4rem;
   overflow: hidden;
-  background: #ffffff;
+  background: var(--bg-dark);
+  transition: background 0.3s ease;
 }
+
+.light-mode .hq-hero {
+    background: #f1f5f9;
+}
+
 
 /* ── Animated Background ── */
 .hq-hero__bg {
@@ -391,6 +409,9 @@
 
 .hq-hero__visual-icon {
   font-size: 3.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   animation: floatBounce 3s ease-in-out infinite;
 }
 
@@ -552,7 +573,7 @@
    ═══════════════════════════════════════ */
 .hq-features {
   padding: 6rem 2rem;
-  background: var(--color-bg-elevated);
+  background: transparent;
 }
 
 .hq-features__inner {
@@ -612,23 +633,30 @@
 }
 
 .hq-features__card {
-  background: #ffffff;
-  border: 1px solid rgba(108, 92, 231, 0.06);
+  background: var(--glass);
+  backdrop-filter: blur(20px);
+  border: 1px solid var(--glass-border);
   border-radius: 20px;
   padding: 2.25rem;
   transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
   display: flex;
   flex-direction: column;
   gap: 0.85rem;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.03);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
 }
+
+.light-mode .hq-features__card {
+    background: #ffffff !important;
+    border-color: #f1f5f9 !important;
+    box-shadow: 0 40px 80px rgba(0, 0, 0, 0.06) !important;
+}
+
 
 .hq-features__card:hover {
   transform: translateY(-4px);
-  box-shadow:
-    0 12px 40px var(--card-accent-light, rgba(108, 92, 231, 0.08)),
-    0 2px 8px rgba(0, 0, 0, 0.04);
-  border-color: var(--card-accent, #6C5CE7);
+  box-shadow: 0 12px 40px var(--primary-glow);
+  border-color: var(--primary);
+  background: var(--glass-hover);
 }
 
 .hq-features__card-icon {
@@ -639,7 +667,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.5rem;
+  color: var(--card-accent, #6C5CE7);
   transition: transform 0.3s ease;
 }
 
@@ -770,9 +798,10 @@
 }
 
 .hq-steps__card-emoji {
-  font-size: 1.6rem;
-  display: block;
-  margin-bottom: 0.5rem;
+  display: flex;
+  align-items: center;
+  color: var(--color-primary);
+  margin-bottom: 0.8rem;
 }
 
 .hq-steps__card h3 {

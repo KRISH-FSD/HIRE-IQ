@@ -1,5 +1,6 @@
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
+import { ThemeProvider } from './context/ThemeContext'
 import Home from './pages/Home/Home'
 import ATSAnalyzer from './pages/ATSAnalyzer/ATSAnalyzer'
 import MockInterviewSetup from './pages/MockInterview/MockInterviewSetup'
@@ -9,24 +10,34 @@ import InterviewHistory from './pages/MockInterview/InterviewHistory'
 import FakeJobDetectorPage from "./pages/FakeJobDetector";
 import AuthPage from './pages/AuthPage'
 import RoadmapGenerator from "./pages/RoadmapGenerator/RoadmapGenerator";
+import Dashboard from "./pages/Dashboard/Dashboard";
+import ScrollIndicator from './components/ScrollIndicator/ScrollIndicator';
+import ProtectedRoute from './components/ProtectedRoute';
+
 function App() {
   return (
-    <AuthProvider>
-      <Router>
-        <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/ats" element={<ATSAnalyzer />} />
-          <Route path="/interview" element={<MockInterviewSetup />} />
-          <Route path="/interview/room" element={<InterviewRoom />} />
-          <Route path="/interview/report/:id" element={<InterviewReport />} />
-          <Route path="/interview/history" element={<InterviewHistory />} />
-          <Route path="/fake-job-detector" element={<FakeJobDetectorPage />} />
-
-          <Route path="/roadmap" element={<RoadmapGenerator />} />
-          <Route path="/login" element={<AuthPage />} />
-        </Routes>
-      </Router>
-    </AuthProvider>
+    <ThemeProvider>
+      <AuthProvider>
+        <Router>
+          <ScrollIndicator dotsCount={5} />
+          <Routes>
+            <Route path="/" element={<Home />} />
+            
+            {/* Protected Routes */}
+            <Route path="/ats" element={<ProtectedRoute><ATSAnalyzer /></ProtectedRoute>} />
+            <Route path="/interview" element={<ProtectedRoute><MockInterviewSetup /></ProtectedRoute>} />
+            <Route path="/interview/room" element={<ProtectedRoute><InterviewRoom /></ProtectedRoute>} />
+            <Route path="/interview/report/:id" element={<ProtectedRoute><InterviewReport /></ProtectedRoute>} />
+            <Route path="/interview/history" element={<ProtectedRoute><InterviewHistory /></ProtectedRoute>} />
+            <Route path="/fake-job-detector" element={<ProtectedRoute><FakeJobDetectorPage /></ProtectedRoute>} />
+            <Route path="/roadmap" element={<ProtectedRoute><RoadmapGenerator /></ProtectedRoute>} />
+            <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+            
+            <Route path="/login" element={<AuthPage />} />
+          </Routes>
+        </Router>
+      </AuthProvider>
+    </ThemeProvider>
   )
 }
 

@@ -1,0 +1,33 @@
+/* Global Jumping Dot Scroll Indicator */
+.global-scroll-indicator {
+    position: fixed;
+    right: 30px;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 9999;
+    pointer-events: none;
+}
+
+.dots-container {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+    align-items: center;
+}
+
+.scroll-dot {
+    width: 6px;
+    height: 6px;
+    background-color: rgba(255, 255, 255, 0.2);
+    border-radius: 50%;
+    transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    box-shadow: 0 0 5px rgba(0, 0, 0, 0.2);
+}
+
+.scroll-dot.active {
+    width: 10px;
+    height: 10px;
+    background-color: var(--primary, #7c3aed);
+    box-shadow: 0 0 15px var(--primary-glow, rgba(124, 58, 237, 0.6)), 0 0 5px var(--primary, #7c3aed);
+    transform: scale(1.1);
+}

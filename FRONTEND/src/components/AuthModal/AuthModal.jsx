@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
+import api from "../../services/api";
 import "./AuthModal.css";
 
 // ─── SVG Icons ───────────────────────────────────────
@@ -85,8 +86,8 @@ const validate = (fields, isLogin) => {
     return errs;
 };
 
-// ─── API Base URL ────────────────────────────────────
-const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:5000";
+// Email regex
+const EMAIL_REGEX = /^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$/;
 
 // ═════════════════════════════════════════════════════
 //  AUTH MODAL COMPONENT
@@ -189,29 +190,13 @@ const AuthModal = ({ isOpen, onClose, initialMode = "login", onAuthSuccess }) =>
                     password: formData.password,
                 };
 
-            const res = await fetch(`${API_BASE}${endpoint}`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(body),
-            });
-
-            const data = await res.json();
-
-            if (!res.ok) {
-                setServerError(data.message || "Something went wrong");
-                return;
-            }
+            const res = await api.post(endpoint, body);
+            const data = res.data;
 
             if (isLogin) {
-                // Store token & notify parent
-                localStorage.setItem("hireiq_token", data.access_token);
-                if (data.user) {
-                    localStorage.setItem("hireiq_user", JSON.stringify(data.user));
-                }
                 setSuccessMsg("Welcome back! Logging you in…");
                 setTimeout(() => {
                     onAuthSuccess?.({
-                        token: data.access_token,
                         user: data.user || null,
                     });
                     onClose();
@@ -224,8 +209,8 @@ const AuthModal = ({ isOpen, onClose, initialMode = "login", onAuthSuccess }) =>
                     setSuccessMsg("");
                 }, 1500);
             }
-        } catch {
-            setServerError("Unable to connect to server. Please try again.");
+        } catch (err) {
+            setServerError(err.response?.data?.message || "Unable to connect to server. Please try again.");
         } finally {
             setIsSubmitting(false);
         }

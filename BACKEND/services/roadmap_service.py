@@ -107,7 +107,10 @@ def generate_ai_roadmap(user_input: dict) -> dict:
     # Check cache first
     key = _cache_key(user_input)
     if key in _cache:
+        print(f"DEBUG: [RoadmapService] Cache hit for key {key}")
         return _cache[key]
+    
+    print(f"DEBUG: [RoadmapService] Cache miss. Calling Gemini API for role: {user_input.get('target_role')}")
 
     # Build the user prompt
     user_prompt = f"""Generate a comprehensive AI career roadmap for:
@@ -123,35 +126,86 @@ Expected Salary: {user_input.get('expected_salary', 'Not specified')}
 Preferred Work Type: {user_input.get('work_type', 'Remote')}
 Preferred Tech Stack: {user_input.get('tech_stack', 'Not specified')}
 """
+    
+    # Reload key and configure with explicit API version
+    load_dotenv()
+    current_key = os.getenv("GEMINI_API_KEY", "")
+    genai.configure(api_key=current_key)
 
-    model = genai.GenerativeModel(
-        "gemini-1.5-flash",
-        system_instruction=SYSTEM_PROMPT
-    )
-
-    response = model.generate_content(
-        user_prompt,
-        generation_config=genai.GenerationConfig(
-            temperature=0.7,
-            max_output_tokens=4096,
-        )
-    )
+    # Dynamically find the best available model for this API key
+    try:
+        print("DEBUG: [RoadmapService] Dynamically discovering models...")
+        all_models = [m.name for m in genai.list_models() if 'generateContent' in m.supported_generation_methods]
+        
+        # Filter and sort models: Priority to Flash (higher quota), then Pro, then others
+        # We also remove the 'models/' prefix to avoid double-prefixing
+        flash_models = sorted([m for m in all_models if "flash" in m.lower()], reverse=True)
+        pro_models = sorted([m for m in all_models if "pro" in m.lower() and "flash" not in m.lower()], reverse=True)
+        other_models = [m for m in all_models if m not in flash_models and m not in pro_models]
+        
+        trial_list = flash_models + pro_models + other_models
+        print(f"DEBUG: [RoadmapService] Trial order: {trial_list}")
+        
+        if not trial_list:
+            raise Exception("No generative models found for this API key.")
+            
+        response = None
+        last_error = ""
+        
+        for model_name in trial_list:
+            try:
+                print(f"DEBUG: [RoadmapService] Attempting with: {model_name}")
+                model = genai.GenerativeModel(model_name)
+                full_prompt = f"{SYSTEM_PROMPT}\n\nUSER INPUT:\n{user_prompt}"
+                
+                response = model.generate_content(
+                    full_prompt,
+                    generation_config=genai.GenerationConfig(
+                        temperature=0.7,
+                        max_output_tokens=4092,
+                    )
+                )
+                print(f"DEBUG: [RoadmapService] SUCCESS with {model_name}")
+                break # Exit loop on success
+            except Exception as e:
+                last_error = str(e)
+                print(f"⚠️ Model {model_name} failed (likely quota or 404): {last_error}")
+                continue # Try next model
+        
+        if not response:
+            raise Exception(f"All available models failed or exceeded quota. Last error: {last_error}")
+            
+    except Exception as e:
+        print(f"❌ Roadmap Generation failed: {e}")
+        raise e
 
     # Parse the response
     raw_text = response.text.strip()
 
-    # Clean up potential markdown wrapping
-    if raw_text.startswith("```"):
-        lines = raw_text.split("\n")
-        # Remove first and last lines (``` markers)
-        lines = [l for l in lines if not l.strip().startswith("```")]
-        raw_text = "\n".join(lines)
-
-    result = json.loads(raw_text)
+    # Robust JSON extraction: Find the first '{' and last '}'
+    try:
+        import re
+        # Try to find JSON block in the text
+        match = re.search(r"(\{.*\})", raw_text, re.DOTALL)
+        if match:
+            json_text = match.group(1)
+            result = json.loads(json_text)
+        else:
+            # Fallback to simple find
+            start_idx = raw_text.find('{')
+            end_idx = raw_text.rfind('}')
+            if start_idx != -1 and end_idx != -1:
+                json_text = raw_text[start_idx:end_idx + 1]
+                result = json.loads(json_text)
+            else:
+                result = json.loads(raw_text)
+    except Exception as parse_err:
+        print(f"❌ JSON Parse Error: {parse_err}")
+        print(f"--- RAW RESPONSE START ---\n{raw_text}\n--- RAW RESPONSE END ---")
+        raise parse_err
 
     # Cache the result
     _cache[key] = result
-
     return result
 
 

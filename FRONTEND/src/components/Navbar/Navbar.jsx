@@ -3,11 +3,17 @@ import { Link, useLocation } from "react-router-dom";
 import "./Navbar.css";
 import logo from "../../assets/images/Logo.png";
 import { useAuth } from "../../context/AuthContext";
+import { 
+  ShieldCheck, Map, BarChart3, FileText, 
+  Mic2, ChevronDown, Sun, Moon, Layout
+} from "lucide-react";
+import { useTheme } from "../../context/ThemeContext";
 
 const Navbar = () => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const { isLightMode, toggleTheme } = useTheme();
   const navRef = useRef(null);
   const location = useLocation();
 
@@ -19,6 +25,8 @@ const Navbar = () => {
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
+
+  // Syncing with theme handled by ThemeProvider
 
   // Close menu on outside click
   useEffect(() => {
@@ -65,6 +73,11 @@ const Navbar = () => {
           <Link to="/" className="nav-home-btn">
             Home
           </Link>
+          {isAuthenticated && (
+            <Link to="/dashboard" className={`nav-top-link ${isActive("/dashboard") ? "active" : ""}`}>
+              Dashboard
+            </Link>
+          )}
           <Link to="/fake-job-detector" className={`nav-top-link ${isActive("/fake-job-detector") ? "active" : ""}`}>
             Fake Job Detector
           </Link>
@@ -105,14 +118,14 @@ const Navbar = () => {
               </button>
               <div className="nav-dropdown-panel">
                 <Link to="/fake-job-detector" className="dropdown-item" onClick={closeMobileMenu}>
-                  <span className="dropdown-item-icon">🛡️</span>
+                  <span className="dropdown-item-icon"><ShieldCheck size={18} /></span>
                   <div>
                     <span className="dropdown-item-title">Fake Job Detection</span>
                     <span className="dropdown-item-desc">Verify job post authenticity</span>
                   </div>
                 </Link>
                 <Link to="/roadmap" className="dropdown-item" onClick={closeMobileMenu}>
-                  <span className="dropdown-item-icon">🗺️</span>
+                  <span className="dropdown-item-icon"><Map size={18} /></span>
                   <div>
                     <span className="dropdown-item-title">AI Roadmap</span>
                     <span className="dropdown-item-desc">Personalized career roadmaps</span>
@@ -120,7 +133,7 @@ const Navbar = () => {
                 </Link>
 
                 <a href="#" className="dropdown-item" onClick={closeMobileMenu}>
-                  <span className="dropdown-item-icon">📊</span>
+                  <span className="dropdown-item-icon"><BarChart3 size={18} /></span>
                   <div>
                     <span className="dropdown-item-title">Skill Gap Analysis</span>
                     <span className="dropdown-item-desc">Identify missing skills</span>
@@ -132,14 +145,23 @@ const Navbar = () => {
 
           {/* Mobile auth (shown only inside slide panel) */}
           <div className="nav-auth-mobile">
+            {/* Theme Toggle Mobile */}
+            <button className="theme-toggle-btn mobile-theme-btn" onClick={toggleTheme} aria-label="Toggle theme">
+              {isLightMode ? <Moon size={20} /> : <Sun size={20} />}
+              <span>{isLightMode ? "Dark Mode" : "Light Mode"}</span>
+            </button>
+            <div className="nav-divider"></div>
             {isAuthenticated ? (
               <>
-                <div className="nav-user-info">
+                <Link to="/dashboard" className="nav-user-info" onClick={closeMobileMenu}>
                   <span className="nav-user-avatar">
                     {(user?.name || "U").charAt(0).toUpperCase()}
                   </span>
-                  <span className="nav-user-name">{user?.name || "User"}</span>
-                </div>
+                  <div className="flex flex-col">
+                    <span className="nav-user-name">{user?.name || "User"}</span>
+                    <span className="text-[10px] text-emerald-500 font-bold uppercase tracking-wider">View Dashboard</span>
+                  </div>
+                </Link>
                 <button className="nav-btn nav-btn-outline" onClick={handleLogout}>Logout</button>
               </>
             ) : (
@@ -153,14 +175,20 @@ const Navbar = () => {
 
         {/* Right section (desktop only) */}
         <div className="nav-right">
+          <button className="theme-toggle-btn desktop-theme-btn" onClick={toggleTheme} aria-label="Toggle theme">
+            {isLightMode ? <Moon size={20} /> : <Sun size={20} />}
+          </button>
           {isAuthenticated ? (
             <>
-              <div className="nav-user-info">
+              <Link to="/dashboard" className="nav-user-info">
                 <span className="nav-user-avatar">
                   {(user?.name || "U").charAt(0).toUpperCase()}
                 </span>
-                <span className="nav-user-name">{user?.name || "User"}</span>
-              </div>
+                <div className="flex flex-col">
+                  <span className="nav-user-name">{user?.name || "User"}</span>
+                  <span className="text-[10px] text-emerald-400 font-bold uppercase tracking-wider">Dashboard</span>
+                </div>
+              </Link>
               <button className="nav-btn nav-btn-outline" onClick={handleLogout}>Logout</button>
             </>
           ) : (
@@ -191,23 +219,29 @@ const Navbar = () => {
       {/* ═══════ BOTTOM DOCK — iOS Glassmorphism ═══════ */}
       <div className="nav-dock">
         <Link to="/ats" className={`dock-link ${isActive("/ats") ? "active" : ""}`}>
-          <span className="dock-link-icon">📄</span>
+          <span className="dock-link-icon"><FileText size={20} /></span>
           <span className="dock-link-text">ATS Analyzer</span>
         </Link>
 
         <Link to="/interview" className={`dock-link ${isActive("/interview") ? "active" : ""}`}>
-          <span className="dock-link-icon">🎤</span>
+          <span className="dock-link-icon"><Mic2 size={20} /></span>
           <span className="dock-link-text">Mock Interview</span>
         </Link>
 
         <Link to="/fake-job-detector" className={`dock-link ${isActive("/fake-job-detector") ? "active" : ""}`}>
-          <span className="dock-link-icon">🛡️</span>
+          <span className="dock-link-icon"><ShieldCheck size={20} /></span>
           <span className="dock-link-text">Fake Job Detector</span>
         </Link>
         <Link to="/roadmap" className={`dock-link ${isActive("/roadmap") ? "active" : ""}`}>
-          <span className="dock-link-icon">🗺️</span>
+          <span className="dock-link-icon"><Map size={20} /></span>
           <span className="dock-link-text">AI Roadmap</span>
         </Link>
+        {isAuthenticated && (
+          <Link to="/dashboard" className={`dock-link ${isActive("/dashboard") ? "active" : ""}`}>
+            <span className="dock-link-icon"><Layout size={20} /></span>
+            <span className="dock-link-text">Dashboard</span>
+          </Link>
+        )}
       </div>
     </>
   );

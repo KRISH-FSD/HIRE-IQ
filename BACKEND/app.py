@@ -46,8 +46,9 @@ from ats_system.recruiter_logic import (
 from ats_system.feedback_engine import generate_feedback, generate_verdict
 
 # ── DB, Auth & Route imports ─────────────────────────────────────
-from extensions import socketio
-from models import db, ATSResult
+from config import Config
+from extensions import db, socketio, limiter
+from models import ATSResult, TokenBlocklist
 from routes.auth import auth_bp
 from routes.mock_interview import mock_bp
 from routes.fake_job import fake_job_bp
@@ -57,20 +58,44 @@ from routes.roadmap import roadmap_bp
 #  APP FACTORY
 # ══════════════════════════════════════════════════════════════════
 
+# ── Initialize App ──────────────────────────────────────────────
 app = Flask(__name__)
-CORS(app, resources={r"/api/*": {"origins": "*"}})
+app.config.from_object(Config)
 
-# ── Config ────────────────────────────────────────────────────────
-app.config["SQLALCHEMY_DATABASE_URI"] = "mysql+pymysql://root:%40Krish316208@127.0.0.1:3306/hireiq_db"
-app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
-app.config["JWT_SECRET_KEY"] = "hireiq-super-secret-key-change-in-production"
+# ── CORS ────────────────────────────────────────────────────────
+CORS(app, supports_credentials=True, origins=["http://localhost:5173", "http://127.0.0.1:5173"])
+
+@app.errorhandler(Exception)
+def handle_exception(e):
+    """Global error handler to return JSON even for crashes."""
+    # Log the full error to server console for the developer
+    print(f"🔥 UNHANDLED ERROR: {str(e)}")
+    import traceback
+    traceback.print_exc()
+    
+    # Do not leak internal error strings/paths to the client
+    # Return a generic message instead
+    response = jsonify({
+        "message": "Internal Server Error",
+        "error": "A server-side error occurred. Please contact support."
+    })
+    return response, 500
+
 
 # ── Initialize extensions ────────────────────────────────────────
 db.init_app(app)
-Migrate(app, db)
+migrate = Migrate(app, db)
 Bcrypt(app)
-JWTManager(app)
+jwt = JWTManager(app)
+limiter.init_app(app)
 socketio.init_app(app, cors_allowed_origins="*", async_mode="eventlet")
+
+# ── JWT Token Blocklist ──────────────────────────────────────────
+@jwt.token_in_blocklist_loader
+def check_if_token_revoked(jwt_header, jwt_payload: dict) -> bool:
+    jti = jwt_payload["jti"]
+    token = db.session.query(TokenBlocklist.id).filter_by(jti=jti).scalar()
+    return token is not None
 
 # ── Register blueprints ──────────────────────────────────────────
 app.register_blueprint(auth_bp, url_prefix="/api/auth")
@@ -265,6 +290,34 @@ def ats_check():
 
     except Exception as e:
         return jsonify({"error": f"Analysis failed: {str(e)}"}), 500
+
+
+
+# ══════════════════════════════════════════════════════════════════
+#  ATS HISTORY
+# ══════════════════════════════════════════════════════════════════
+
+@app.route("/api/ats/history", methods=["GET"])
+@jwt_required()
+def ats_history():
+    user_id = get_jwt_identity()
+    try:
+        results = ATSResult.query.filter_by(user_id=int(user_id)) \
+                                 .order_by(ATSResult.created_at.desc()) \
+                                 .limit(20).all()
+        
+        return jsonify([
+            {
+                "id": r.id,
+                "resume_filename": r.resume_filename,
+                "ats_score": r.ats_score,
+                "fit_score": r.fit_score,
+                "verdict": r.verdict,
+                "created_at": r.created_at.isoformat() if r.created_at else None
+            } for r in results
+        ]), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
 
 
 # ══════════════════════════════════════════════════════════════════

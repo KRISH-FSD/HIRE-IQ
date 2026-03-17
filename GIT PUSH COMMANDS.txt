@@ -8,3 +8,6 @@ cd "backend"
 venv/Scripts/activate
 
 python app.py
+
+cd "frontend"
+npm run dev

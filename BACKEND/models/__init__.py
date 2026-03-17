@@ -13,13 +13,29 @@ class User(db.Model):
     __tablename__ = "users"
 
     id         = db.Column(db.Integer, primary_key=True)
-    name       = db.Column(db.String(100), nullable=False)
+    first_name = db.Column(db.String(50))
+    last_name  = db.Column(db.String(50))
+    username   = db.Column(db.String(50), unique=True, nullable=False)
+    name       = db.Column(db.String(100), nullable=False) # Full name
     email      = db.Column(db.String(150), unique=True, nullable=False)
+    mobile     = db.Column(db.String(20))
     password   = db.Column(db.String(255), nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     ats_results     = db.relationship("ATSResult", backref="user", lazy=True)
     mock_interviews = db.relationship("MockInterview", backref="user", lazy=True)
+    
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "first_name": self.first_name,
+            "last_name": self.last_name,
+            "username": self.username,
+            "name": self.name,
+            "email": self.email,
+            "mobile": self.mobile,
+            "created_at": self.created_at.isoformat() if self.created_at else None
+        }
 
 
 
@@ -167,3 +183,37 @@ class Roadmap(db.Model):
 
     # Relationship to user
     user_rel = db.relationship("User", backref=db.backref("roadmaps", lazy=True))
+
+
+# ══════════════════════════════════════════════════════════════════
+#  TOKEN BLOCKLIST
+# ══════════════════════════════════════════════════════════════════
+
+class TokenBlocklist(db.Model):
+    __tablename__ = "token_blocklist"
+
+    id         = db.Column(db.Integer, primary_key=True)
+    jti        = db.Column(db.String(36), nullable=False, index=True)
+    type       = db.Column(db.String(16), nullable=False) # access or refresh
+    user_id    = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    user = db.relationship("User", backref="tokens")
+
+
+# ══════════════════════════════════════════════════════════════════
+#  OTP RECORDS
+# ══════════════════════════════════════════════════════════════════
+
+class OTPRecord(db.Model):
+    __tablename__ = "otp_records"
+
+    id         = db.Column(db.Integer, primary_key=True)
+    email      = db.Column(db.String(120), nullable=False, index=True)
+    otp_code   = db.Column(db.String(6), nullable=False)
+    purpose    = db.Column(db.String(20), default="registration") # registration, reset
+    expires_at = db.Column(db.DateTime, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    def is_expired(self):
+        return datetime.utcnow() > self.expires_at

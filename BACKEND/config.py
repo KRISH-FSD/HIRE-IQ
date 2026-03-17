@@ -6,17 +6,11 @@ load_dotenv()
 
 class Config:
     # ── Database ──────────────────────────────────────────────
-    SQLALCHEMY_DATABASE_URI = os.environ.get(
-        "DATABASE_URL",
-        "mysql+pymysql://root:%40Krish316208@127.0.0.1:3306/hireiq_db"
-    )
+    SQLALCHEMY_DATABASE_URI = os.environ.get("DATABASE_URL")
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 
     # ── Authentication ────────────────────────────────────────
-    JWT_SECRET_KEY = os.environ.get(
-        "JWT_SECRET_KEY",
-        "hireiq-super-secret-key-change-in-production"
-    )
+    JWT_SECRET_KEY = os.environ.get("JWT_SECRET_KEY")
 
     # ── Anthropic Claude API ──────────────────────────────────
     ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
@@ -33,6 +27,20 @@ class Config:
 
     # ── Google Safe Browsing API ──────────────────────────────
     GOOGLE_SAFE_BROWSING_KEY = os.environ.get("GOOGLE_SAFE_BROWSING_KEY", "")
+    GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
 
     # ── Redis (background tasks) ──────────────────────────────
     REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
+
+    # ── JWT Advanced Security ─────────────────────────────────
+    JWT_TOKEN_LOCATION = ['cookies']
+    JWT_ACCESS_COOKIE_PATH = '/'
+    JWT_REFRESH_COOKIE_PATH = '/api/auth/refresh'
+    JWT_COOKIE_CSRF_PROTECT = True
+    JWT_ACCESS_CSRF_HEADER_NAME = 'X-CSRF-TOKEN'
+    JWT_REFRESH_CSRF_HEADER_NAME = 'X-CSRF-TOKEN'
+    JWT_ACCESS_TOKEN_EXPIRES = 15 * 60  # 15 minutes
+    JWT_REFRESH_TOKEN_EXPIRES = 7 * 24 * 60 * 60  # 7 days
+    JWT_COOKIE_SECURE = False  # Set to True in production (HTTPS)
+    JWT_COOKIE_HTTPONLY = True  # Prevent JS access to cookies
+    JWT_COOKIE_SAMESITE = 'Lax'

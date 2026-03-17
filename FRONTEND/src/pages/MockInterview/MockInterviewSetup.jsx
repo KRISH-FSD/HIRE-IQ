@@ -2,41 +2,51 @@ import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { motion, AnimatePresence } from "framer-motion";
+import { 
+    Sparkles, Target, Brain, Video, BarChart4, ClipboardList, 
+    Settings, Rocket, Building2, Library, TrendingUp, 
+    ListOrdered, MessageSquare, Lock, CheckCircle2, Camera, 
+    Mic, Search, ArrowRight, Code, Circle, Smile, Eye, ChevronDown
+} from "lucide-react";
 import Navbar from "../../components/Navbar/Navbar";
 import Footer from "../../components/Footer/Footer";
+import BackgroundDecorations from "../../components/BackgroundDecorations/BackgroundDecorations";
 import Scene3D from "../../components/Scene3D/Scene3D";
+import { useTheme } from "../../context/ThemeContext";
 import "./MockInterviewSetup.css";
+import GlassDropdown from "../../components/GlassDropdown/GlassDropdown";
 
 const ROLES = [
-    { value: "Software Engineer", icon: "💻", desc: "DSA, System Design, Coding" },
-    { value: "Data Scientist", icon: "📊", desc: "ML, Statistics, Python" },
-    { value: "Product Manager", icon: "📋", desc: "Strategy, Metrics, Leadership" },
-    { value: "DevOps Engineer", icon: "⚙️", desc: "CI/CD, Cloud, Infrastructure" },
+    { value: "Software Engineer", icon: <Code size={20} />, desc: "DSA, System Design, Coding" },
+    { value: "Data Scientist", icon: <BarChart4 size={20} />, desc: "ML, Statistics, Python" },
+    { value: "Product Manager", icon: <ClipboardList size={20} />, desc: "Strategy, Metrics, Leadership" },
+    { value: "DevOps Engineer", icon: <Settings size={20} />, desc: "CI/CD, Cloud, Infrastructure" },
 ];
 
 const DIFFICULTIES = [
-    { value: "Easy", color: "#22c55e", icon: "🟢", desc: "Warm-up level" },
-    { value: "Medium", color: "#eab308", icon: "🟡", desc: "Interview standard" },
-    { value: "Hard", color: "#ef4444", icon: "🔴", desc: "FAANG difficulty" },
+    { value: "Easy", color: "#22c55e", icon: <Circle size={14} fill="#22c55e" />, desc: "Warm-up level" },
+    { value: "Medium", color: "#eab308", icon: <Circle size={14} fill="#eab308" />, desc: "Interview standard" },
+    { value: "Hard", color: "#ef4444", icon: <Circle size={14} fill="#ef4444" />, desc: "FAANG difficulty" },
 ];
 
 const FEEDBACK_STYLES = [
-    { value: "FAANG", icon: "🏢", desc: "Rigorous & technical" },
-    { value: "Startup", icon: "🚀", desc: "Casual & culture-fit" },
-    { value: "Corporate", icon: "🏛️", desc: "Formal & structured" },
+    { value: "FAANG", icon: <Building2 size={20} />, desc: "Rigorous & technical" },
+    { value: "Startup", icon: <Rocket size={20} />, desc: "Casual & culture-fit" },
+    { value: "Corporate", icon: <Library size={20} />, desc: "Formal & structured" },
 ];
 
 const QUESTION_COUNTS = [3, 5, 10];
 
 const FEATURES = [
-    { icon: "🧠", title: "AI-Powered Analysis", desc: "Real-time evaluation using advanced machine learning" },
-    { icon: "📹", title: "Facial Expression", desc: "Live emotion & eye contact tracking via webcam" },
-    { icon: "🎯", title: "Smart Questions", desc: "Role-specific questions tailored to your level" },
-    { icon: "📊", title: "Detailed Reports", desc: "Comprehensive performance breakdown after each session" },
+    { icon: <Brain size={24} />, title: "AI-Powered Analysis", desc: "Real-time evaluation using advanced machine learning" },
+    { icon: <Video size={24} />, title: "Facial Expression", desc: "Live emotion & eye contact tracking via webcam" },
+    { icon: <Target size={24} />, title: "Smart Questions", desc: "Role-specific questions tailored to your level" },
+    { icon: <BarChart4 size={24} />, title: "Detailed Reports", desc: "Comprehensive performance breakdown after each session" },
 ];
 
 const MockInterviewSetup = () => {
     const navigate = useNavigate();
+    const { isLightMode } = useTheme();
     const { isAuthenticated } = useAuth();
 
     const [role, setRole] = useState("Software Engineer");
@@ -46,19 +56,6 @@ const MockInterviewSetup = () => {
     const [cameraReady, setCameraReady] = useState(false);
     const [micReady, setMicReady] = useState(false);
     const [checking, setChecking] = useState(false);
-    const [showRoleDropdown, setShowRoleDropdown] = useState(false);
-    const dropdownRef = useRef(null);
-
-    // Close dropdown when clicking outside
-    useEffect(() => {
-        const handleClick = (e) => {
-            if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
-                setShowRoleDropdown(false);
-            }
-        };
-        document.addEventListener("mousedown", handleClick);
-        return () => document.removeEventListener("mousedown", handleClick);
-    }, []);
 
     // Check camera and mic permissions
     const checkPermissions = async () => {
@@ -93,7 +90,11 @@ const MockInterviewSetup = () => {
         });
     };
 
-    const selectedRole = ROLES.find((r) => r.value === role);
+    const handleRoleChange = (e) => {
+        setRole(e.target.value);
+    };
+
+    const ROLE_OPTIONS = ROLES.map(r => r.value);
 
     // Text animation variants
     const letterVariants = {
@@ -111,7 +112,7 @@ const MockInterviewSetup = () => {
         <>
             <Navbar />
             <div className="mi-setup-page">
-                <Scene3D />
+                {isLightMode ? <Scene3D /> : <BackgroundDecorations />}
 
                 {/* ═══════════════════════════════════════
                     HERO SECTION
@@ -130,7 +131,7 @@ const MockInterviewSetup = () => {
                                 animate={{ opacity: 1, scale: 1 }}
                                 transition={{ delay: 0.3 }}
                             >
-                                ✨ AI-Powered
+                                <Sparkles size={14} style={{ marginRight: '6px' }} /> AI-Powered
                             </motion.span>
                             <motion.span
                                 className="badge badge-blue"
@@ -138,7 +139,7 @@ const MockInterviewSetup = () => {
                                 animate={{ opacity: 1, scale: 1 }}
                                 transition={{ delay: 0.4 }}
                             >
-                                🎯 Multi-Modal Analysis
+                                <Target size={14} style={{ marginRight: '6px' }} /> Multi-Modal Analysis
                             </motion.span>
                         </div>
 
@@ -175,7 +176,7 @@ const MockInterviewSetup = () => {
                         >
                             <a href="#setup" className="mi-hero-btn">
                                 <span>Get Started</span>
-                                <span className="btn-arrow">→</span>
+                                <span className="btn-arrow"><ArrowRight size={18} /></span>
                             </a>
                             <a href="#features" className="mi-hero-btn-outline">
                                 How It Works
@@ -199,9 +200,9 @@ const MockInterviewSetup = () => {
                             </div>
                             <div className="mockup-body">
                                 <div className="mockup-webcam">
-                                    <div className="mockup-emoji">🎯</div>
-                                    <div className="mockup-badge-1">😊 Confident — 89%</div>
-                                    <div className="mockup-badge-2">👁️ Eye Contact: Good</div>
+                                    <div className="mockup-emoji"><Target size={32} color="#7c3aed" /></div>
+                                    <div className="mockup-badge-1"><Smile size={14} /> Confident — 89%</div>
+                                    <div className="mockup-badge-2"><Eye size={14} /> Eye Contact: Good</div>
                                 </div>
                                 <div className="mockup-stats">
                                     <div className="mockup-stat">
@@ -269,47 +270,16 @@ const MockInterviewSetup = () => {
                             viewport={{ once: true }}
                             transition={{ delay: 0.1 }}
                         >
-                            <h3 className="mi-card-title">🎯 Select Role</h3>
-                            <div className="mi-role-selector" ref={dropdownRef}>
-                                <button
-                                    className="mi-role-trigger"
-                                    onClick={() => setShowRoleDropdown(!showRoleDropdown)}
-                                    id="role-selector-trigger"
-                                >
-                                    <span className="role-icon">{selectedRole?.icon}</span>
-                                    <div className="role-info">
-                                        <span className="role-name">{role}</span>
-                                        <span className="role-desc">{selectedRole?.desc}</span>
-                                    </div>
-                                    <span className={`dropdown-arrow ${showRoleDropdown ? "open" : ""}`}>▾</span>
-                                </button>
-
-                                <AnimatePresence>
-                                    {showRoleDropdown && (
-                                        <motion.div
-                                            className="mi-role-dropdown"
-                                            initial={{ opacity: 0, y: -8, scale: 0.96 }}
-                                            animate={{ opacity: 1, y: 0, scale: 1 }}
-                                            exit={{ opacity: 0, y: -8, scale: 0.96 }}
-                                            transition={{ duration: 0.2 }}
-                                        >
-                                            {ROLES.map((r) => (
-                                                <button
-                                                    key={r.value}
-                                                    className={`role-option ${role === r.value ? "active" : ""}`}
-                                                    onClick={() => { setRole(r.value); setShowRoleDropdown(false); }}
-                                                    id={`role-option-${r.value.replace(/\s/g, '-').toLowerCase()}`}
-                                                >
-                                                    <span className="role-icon">{r.icon}</span>
-                                                    <div>
-                                                        <span className="role-name">{r.value}</span>
-                                                        <span className="role-desc">{r.desc}</span>
-                                                    </div>
-                                                </button>
-                                            ))}
-                                        </motion.div>
-                                    )}
-                                </AnimatePresence>
+                            <h3 className="mi-card-title"><Target size={20} className="mi-card-icon" /> Select Role</h3>
+                            <div className="mi-dropdown-wrapper">
+                                <GlassDropdown
+                                    icon={Code}
+                                    options={ROLE_OPTIONS}
+                                    value={role}
+                                    name="role"
+                                    onChange={handleRoleChange}
+                                    placeholder="Choose your target role"
+                                />
                             </div>
                         </motion.div>
 
@@ -321,7 +291,7 @@ const MockInterviewSetup = () => {
                             viewport={{ once: true }}
                             transition={{ delay: 0.15 }}
                         >
-                            <h3 className="mi-card-title">📈 Difficulty Level</h3>
+                            <h3 className="mi-card-title"><TrendingUp size={20} className="mi-card-icon" /> Difficulty Level</h3>
                             <div className="mi-toggle-group" id="difficulty-toggle">
                                 {DIFFICULTIES.map((d) => (
                                     <button
@@ -347,7 +317,7 @@ const MockInterviewSetup = () => {
                             viewport={{ once: true }}
                             transition={{ delay: 0.2 }}
                         >
-                            <h3 className="mi-card-title">🔢 Number of Questions</h3>
+                            <h3 className="mi-card-title"><ListOrdered size={20} className="mi-card-icon" /> Number of Questions</h3>
                             <div className="mi-slider-group" id="question-count-slider">
                                 {QUESTION_COUNTS.map((n) => (
                                     <button
@@ -374,7 +344,7 @@ const MockInterviewSetup = () => {
                             viewport={{ once: true }}
                             transition={{ delay: 0.25 }}
                         >
-                            <h3 className="mi-card-title">🎭 Feedback Style</h3>
+                            <h3 className="mi-card-title"><MessageSquare size={20} className="mi-card-icon" /> Feedback Style</h3>
                             <div className="mi-toggle-group" id="feedback-style-toggle">
                                 {FEEDBACK_STYLES.map((fs) => (
                                     <button
@@ -401,18 +371,18 @@ const MockInterviewSetup = () => {
                         transition={{ delay: 0.3 }}
                     >
                         <div className="mi-card mi-permissions-card">
-                            <h3 className="mi-card-title">🔒 Device Permissions</h3>
+                            <h3 className="mi-card-title"><Lock size={20} className="mi-card-icon" /> Device Permissions</h3>
                             <p className="permissions-hint">Camera and mic are needed for face + voice analysis</p>
                             <div className="permissions-row">
                                 <div className={`permission-item ${cameraReady ? "ready" : ""}`}>
-                                    <span className="perm-icon">{cameraReady ? "✅" : "📷"}</span>
+                                    <span className="perm-icon">{cameraReady ? <CheckCircle2 size={18} color="#22c55e" /> : <Camera size={18} />}</span>
                                     <span className="perm-label">Camera</span>
                                     <span className={`perm-status ${cameraReady ? "ok" : ""}`}>
                                         {cameraReady ? "Ready" : "Not checked"}
                                     </span>
                                 </div>
                                 <div className={`permission-item ${micReady ? "ready" : ""}`}>
-                                    <span className="perm-icon">{micReady ? "✅" : "🎙️"}</span>
+                                    <span className="perm-icon">{micReady ? <CheckCircle2 size={18} color="#22c55e" /> : <Mic size={18} />}</span>
                                     <span className="perm-label">Microphone</span>
                                     <span className={`perm-status ${micReady ? "ok" : ""}`}>
                                         {micReady ? "Ready" : "Not checked"}
@@ -427,9 +397,9 @@ const MockInterviewSetup = () => {
                                     {checking ? (
                                         <><span className="spinner-sm"></span> Checking...</>
                                     ) : cameraReady && micReady ? (
-                                        "✅ All Ready"
+                                        <><CheckCircle2 size={18} /> All Ready</>
                                     ) : (
-                                        "🔍 Check Permissions"
+                                        <><Search size={18} /> Check Permissions</>
                                     )}
                                 </button>
                             </div>
@@ -470,9 +440,9 @@ const MockInterviewSetup = () => {
                             whileHover={{ scale: 1.03, y: -3 }}
                             whileTap={{ scale: 0.98 }}
                         >
-                            <span className="start-icon">🚀</span>
+                            <span className="start-icon"><Rocket size={20} /></span>
                             Start Interview
-                            <span className="start-arrow">→</span>
+                            <span className="start-arrow"><ArrowRight size={20} /></span>
                         </motion.button>
 
                         <p className="mi-disclaimer">

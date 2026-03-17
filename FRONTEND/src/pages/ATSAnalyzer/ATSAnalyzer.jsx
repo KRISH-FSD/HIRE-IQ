@@ -1,15 +1,25 @@
-import { useState, useRef } from "react";
-import { motion } from "framer-motion";
+import { useState, useRef, useEffect } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { 
+  Target, Search, BarChart3, Lightbulb, 
+  CheckCircle2, AlertCircle, XCircle, AlertTriangle, 
+  Sparkles, Bot, ArrowRight, FileText, Paperclip, 
+  UploadCloud, User, Calendar, GraduationCap, 
+  Layout, MousePointer2, X, Rocket, ChevronDown,
+  Info, ShieldCheck, Zap, Briefcase
+} from "lucide-react";
 import Navbar from "../../components/Navbar/Navbar";
 import Footer from "../../components/Footer/Footer";
 import Scene3D from "../../components/Scene3D/Scene3D";
+import BackgroundDecorations from "../../components/BackgroundDecorations/BackgroundDecorations";
+import { useTheme } from "../../context/ThemeContext";
 import "./ATSAnalyzer.css";
 
 const ATS_FEATURES = [
-  { icon: "🎯", title: "ATS Score", desc: "Know your resume's compatibility score" },
-  { icon: "🔍", title: "Skill Gap Analysis", desc: "Find missing keywords & skills" },
-  { icon: "📊", title: "Detailed Breakdown", desc: "Section-by-section quality metrics" },
-  { icon: "💡", title: "Smart Suggestions", desc: "AI-generated improvement tips" },
+  { icon: <ShieldCheck size={22} />, title: "ATS Validation", desc: "Enterprise-grade resume parsing" },
+  { icon: <Zap size={22} />, title: "Keyword Optimization", desc: "Identify critical missing industry terms" },
+  { icon: <BarChart3 size={22} />, title: "Score Breakdown", desc: "Quantitative metrics for every section" },
+  { icon: <Bot size={22} />, title: "AI Insights", desc: "Deep semantic career suggestions" },
 ];
 
 const ATSAnalyzer = () => {
@@ -19,7 +29,15 @@ const ATSAnalyzer = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [dragActive, setDragActive] = useState(false);
+  const { isLightMode } = useTheme();
   const fileInputRef = useRef(null);
+
+  // Smooth scroll to results
+  useEffect(() => {
+    if (results) {
+      document.getElementById("results")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [results]);
 
   // ------- FILE HANDLING -------
   const handleDrag = (e) => {
@@ -78,7 +96,7 @@ const ATSAnalyzer = () => {
         setResults(data);
       }
     } catch (err) {
-      setError("Could not connect to backend. Make sure the Flask server is running.");
+      setError("Could not connect to backend. Please ensure the server is active.");
     } finally {
       setLoading(false);
     }
@@ -86,377 +104,546 @@ const ATSAnalyzer = () => {
 
   // ------- HELPERS -------
   const getScoreColor = (score) => {
-    if (score >= 75) return "#22c55e";
-    if (score >= 50) return "#eab308";
-    if (score >= 30) return "#f97316";
-    return "#ef4444";
+    if (score >= 75) return "#10b981"; // Emerald
+    if (score >= 50) return "#f59e0b"; // Amber
+    if (score >= 30) return "#f97316"; // Orange
+    return "#ef4444"; // Red
   };
 
-  const getScoreLabel = (score) => {
-    if (score >= 75) return "Excellent";
-    if (score >= 50) return "Good";
-    if (score >= 30) return "Fair";
-    return "Needs Work";
-  };
-
-  const getVerdictStyle = (status) => {
-    const styles = {
-      strong_match: { bg: "#f0fdf4", color: "#16a34a", icon: "🎯", border: "#22c55e" },
-      good_match: { bg: "#eff6ff", color: "#2563eb", icon: "✅", border: "#3b82f6" },
-      possible_fit: { bg: "#fefce8", color: "#ca8a04", icon: "🔍", border: "#eab308" },
-      weak_match: { bg: "#fef2f2", color: "#dc2626", icon: "⚠️", border: "#ef4444" },
-      rejected: { bg: "#fef2f2", color: "#dc2626", icon: "❌", border: "#ef4444" },
+  const getVerdictDetails = (status) => {
+    const verdicts = {
+      strong_match: { color: "#10b981", icon: <CheckCircle2 size={32} />, label: "Strong Match", class: "verdict-strong" },
+      good_match: { color: "#3b82f6", icon: <CheckCircle2 size={32} />, label: "Good Match", class: "verdict-good" },
+      possible_fit: { color: "#f59e0b", icon: <Info size={32} />, label: "Possible Fit", class: "verdict-possible" },
+      weak_match: { color: "#f97316", icon: <AlertTriangle size={32} />, label: "Weak Match", class: "verdict-weak" },
+      rejected: { color: "#ef4444", icon: <XCircle size={32} />, label: "Not Recommended", class: "verdict-low" },
     };
-    return styles[status] || styles.weak_match;
+    return verdicts[status] || verdicts.weak_match;
   };
 
-  // Letter animation
-  const letterVariants = {
-    hidden: { opacity: 0, y: 18 },
-    visible: (i) => ({
-      opacity: 1, y: 0,
-      transition: { delay: i * 0.035, duration: 0.45, ease: "easeOut" },
-    }),
-  };
-
-  const heroText = "ATS Resume Analyzer";
+  const heroText = "ATS Master: Intelligent Resume Scan";
 
   return (
     <>
       <Navbar />
-      <div className="ats-page">
-        <Scene3D />
-
-        {/* ═══════════════════════════════════════
-            HERO SECTION
-        ═══════════════════════════════════════ */}
-        <section className="ats-hero">
-          <motion.div
-            className="ats-hero-content"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.7 }}
-          >
-            <div className="ats-badges">
-              <motion.span className="badge badge-purple"
-                initial={{ opacity: 0, scale: 0.8 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ delay: 0.3 }}
-              >✨ ATS Analyzer</motion.span>
-              <motion.span className="badge badge-blue"
-                initial={{ opacity: 0, scale: 0.8 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ delay: 0.4 }}
-              >🤖 AI-Powered</motion.span>
-            </div>
-
-            <h1 className="ats-hero-title">
-              {heroText.split("").map((char, i) => (
-                <motion.span
-                  key={i}
-                  custom={i}
-                  variants={letterVariants}
-                  initial="hidden"
-                  animate="visible"
-                  className={char === " " ? "space" : ""}
-                >
-                  {char === " " ? "\u00A0" : char}
-                </motion.span>
-              ))}
-            </h1>
-
-            <motion.p className="ats-hero-subtitle"
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.8, duration: 0.5 }}
+      {isLightMode ? (
+        <div className="ats-page">
+          <Scene3D />
+          {/* ═══════ ORIGINAL HERO ═══════ */}
+          <header className="ats-hero">
+            <motion.div 
+              className="ats-hero-content"
+              initial={{ opacity: 0, x: -30 }}
+              animate={{ opacity: 1, x: 0 }}
             >
-              Upload your resume and paste a job description to get an instant AI-powered
-              analysis with actionable improvement suggestions.
-            </motion.p>
-
-            <motion.a href="#upload" className="ats-hero-cta-btn"
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 1, duration: 0.4 }}
-            >
-              <span>Start Analyzing</span>
-              <span className="cta-arrow">→</span>
-            </motion.a>
-          </motion.div>
-
-          {/* Hero right — floating 3D card mockup */}
-          <motion.div
-            className="ats-hero-visual"
-            initial={{ opacity: 0, x: 30, rotateY: -10 }}
-            animate={{ opacity: 1, x: 0, rotateY: 0 }}
-            transition={{ delay: 0.5, duration: 0.9, ease: "easeOut" }}
-          >
-            <div className="ats-mockup-card">
-              <div className="ats-mockup-header">
-                <div className="ats-mockup-dots"><span></span><span></span><span></span></div>
-                <span className="ats-mockup-title">ATS Report</span>
+              <div className="ats-badges">
+                <span className="badge badge-purple">ATS Optimized</span>
+                <span className="badge badge-blue">AI Powered</span>
               </div>
-              <div className="ats-mockup-body">
-                <div className="ats-mockup-score">
-                  <svg viewBox="0 0 100 100" className="ats-mockup-ring">
-                    <circle cx="50" cy="50" r="40" fill="none" stroke="#f3f4f6" strokeWidth="6" />
-                    <circle cx="50" cy="50" r="40" fill="none" stroke="url(#gradient)" strokeWidth="6"
-                      strokeLinecap="round" strokeDasharray="251.2" strokeDashoffset="50"
-                      style={{ transform: "rotate(-90deg)", transformOrigin: "center" }} />
-                    <defs><linearGradient id="gradient" x1="0%" y1="0%" x2="100%" y2="0%">
-                      <stop offset="0%" stopColor="#7c3aed" />
-                      <stop offset="100%" stopColor="#22c55e" />
-                    </linearGradient></defs>
-                  </svg>
-                  <span className="ats-mockup-num">82</span>
-                </div>
-                <div className="ats-mockup-tags">
-                  <span className="ats-tag-matched">✅ React</span>
-                  <span className="ats-tag-matched">✅ Node.js</span>
-                  <span className="ats-tag-missing">❌ Docker</span>
-                  <span className="ats-tag-matched">✅ Python</span>
-                  <span className="ats-tag-missing">❌ AWS</span>
-                </div>
-              </div>
-            </div>
-          </motion.div>
-        </section>
-
-        {/* ─── FEATURES STRIP ─── */}
-        <section className="ats-features-strip">
-          {ATS_FEATURES.map((f, i) => (
-            <motion.div key={f.title} className="ats-feature-chip"
-              initial={{ opacity: 0, y: 18 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ delay: i * 0.1 }}
-            >
-              <span className="ats-feat-icon">{f.icon}</span>
-              <div>
-                <h4 className="ats-feat-title">{f.title}</h4>
-                <p className="ats-feat-desc">{f.desc}</p>
-              </div>
-            </motion.div>
-          ))}
-        </section>
-
-        {/* ═══════════════════════════════════════
-            INPUT SECTION
-        ═══════════════════════════════════════ */}
-        <section className="ats-upload-section" id="upload">
-          <motion.div className="ats-section-header"
-            initial={{ opacity: 0, y: 18 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-          >
-            <h2 className="ats-section-title">
-              Upload & <span className="gradient-text">Analyze</span>
-            </h2>
-            <p className="ats-section-desc">Provide your resume and target job description</p>
-          </motion.div>
-
-          <div className="ats-input-section">
-            <motion.div className="ats-card"
-              initial={{ opacity: 0, y: 18 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ delay: 0.1 }}
-            >
-              <h3 className="card-title">📄 Upload Resume</h3>
-              <div
-                className={`drop-zone ${dragActive ? "drop-active" : ""} ${resume ? "has-file" : ""}`}
-                onDragEnter={handleDrag}
-                onDragOver={handleDrag}
-                onDragLeave={handleDrag}
-                onDrop={handleDrop}
-                onClick={() => fileInputRef.current?.click()}
+              <h1 className="ats-hero-title">
+                Perfect Your Resume <span className="space" /> 
+                <span className="gradient-text">For Every Job.</span>
+              </h1>
+              <p className="ats-hero-subtitle">
+                Beat the bots and land more interviews with our enterprise-grade ATS scanner. 
+                Get precise keyword analysis and structure validation in seconds.
+              </p>
+              <button 
+                className="ats-hero-cta-btn"
+                onClick={() => document.getElementById('upload').scrollIntoView({ behavior: 'smooth'})}
               >
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".pdf,.docx,.txt"
-                  onChange={handleFileChange}
-                  hidden
-                />
-                {resume ? (
-                  <div className="file-info">
-                    <span className="file-icon">📎</span>
-                    <span className="file-name">{resume.name}</span>
-                    <button className="remove-file" onClick={(e) => { e.stopPropagation(); removeFile(); }}>✕</button>
+                Scan Now <ArrowRight size={18} className="cta-arrow" />
+              </button>
+            </motion.div>
+
+            <motion.div 
+              className="ats-hero-visual"
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+            >
+              <div className="ats-mockup-card">
+                <div className="ats-mockup-header">
+                  <div className="ats-mockup-dots"><span /><span /><span /></div>
+                  <span className="ats-mockup-title">Analysis Preview</span>
+                </div>
+                <div className="ats-mockup-body">
+                  <div className="ats-mockup-score">
+                    <svg viewBox="0 0 100 100" className="ats-mockup-ring">
+                      <circle cx="50" cy="50" r="45" fill="none" stroke="#f3f4f6" strokeWidth="8" />
+                      <circle cx="50" cy="50" r="45" fill="none" stroke="#7c3aed" strokeWidth="8" strokeDasharray="210 283" strokeLinecap="round" />
+                    </svg>
+                    <span className="ats-mockup-num">85</span>
                   </div>
-                ) : (
-                  <div className="drop-content">
-                    <span className="upload-icon">⬆️</span>
-                    <p>Drag & drop your resume here</p>
-                    <span className="drop-hint">or click to browse • PDF, DOCX, TXT</span>
+                  <div className="ats-mockup-tags">
+                    <span className="ats-tag-matched">React</span>
+                    <span className="ats-tag-matched">Python</span>
+                    <span className="ats-tag-missing">Docker</span>
                   </div>
-                )}
+                </div>
               </div>
             </motion.div>
+          </header>
 
-            <motion.div className="ats-card"
-              initial={{ opacity: 0, y: 18 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ delay: 0.15 }}
-            >
-              <h3 className="card-title">💼 Job Description</h3>
-              <textarea
-                className="jd-input"
-                placeholder="Paste the full job description here..."
-                value={jobDescription}
-                onChange={(e) => setJobDescription(e.target.value)}
-                rows={8}
-              />
-            </motion.div>
-          </div>
-
-          {/* ERROR */}
-          {error && <div className="ats-error">{error}</div>}
-
-          {/* SUBMIT */}
-          <motion.button
-            className={`analyze-btn ${loading ? "loading" : ""}`}
-            onClick={handleSubmit}
-            disabled={loading}
-            whileHover={{ scale: 1.03, y: -3 }}
-            whileTap={{ scale: 0.98 }}
-          >
-            {loading ? (
-              <><span className="spinner"></span> Analyzing...</>
-            ) : (
-              "🚀 Analyze Resume"
-            )}
-          </motion.button>
-        </section>
-
-        {/* ============ RESULTS ============ */}
-        {results && (
-          <div className="results-section">
-
-            {/* VERDICT + MAIN SCORE */}
-            <div
-              className="verdict-card"
-              style={{
-                background: getVerdictStyle(results.verdict.status).bg,
-                borderColor: getVerdictStyle(results.verdict.status).border,
-              }}
-            >
-              <div className="verdict-top">
-                <span className="verdict-icon">{getVerdictStyle(results.verdict.status).icon}</span>
+          <div className="ats-features-strip">
+            {ATS_FEATURES.map((f, i) => (
+              <div key={i} className="ats-feature-chip">
+                <div className="ats-feat-icon">{f.icon}</div>
                 <div>
-                  <h2 className="verdict-label" style={{ color: getVerdictStyle(results.verdict.status).color }}>
-                    {results.verdict.label}
-                  </h2>
-                  <p className="verdict-reason">{results.verdict.reason}</p>
+                  <h4 className="ats-feat-title">{f.title}</h4>
+                  <p className="ats-feat-desc">{f.desc}</p>
                 </div>
               </div>
+            ))}
+          </div>
 
-              {/* Inline scores row */}
-              <div className="scores-inline">
-                {[
-                  { label: "ATS Score", value: results.ats_score },
-                  { label: "Fit Score", value: results.fit_score },
-                  { label: "Recruiter", value: results.recruiter_score },
-                ].map((s, i) => (
-                  <div className="score-inline" key={i}>
-                    <div className="score-circle-sm" style={{ "--sc": getScoreColor(s.value) }}>
-                      <svg viewBox="0 0 80 80">
-                        <circle cx="40" cy="40" r="34" className="ring-bg" />
-                        <circle
-                          cx="40" cy="40" r="34"
-                          className="ring-progress"
-                          style={{ strokeDashoffset: 213.6 - (213.6 * Math.min(s.value, 100)) / 100 }}
-                        />
-                      </svg>
-                      <span className="score-num">{Math.round(s.value)}</span>
-                    </div>
-                    <span className="score-inline-label">{s.label}</span>
-                    <span className="score-inline-tag" style={{ color: getScoreColor(s.value) }}>
-                      {getScoreLabel(s.value)}
-                    </span>
-                  </div>
-                ))}
-              </div>
+          <section className="ats-upload-section" id="upload">
+            <div className="ats-section-header">
+              <h2 className="ats-section-title">Upload <span className="gradient-text">Resume</span></h2>
+              <p className="ats-section-desc">Get your compatibility score in seconds</p>
             </div>
 
-            {/* QUICK STATS */}
-            <div className="quick-stats">
-              <div className="stat-chip">
-                <span className="stat-chip-icon">👤</span>
-                <span className="stat-chip-label">Role</span>
-                <span className="stat-chip-value">{results.role_level}</span>
-              </div>
-              <div className="stat-chip">
-                <span className="stat-chip-icon">📅</span>
-                <span className="stat-chip-label">Experience</span>
-                <span className="stat-chip-value">{results.resume_years} / {results.jd_years_required} yrs</span>
-              </div>
-              <div className="stat-chip">
-                <span className="stat-chip-icon">🎓</span>
-                <span className="stat-chip-label">Education</span>
-                <span className="stat-chip-value">{results.education_level}</span>
-              </div>
-              <div className="stat-chip">
-                <span className="stat-chip-icon">📊</span>
-                <span className="stat-chip-label">JD Match</span>
-                <span className="stat-chip-value">{Math.round(results.jd_match_percentage)}%</span>
-              </div>
-              <div className="stat-chip">
-                <span className="stat-chip-icon">📂</span>
-                <span className="stat-chip-label">Structure</span>
-                <span className="stat-chip-value">{results.section_score}/100</span>
-              </div>
-            </div>
-
-            {/* SKILLS — MATCHED & MISSING */}
-            <div className="skills-row">
-              <div className="ats-card skills-card">
-                <h3 className="card-title">✅ Matched Skills <span className="skill-count">{results.matched_skills?.length || 0}</span></h3>
-                <div className="skill-tags">
-                  {results.matched_skills?.map((s, i) => (
-                    <span key={i} className="skill-tag matched">{s}</span>
-                  ))}
-                  {(!results.matched_skills || results.matched_skills.length === 0) && (
-                    <p className="no-skills">No matching skills found</p>
-                  )}
-                </div>
-              </div>
-              <div className="ats-card skills-card">
-                <h3 className="card-title">❌ Missing Skills <span className="skill-count miss">{results.missing_skills?.length || 0}</span></h3>
-                <div className="skill-tags">
-                  {results.missing_skills?.map((s, i) => (
-                    <span key={i} className="skill-tag missing">{s}</span>
-                  ))}
-                  {(!results.missing_skills || results.missing_skills.length === 0) && (
-                    <p className="no-skills">No gaps — great match!</p>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* SUGGESTIONS */}
-            {results.suggestions && results.suggestions.length > 0 && (
+            <div className="ats-input-section">
               <div className="ats-card">
-                <h3 className="card-title">💡 How to Improve</h3>
-                <div className="suggestions-list">
-                  {results.suggestions.map((tip, i) => (
-                    <div key={i} className={`suggestion-item priority-${tip.priority}`}>
-                      <div className="sug-header">
-                        <span className={`priority-dot ${tip.priority}`} />
-                        <span className="sug-category">{tip.category}</span>
-                      </div>
-                      <p className="sug-message">{tip.message}</p>
-                      {tip.impact && <p className="sug-impact">💡 {tip.impact}</p>}
+                <h4 className="card-title"><FileText size={18} /> Resume File</h4>
+                <div 
+                  className={`drop-zone ${dragActive ? "drop-active" : ""} ${resume ? "has-file" : ""}`}
+                  onDragEnter={handleDrag}
+                  onDragOver={handleDrag}
+                  onDragLeave={handleDrag}
+                  onDrop={handleDrop}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <input ref={fileInputRef} type="file" accept=".pdf,.docx,.txt" onChange={handleFileChange} hidden />
+                  {resume ? (
+                    <div className="file-info">
+                      <FileText className="file-icon" />
+                      <span className="file-name">{resume.name}</span>
+                      <button className="remove-file" onClick={(e) => { e.stopPropagation(); removeFile(); }}><X size={14} /></button>
                     </div>
-                  ))}
+                  ) : (
+                    <div className="drop-content">
+                      <UploadCloud className="upload-icon" />
+                      <p>Click to upload or drag & drop</p>
+                      <span className="drop-hint">PDF, DOCX, TXT (Max 5MB)</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="ats-card">
+                <h4 className="card-title"><Briefcase size={18} /> Job Description</h4>
+                <textarea 
+                  className="jd-input"
+                  placeholder="Paste the job description requirements here..."
+                  value={jobDescription}
+                  onChange={(e) => setJobDescription(e.target.value)}
+                />
+              </div>
+            </div>
+
+            {error && <div className="ats-error">{error}</div>}
+
+            <button className="analyze-btn" disabled={loading} onClick={handleSubmit}>
+              {loading ? <span className="spinner"></span> : <><Bot size={20} /> Analyze Match</>}
+            </button>
+
+            {results && (
+              <div id="results" className="results-section">
+                <div className={`verdict-card ${getVerdictDetails(results.verdict.status).class}`} style={{ borderColor: getVerdictDetails(results.verdict.status).color }}>
+                  <div className="verdict-top">
+                    <div className="verdict-icon">{getVerdictDetails(results.verdict.status).icon}</div>
+                    <div>
+                      <h3 className="verdict-label">{getVerdictDetails(results.verdict.status).label}</h3>
+                      <p className="verdict-reason">{results.verdict.reason}</p>
+                    </div>
+                  </div>
+                  <div className="scores-inline">
+                    <div className="score-inline">
+                      <div className="score-circle-sm">
+                        <svg viewBox="0 0 80 80">
+                          <circle cx="40" cy="40" r="34" className="ring-bg" />
+                          <circle cx="40" cy="40" r="34" className="ring-progress" style={{ "--sc": getScoreColor(results.ats_score), strokeDashoffset: 213.6 - (213.6 * results.ats_score) / 100 }} />
+                        </svg>
+                        <span className="score-num">{Math.round(results.ats_score)}</span>
+                      </div>
+                      <span className="score-inline-label">ATS Score</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="quick-stats">
+                  <div className="stat-chip"><span className="stat-chip-icon"><User /></span><div><span className="stat-chip-label">Level</span><span className="stat-chip-value">{results.role_level}</span></div></div>
+                  <div className="stat-chip"><span className="stat-chip-icon"><Calendar /></span><div><span className="stat-chip-label">Experience</span><span className="stat-chip-value">{results.resume_years}y / {results.jd_years_required}y</span></div></div>
+                </div>
+
+                <div className="skills-row">
+                  <div className="ats-card">
+                    <h4 className="card-title">Matched Skills <span className="skill-count">{results.matched_skills?.length || 0}</span></h4>
+                    <div className="skill-tags">
+                      {results.matched_skills?.map((s, i) => <span key={i} className="skill-tag matched">{s}</span>)}
+                    </div>
+                  </div>
+                  <div className="ats-card">
+                    <h4 className="card-title">Missing Skills <span className="skill-count miss">{results.missing_skills?.length || 0}</span></h4>
+                    <div className="skill-tags">
+                      {results.missing_skills?.map((s, i) => <span key={i} className="skill-tag missing">{s}</span>)}
+                    </div>
+                  </div>
                 </div>
               </div>
             )}
+          </section>
+        </div>
+      ) : (
+        <div className="ats-modern-container">
+          <BackgroundDecorations />
+          {/* ... keeping existing V2 structure for dark mode ... */}
+          {/* ─── Hero Section ─── */}
+          <header className="ats-hero-v2">
+            <motion.div 
+              className="ats-hero-v2-main"
+              initial={{ opacity: 0, y: 30 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.8 }}
+            >
+              <div className="ats-hero-tag">
+                <Sparkles size={14} className="sparkle-icon" /> <span>Next-Gen Analytics</span>
+              </div>
+              <h1 className="ats-hero-h1">
+                Perfect Your Resume For <span className="text-gradient">Every Job.</span>
+              </h1>
+              <p className="ats-hero-p">
+                Beat the bots and land more interviews with our enterprise-grade ATS scanner. 
+                Get precise keyword analysis and structure validation in seconds.
+              </p>
+              <div className="ats-hero-actions">
+                <button 
+                  className="btn-primary-v2" 
+                  onClick={() => document.getElementById('upload').scrollIntoView({ behavior: 'smooth'})}
+                >
+                  Scan Now <ArrowRight size={18} />
+                </button>
+                <div className="ats-hero-stats">
+                  <div className="hero-stat">
+                    <span className="hero-stat-val">98%</span>
+                    <span className="hero-stat-lbl">Accuracy</span>
+                  </div>
+                  <div className="hero-stat">
+                    <span className="hero-stat-val">2s</span>
+                    <span className="hero-stat-lbl">Scan Time</span>
+                  </div>
+                </div>
+              </div>
+            </motion.div>
 
+            <motion.div 
+              className="ats-hero-preview"
+              initial={{ opacity: 0, scale: 0.9, rotateX: 5 }}
+              animate={{ opacity: 1, scale: 1, rotateX: 0 }}
+              transition={{ delay: 0.3, duration: 1 }}
+            >
+              <div className="glass-preview-card">
+                <div className="preview-header">
+                  <div className="preview-dots"><span></span><span></span><span></span></div>
+                  <span className="preview-title">Real-time Analysis</span>
+                </div>
+                <div className="preview-content">
+                  <div className="preview-score-box">
+                    <div className="preview-score-circle">
+                      <span className="preview-score-num">85</span>
+                      <span className="preview-score-denom">/100</span>
+                    </div>
+                    <div className="preview-status">Optimized</div>
+                  </div>
+                  <div className="preview-keyword-strip">
+                    <div className="keyword-chip match">React</div>
+                    <div className="keyword-chip match">Python</div>
+                    <div className="keyword-chip missing">Docker</div>
+                    <div className="keyword-chip match">API</div>
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          </header>
+
+          {/* ─── Feature Grid ─── */}
+          <div className="ats-feature-v2">
+            {ATS_FEATURES.map((f, i) => (
+              <motion.div key={i} className="feature-v2-card"
+                initial={{ opacity: 0, y: 20 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ delay: i * 0.1 }}
+              >
+                <div className="feature-v2-icon">{f.icon}</div>
+                <h4 className="feature-v2-title">{f.title}</h4>
+                <p className="feature-v2-desc">{f.desc}</p>
+              </motion.div>
+            ))}
           </div>
-        )}
-      </div>
+
+          {/* ─── Input Hub ─── */}
+          <section className="ats-input-hub" id="upload">
+            <div className="input-hub-grid">
+              {/* Resume Upload */}
+              <motion.div 
+                className="glass-card upload-hub"
+                initial={{ opacity: 0, x: -20 }}
+                whileInView={{ opacity: 1, x: 0 }}
+                viewport={{ once: true }}
+              >
+                <div className="hub-header">
+                  <div className="hub-icon-box"><FileText size={20} /></div>
+                  <div className="hub-title-box">
+                    <h3>Resume Source</h3>
+                    <p>PDF, DOCX, or TXT formats</p>
+                  </div>
+                </div>
+                
+                <div 
+                  className={`modern-drop-zone ${dragActive ? "active" : ""} ${resume ? "has-file" : ""}`}
+                  onDragEnter={handleDrag}
+                  onDragOver={handleDrag}
+                  onDragLeave={handleDrag}
+                  onDrop={handleDrop}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <input ref={fileInputRef} type="file" accept=".pdf,.docx,.txt" onChange={handleFileChange} hidden />
+                  {resume ? (
+                    <div className="hub-file-display">
+                      <div className="file-blob">
+                        <Paperclip size={24} />
+                      </div>
+                      <div className="file-meta">
+                        <span className="file-name">{resume.name}</span>
+                        <span className="file-size">{(resume.size / 1024).toFixed(1)} KB</span>
+                      </div>
+                      <button className="hub-remove-btn" onClick={(e) => { e.stopPropagation(); removeFile(); }}>
+                        <X size={16} />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="hub-empty-state">
+                      <div className="upload-anim-box">
+                        <UploadCloud size={40} className="float-anim" />
+                      </div>
+                      <p>Drop file here or <span>browse</span></p>
+                    </div>
+                  )}
+                </div>
+              </motion.div>
+
+              {/* JD Input */}
+              <motion.div 
+                className="glass-card jd-hub"
+                initial={{ opacity: 0, x: 20 }}
+                whileInView={{ opacity: 1, x: 0 }}
+                viewport={{ once: true }}
+              >
+                <div className="hub-header">
+                  <div className="hub-icon-box"><Briefcase size={20} /></div>
+                  <div className="hub-title-box">
+                    <h3>Target Role</h3>
+                    <p>Paste job description below</p>
+                  </div>
+                </div>
+                <textarea 
+                  className="modern-textarea"
+                  placeholder="What job are you applying for? Paste requirements here..."
+                  value={jobDescription}
+                  onChange={(e) => setJobDescription(e.target.value)}
+                />
+              </motion.div>
+            </div>
+
+            <AnimatePresence>
+              {error && (
+                <motion.div 
+                  className="hub-error-box"
+                  initial={{ opacity: 0, y: -10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.95 }}
+                >
+                  <AlertCircle size={18} /> {error}
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            <div className="hub-actions">
+              <button 
+                className={`hub-scan-btn ${loading ? 'loading' : ''}`}
+                onClick={handleSubmit}
+                disabled={loading}
+              >
+                {loading ? (
+                  <><span className="hub-spinner"></span> Scanning Database...</>
+                ) : (
+                  <><Rocket size={20} /> Deep Scan Resume</>
+                )}
+              </button>
+            </div>
+          </section>
+
+          {/* ─── Result Dashboard ─── */}
+          <AnimatePresence>
+            {results && (
+              <motion.section 
+                id="results"
+                className="ats-dashboard"
+                initial={{ opacity: 0, y: 40 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.6 }}
+              >
+                <div className="dash-header">
+                  <div className="dash-title">
+                    <h2>Strategic <span className="text-gradient">Report</span></h2>
+                    <p>AI generated analysis for technical compatibility</p>
+                  </div>
+                  <div className="dash-timestamp">
+                    <Calendar size={14} /> Scan ID: #{Math.floor(Math.random() * 900000) + 100000}
+                  </div>
+                </div>
+
+                {/* Top Banner: Score + Verdict */}
+                <div className={`dash-summary-card ${getVerdictDetails(results.verdict.status).class}`}>
+                  <div className="summary-main">
+                    <div className="summary-verdict">
+                      <div className="verdict-icon-v2">{getVerdictDetails(results.verdict.status).icon}</div>
+                      <div className="verdict-text-v2">
+                        <h3>{getVerdictDetails(results.verdict.status).label}</h3>
+                        <p>{results.verdict.reason}</p>
+                      </div>
+                    </div>
+                    <div className="summary-master-score">
+                      <div className="master-circle">
+                        <svg viewBox="0 0 100 100">
+                          <circle cx="50" cy="50" r="45" className="track" />
+                          <motion.circle 
+                            cx="50" cy="50" r="45" 
+                            className="progress" 
+                            initial={{ strokeDashoffset: 283 }}
+                            animate={{ strokeDashoffset: 283 - (283 * results.ats_score) / 100 }}
+                            transition={{ duration: 1.5, ease: "easeOut" }}
+                            style={{ stroke: getScoreColor(results.ats_score) }}
+                          />
+                        </svg>
+                        <div className="count-box">
+                          <span className="count">{Math.round(results.ats_score)}</span>
+                          <span className="label">ATS Score</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  
+                  <div className="summary-metrics-row">
+                    <div className="metric-v2">
+                      <span className="m-val">{Math.round(results.fit_score)}%</span>
+                      <span className="m-lbl">Job Fit</span>
+                    </div>
+                    <div className="metric-divider"></div>
+                    <div className="metric-v2">
+                      <span className="m-val">{Math.round(results.recruiter_score)}%</span>
+                      <span className="m-lbl">Readability</span>
+                    </div>
+                    <div className="metric-divider"></div>
+                    <div className="metric-v2">
+                      <span className="m-val">{results.section_score}/100</span>
+                      <span className="m-lbl">Formatting</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="dash-main-grid">
+                  {/* Insights Panel */}
+                  <div className="dash-column left">
+                    {/* Experience Stats */}
+                    <div className="glass-card results-mini-card">
+                      <h4 className="card-sub-title"><User size={16} /> Candidate Profile</h4>
+                      <div className="profile-stats">
+                        <div className="p-stat">
+                          <span className="p-lbl">Role Tier</span>
+                          <span className="p-val">{results.role_level}</span>
+                        </div>
+                        <div className="p-stat">
+                          <span className="p-lbl">Experience</span>
+                          <span className="p-val">{results.resume_years} / {results.jd_years_required} Yrs</span>
+                        </div>
+                        <div className="p-stat">
+                          <span className="p-lbl">Education</span>
+                          <span className="p-val">{results.education_level}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Skills Cloud */}
+                    <div className="glass-card skills-dashboard">
+                      <div className="skills-v2-header">
+                        <h4 className="card-sub-title"><Search size={16} /> Semantic Gap</h4>
+                        <div className="skill-count-chip">
+                          {results.matched_skills?.length || 0} Matched • {results.missing_skills?.length || 0} Gaps
+                        </div>
+                      </div>
+                      
+                      <div className="skills-scroll-area">
+                        <div className="skill-group-v2">
+                          <label className="green-label"><CheckCircle2 size={12} /> Keywords Found</label>
+                          <div className="cloud-v2">
+                            {results.matched_skills?.map((s, i) => (
+                              <span key={i} className="v2-tag found">{s}</span>
+                            ))}
+                          </div>
+                        </div>
+                        
+                        <div className="skill-group-v2">
+                          <label className="red-label"><AlertCircle size={12} /> Priority Gaps</label>
+                          <div className="cloud-v2">
+                            {results.missing_skills?.map((s, i) => (
+                              <span key={i} className="v2-tag missing">{s}</span>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Suggestions Panel */}
+                  <div className="dash-column right">
+                    <div className="glass-card recommendations-panel">
+                      <div className="rec-header">
+                        <h4 className="card-sub-title"><Lightbulb size={18} /> Strategic Improvements</h4>
+                        <span className="rec-count">{results.suggestions?.length || 0} Items</span>
+                      </div>
+                      
+                      <div className="rec-list">
+                        {results.suggestions?.map((tip, i) => (
+                          <motion.div 
+                            key={i} 
+                            className={`rec-item priority-${tip.priority}`}
+                            initial={{ opacity: 0, x: 20 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            transition={{ delay: i * 0.1 }}
+                          >
+                            <div className="item-head">
+                              <div className="item-prio-badge">{tip.priority}</div>
+                              <span className="item-cat">{tip.category}</span>
+                            </div>
+                            <p className="item-msg">{tip.message}</p>
+                            {tip.impact && (
+                              <div className="item-impact">
+                                <strong>Expected Impact:</strong> {tip.impact}
+                              </div>
+                            )}
+                          </motion.div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </motion.section>
+            )}
+          </AnimatePresence>
+        </div>
+      )}
       <Footer />
     </>
   );

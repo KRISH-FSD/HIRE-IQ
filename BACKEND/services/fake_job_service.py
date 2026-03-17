@@ -76,7 +76,8 @@ PATTERNS = [
         "category": "Psychological Pressure",
     },
     {
-        "re": r"(pay|send|transfer|deposit).{0,30}(fee|money|amount|cost)|registration fee|training (fee|cost|charge)|starter kit|equipment (purchase|fee)|investment required|admin fee",
+        # Regex to match payment requests, but uses a non-greedy group for context check
+        "re": r"(?<!never\s)(?<!not\s)(?<!does\snot\s)(?<!don't\s)(?<!don\u2019t\s)(?<!should\snot\s)(?:pay|send|transfer|deposit).{0,30}(?:fee|money|amount|cost)|registration fee|training (fee|cost|charge)|starter kit|equipment (purchase|fee)|investment required|admin fee",
         "flag": "Upfront payment or fee required",
         "severity": "critical",
         "category": "Financial Fraud",
@@ -155,7 +156,14 @@ PERSONAL_DOMAINS = {
     "gmail.com", "yahoo.com", "hotmail.com", "aol.com",
     "outlook.com", "protonmail.com", "ymail.com",
 }
-
+# Common infrastructure / CDN domains (often used by legit companies internally)
+INFRA_DOMAINS = {
+    "akamaized.net", "vscdn.net", "sharepointonline.com", "azureedge.net",
+    "cloudfront.net", "fastly.net", "googlevideo.com", "gstatic.com",
+    "googleusercontent.com", "visualstudio.com", "windows.net", 
+    "digitaloceanspaces.com", "amazonaws.com", "azure.com", "msauth.net",
+    "msecnd.net", "aspnetcdn.com", "microsoftonline.com", "office.com"
+}
 
 # ══════════════════════════════════════════════════════════════════
 #  SALARY BENCHMARKS (Annual USD — sourced from BLS & Glassdoor)
@@ -233,27 +241,77 @@ class FakeJobService:
     def fetch_url(self, url):
         """Fetch and extract text from a job posting URL."""
         try:
-            r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=12)
+            r = requests.get(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edge/120.0.0.0"}, timeout=12)
             soup = BeautifulSoup(r.text, "html.parser")
 
-            for tag in soup(["script", "style", "nav", "footer", "header", "aside"]):
+            # Prune noisy tags
+            to_remove = ["script", "style", "nav", "footer", "header", "aside", "form", "button", "svg", "noscript", "iframe"]
+            for tag in soup(to_remove):
                 tag.decompose()
 
-            text = re.sub(r'\s+', ' ', soup.get_text(separator=" ", strip=True))[:12000]
-            return text, self.extract_preview(text)
+            # Smart text extraction
+            lines = []
+            for text in soup.stripped_strings:
+                # Reject strings that look like JSON, long hex/encoded strings, or JS fragments
+                if len(text) < 3: continue
+                if re.search(r'[\{\}\[\]"\\;]{3,}|function\(|[a-zA-Z0-9+/]{30,}=', text):
+                    continue
+                if text not in lines: # Simple de-dupe
+                    lines.append(text)
+
+            clean_text = "\n".join(lines)[:15000]
+            # Prune multiple newlines
+            clean_text = re.sub(r'\n+', '\n', clean_text)
+            
+            return clean_text, self.extract_preview(clean_text, url=url)
         except Exception:
             return None, {}
 
-    def extract_preview(self, text):
+    def extract_preview(self, text, url=None):
         """Extract job title, company, and salary from text."""
         out = {}
+        lines = [l.strip() for l in text.split('\n') if l.strip()]
 
+        # 1. Title Detection
         m = re.search(r'(?:job title|position|role)[:\s]+([^\n.]{5,60})', text, re.I)
-        out["title"] = m.group(1).strip() if m else text.strip().split('\n')[0][:60].strip()
+        if m:
+            out["title"] = m.group(1).strip()
+        else:
+            # Fallback: Treat the first line if it's short
+            out["title"] = lines[0][:60] if lines else "Untitled Position"
 
-        m = re.search(r'(?:company|employer|organization)[:\s]+([^\n.]{3,50})', text, re.I)
-        out["company"] = m.group(1).strip() if m else None
+        # 2. Company Detection (Improved)
+        comp_match = None
+        
+        # Check URL domain first if available
+        if url:
+            ext = tldextract.extract(url)
+            if ext.domain and ext.domain not in ["google", "linkedin", "indeed", "glassdoor", "naukri"]:
+                comp_match = ext.domain.capitalize()
 
+        if not comp_match:
+            # Patterns for: "About Accenture", "Accenture is hiring", "At Accenture, we..."
+            ident_patterns = [
+                r'(?i)(?:about|company|employer|organization)[:\s]+([A-Z\d][\w\s&]{2,40})', 
+                r'([A-Z][\w\s&]{2,30})\s+(?:is hiring|is a|is looking for)',      
+                r'About\s+([A-Z][\w\s&]{2,30})(?:\n|\.|\s+is|$)',               
+                r'at\s+([A-Z][\w\s&]{2,25})(?:\s+office|[\s,.]|$)',             
+            ]
+            
+            for p in ident_patterns:
+                m = re.search(p, text)
+                if m:
+                    name = m.group(1).strip()
+                    # Filter out purely descriptive sentences masquerading as names
+                    if len(name.split()) > 4: 
+                        continue
+                    if name.lower() not in ["the", "this", "our", "your", "leading", "we", "with"]:
+                        comp_match = name
+                        break
+        
+        out["company"] = comp_match
+
+        # 3. Salary Detection
         m = re.search(r'\$[\d,]+[\s\-–]+\$?[\d,]+|\$[\d,]+\s*(?:per|\/|a)\s*(?:hour|year|month|week|day)', text, re.I)
         out["salary"] = m.group(0).strip() if m else None
 
@@ -600,8 +658,8 @@ class FakeJobService:
 
         # 2. Check company website accessibility
         if domains:
-            for domain in domains[:3]:
-                if domain in PERSONAL_DOMAINS:
+            for domain in domains[:5]:
+                if domain in PERSONAL_DOMAINS or domain in INFRA_DOMAINS:
                     continue
                 try:
                     r = requests.head(f"https://{domain}",
@@ -851,12 +909,13 @@ class FakeJobService:
                                 f"to disguise the real destination domain.",
                 })
 
-            # Check for URL shorteners
+            # Check for URL shorteners (exact domain match to avoid 'ft.co' in microsoft matches)
             shorteners = {"bit.ly", "tinyurl.com", "t.co", "goo.gl", "ow.ly",
                           "is.gd", "buff.ly", "rb.gy", "cutt.ly", "shorturl.at"}
-            if any(s in hostname for s in shorteners):
+            domain_key = f"{ext.domain}.{ext.suffix}"
+            if domain_key in shorteners:
                 out.append({
-                    "flag": f"URL shortener used to hide destination",
+                    "flag": f"URL shortener used to hide destination: {domain_key}",
                     "severity": "medium",
                     "category": "Phishing Detection",
                     "evidence": f"URL: {url[:100]}... — Shortened URLs hide the real destination. "

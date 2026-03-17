@@ -1,9 +1,14 @@
 import { Link } from "react-router-dom";
 import { useEffect, useState, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { 
+  ArrowRight, Target, FileText, BarChart3, 
+  Map, Bot, Rocket, Sparkles, MousePointer2 
+} from "lucide-react";
 import Navbar from "../../components/Navbar/Navbar";
 import Footer from "../../components/Footer/Footer";
 import KeyboardScroll from "../../components/KeyboardScroll";
+import BackgroundDecorations from "../../components/BackgroundDecorations/BackgroundDecorations";
 import "./Home.css";
 
 // Company logos
@@ -31,7 +36,7 @@ const LOGOS = [
 
 const FEATURES = [
   {
-    icon: "🎯",
+    icon: <Target size={28} />,
     title: "AI Mock Interviews",
     desc: "Practice with role-specific AI questions. Get real-time facial emotion & confidence analysis to sharpen your performance.",
     link: "/interview",
@@ -40,7 +45,7 @@ const FEATURES = [
     accentLight: "rgba(139,92,246,.08)",
   },
   {
-    icon: "📄",
+    icon: <FileText size={28} />,
     title: "ATS Resume Analyzer",
     desc: "Instantly score your resume for ATS compatibility. Get skill-gap analysis and smart improvement suggestions.",
     link: "/ats",
@@ -49,7 +54,7 @@ const FEATURES = [
     accentLight: "rgba(59,130,246,.08)",
   },
   {
-    icon: "📈",
+    icon: <BarChart3 size={28} />,
     title: "Career Insights",
     desc: "Track your interview performance over time. See strengths, weaknesses, and personalized growth analytics.",
     link: "/ats",
@@ -60,9 +65,9 @@ const FEATURES = [
 ];
 
 const STEPS = [
-  { num: "01", title: "Choose Your Path", desc: "Pick AI mock interview or ATS resume analysis to kick off your prep.", icon: "🧭" },
-  { num: "02", title: "AI Analyzes Everything", desc: "Responses, facial cues, resume keywords, skill gaps — assessed in real time.", icon: "🤖" },
-  { num: "03", title: "Get Your Results", desc: "Detailed scores, personalized feedback, and improvement roadmaps delivered instantly.", icon: "🚀" },
+  { num: "01", title: "Choose Your Path", desc: "Pick AI mock interview or ATS resume analysis to kick off your prep.", icon: <Map size={24} /> },
+  { num: "02", title: "AI Analyzes Everything", desc: "Responses, facial cues, resume keywords, skill gaps — assessed in real time.", icon: <Bot size={24} /> },
+  { num: "03", title: "Get Your Results", desc: "Detailed scores, personalized feedback, and improvement roadmaps delivered instantly.", icon: <Rocket size={24} /> },
 ];
 
 const Home = () => {
@@ -104,13 +109,7 @@ const Home = () => {
 
       {/* ═══════════ HERO ═══════════ */}
       <section className="hq-hero" id="hero">
-        {/* Subtle animated background */}
-        <div className="hq-hero__bg">
-          <div className="hq-hero__bg-orb hq-hero__bg-orb--1" />
-          <div className="hq-hero__bg-orb hq-hero__bg-orb--2" />
-          <div className="hq-hero__bg-orb hq-hero__bg-orb--3" />
-          <div className="hq-hero__bg-grid" />
-        </div>
+        <BackgroundDecorations />
 
         <div className="hq-hero__container">
           {/* Left column */}
@@ -118,7 +117,7 @@ const Home = () => {
             <div className="hq-hero__pill">
               <span className="hq-hero__pill-dot" />
               <span>AI Mock Interviews are live!</span>
-              <span className="hq-hero__pill-arrow">→</span>
+              <span className="hq-hero__pill-arrow"><ArrowRight size={14} /></span>
             </div>
 
             <h1 className="hq-hero__heading">
@@ -157,7 +156,7 @@ const Home = () => {
                   onMouseMove={onMagMove}
                   onMouseLeave={onMagLeave}
                 >
-                  Get Started Free <span className="hq-hero__cta-arrow">→</span>
+                  Get Started Free <span className="hq-hero__cta-arrow"><ArrowRight size={18} /></span>
                 </button>
               </Link>
               <Link to="/interview" className="hq-hero__cta-secondary">
@@ -172,12 +171,12 @@ const Home = () => {
             <div className="hq-hero__visual">
               <div className="hq-hero__visual-glow" />
               <div className="hq-hero__visual-card">
-                <div className="hq-hero__visual-icon">🤖</div>
+                <div className="hq-hero__visual-icon"><Sparkles size={40} color="#7c3aed" /></div>
                 <h3>Meet Your AI Interviewer</h3>
                 <p>Scroll down to see the magic</p>
                 <div className="hq-hero__visual-scroll-hint">
                   <div className="hq-hero__scroll-mouse">
-                    <div className="hq-hero__scroll-dot" />
+                    <MousePointer2 size={16} color="#7c3aed" />
                   </div>
                   <span>Scroll</span>
                 </div>
@@ -229,7 +228,7 @@ const Home = () => {
                 <h3>{f.title}</h3>
                 <p>{f.desc}</p>
                 <Link to={f.link} className="hq-features__card-cta">
-                  {f.cta} <span>→</span>
+                  {f.cta} <span><ArrowRight size={16} /></span>
                 </Link>
               </div>
             ))}

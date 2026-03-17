@@ -4,9 +4,17 @@ import { useAuth } from "../../context/AuthContext";
 import { motion, AnimatePresence } from "framer-motion";
 import Webcam from "react-webcam";
 import { io } from "socket.io-client";
+import { 
+    Meh, User, Smile, AlertCircle, AlertOctagon, 
+    Eye, Timer, FileText, Check, AlertTriangle, 
+    ArrowRight, Trophy, Mic, Square, BarChart3,
+    Target
+} from "lucide-react";
 import { startSession, submitAnswer, endSession } from "../../services/interviewApi";
 import Navbar from "../../components/Navbar/Navbar";
+import BackgroundDecorations from "../../components/BackgroundDecorations/BackgroundDecorations";
 import Scene3D from "../../components/Scene3D/Scene3D";
+import { useTheme } from "../../context/ThemeContext";
 import "./InterviewRoom.css";
 
 const SOCKET_URL = "http://localhost:5000";
@@ -15,6 +23,7 @@ const InterviewRoom = () => {
     const location = useLocation();
     const navigate = useNavigate();
     const { isAuthenticated } = useAuth();
+    const { isLightMode } = useTheme();
     const { role, difficulty, numQuestions, feedbackStyle } = location.state || {};
 
     // Refs
@@ -249,11 +258,11 @@ const InterviewRoom = () => {
     };
 
     const emotionConfig = {
-        neutral: { emoji: "😐", color: "#6b7280", label: "Neutral" },
-        confident: { emoji: "😎", color: "#22c55e", label: "Confident" },
-        happy: { emoji: "😊", color: "#eab308", label: "Happy" },
-        nervous: { emoji: "😰", color: "#ef4444", label: "Nervous" },
-        surprised: { emoji: "😲", color: "#3b82f6", label: "Surprised" },
+        neutral: { icon: <Meh />, color: "#6b7280", label: "Neutral" },
+        confident: { icon: <User />, color: "#22c55e", label: "Confident" },
+        happy: { icon: <Smile />, color: "#eab308", label: "Happy" },
+        nervous: { icon: <AlertCircle />, color: "#ef4444", label: "Nervous" },
+        surprised: { icon: <AlertOctagon />, color: "#3b82f6", label: "Surprised" },
     };
 
     const currentEmotionConfig = emotionConfig[liveEmotion] || emotionConfig.neutral;
@@ -267,7 +276,7 @@ const InterviewRoom = () => {
             <>
                 <Navbar />
                 <div className="ir-page">
-                    <Scene3D />
+                    {isLightMode ? <Scene3D /> : <BackgroundDecorations />}
                     <div className="ir-loading">
                         <div className="ir-loading-spinner"></div>
                         <h2>Preparing Your Interview...</h2>
@@ -282,7 +291,7 @@ const InterviewRoom = () => {
         <>
             <Navbar />
             <div className="ir-page">
-                <Scene3D />
+                {isLightMode ? <Scene3D /> : <BackgroundDecorations />}
 
                 <div className="ir-layout">
                     {/* ═══════ LEFT — Webcam & Live Analysis ═══════ */}
@@ -324,7 +333,9 @@ const InterviewRoom = () => {
                                         key={liveEmotion}
                                         style={{ borderColor: currentEmotionConfig.color }}
                                     >
-                                        <span className="emotion-emoji">{currentEmotionConfig.emoji}</span>
+                                        <span className="emotion-emoji" style={{ color: currentEmotionConfig.color }}>
+                                            {currentEmotionConfig.icon}
+                                        </span>
                                         <div className="emotion-info">
                                             <span className="emotion-text" style={{ color: currentEmotionConfig.color }}>
                                                 {currentEmotionConfig.label}
@@ -338,7 +349,7 @@ const InterviewRoom = () => {
                             {/* Eye contact indicator */}
                             {isRecording && (
                                 <div className={`ir-eye-indicator ${lookingAtCamera ? "good" : "warn"}`}>
-                                    <span>{lookingAtCamera ? "👁️ Good Eye Contact" : "👁️ Look at Camera"}</span>
+                                    <span>{lookingAtCamera ? <><Eye size={16} /> Good Eye Contact</> : <><Eye size={16} /> Look at Camera</>}</span>
                                 </div>
                             )}
 
@@ -353,7 +364,7 @@ const InterviewRoom = () => {
 
                         {/* ─── Live Analysis Panel ─── */}
                         <div className="ir-live-stats">
-                            <h4 className="stats-title">📊 Live Analysis</h4>
+                            <h4 className="stats-title"><BarChart3 size={20} /> Live Analysis</h4>
                             <div className="stats-grid">
                                 {/* Confidence gauge */}
                                 <div className="stat-item stat-gauge">
@@ -470,7 +481,7 @@ const InterviewRoom = () => {
                                         />
                                     </div>
                                     <span className={`timer-text ${timeLeft <= 10 ? "timer-red" : ""}`}>
-                                        ⏱ {formatTime(timeLeft)}
+                                        <Timer size={16} /> {formatTime(timeLeft)}
                                     </span>
                                 </div>
                             </motion.div>
@@ -486,7 +497,7 @@ const InterviewRoom = () => {
                                     whileTap={{ scale: 0.97 }}
                                     id="start-recording-btn"
                                 >
-                                    <span className="record-dot"></span>
+                                    <Mic size={18} fill="#ef4444" color="#ef4444" />
                                     Record Answer
                                 </motion.button>
                             )}
@@ -501,7 +512,7 @@ const InterviewRoom = () => {
                                     animate={{ opacity: 1, scale: 1 }}
                                     id="stop-recording-btn"
                                 >
-                                    <span className="stop-square"></span>
+                                    <span className="stop-icon"><Square size={16} fill="white" /></span>
                                     Stop Recording
                                 </motion.button>
                             )}
@@ -523,7 +534,7 @@ const InterviewRoom = () => {
                                     animate={{ opacity: 1, y: 0 }}
                                     exit={{ opacity: 0, y: -20 }}
                                 >
-                                    <h4 className="feedback-title">📝 Answer Analysis</h4>
+                                    <h4 className="feedback-title"><FileText size={18} /> Answer Analysis</h4>
                                     <div className="feedback-scores">
                                         {[
                                             { label: "Relevance", val: currentFeedback.answer?.relevance_score },
@@ -549,16 +560,16 @@ const InterviewRoom = () => {
                                     {/* Facial summary for this answer */}
                                     {currentFeedback.facial && (
                                         <div className="feedback-facial-summary">
-                                            <span>😊 {currentFeedback.facial.dominant_emotion}</span>
-                                            <span>🎯 Confidence: {currentFeedback.facial.confidence_score}%</span>
-                                            <span>👁️ Eye Contact: {currentFeedback.facial.eye_contact_score}%</span>
+                                            <span><Smile size={14} /> {currentFeedback.facial.dominant_emotion}</span>
+                                            <span><Target size={14} /> Confidence: {currentFeedback.facial.confidence_score}%</span>
+                                            <span><Eye size={14} /> Eye Contact: {currentFeedback.facial.eye_contact_score}%</span>
                                         </div>
                                     )}
 
                                     <div className="ir-next-actions">
                                         {currentIdx + 1 < questions.length ? (
                                             <button className="ir-next-btn" onClick={handleNextQuestion} id="next-question-btn">
-                                                Next Question →
+                                                Next Question <ArrowRight size={18} />
                                             </button>
                                         ) : (
                                             <button
@@ -567,7 +578,7 @@ const InterviewRoom = () => {
                                                 disabled={ending}
                                                 id="finish-interview-btn"
                                             >
-                                                {ending ? "Generating Report..." : "🏁 Finish Interview"}
+                                                {ending ? "Generating Report..." : <><Check size={20} /> Finish Interview</>}
                                             </button>
                                         )}
                                     </div>
@@ -588,7 +599,7 @@ const InterviewRoom = () => {
                 {error && (
                     <div className="ir-error-overlay">
                         <div className="ir-error-card">
-                            <span>⚠️</span>
+                            <AlertTriangle size={32} color="#ef4444" />
                             <p>{error}</p>
                             <button onClick={() => setError("")}>Dismiss</button>
                         </div>

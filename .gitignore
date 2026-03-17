@@ -1,7 +1,5 @@
-backend/venv
-# ══════════════════════════════════════════════════════════════════
-#  HIREIQ PROJECT GITIGNORE
-# ══════════════════════════════════════════════════════════════════
+# Project: HIREIQ Project Gitignore
+# ──────────────────────────────────────────
 
 # --- Environment & Secrets ---
 .env
@@ -46,3 +44,8 @@ tmp/
 # --- System Generated ---
 .gemini/
 .agents/
+C:/Users/Lenovo/.gemini/
+brain/
+implementation_plan.md
+task.md
+walkthrough.md
