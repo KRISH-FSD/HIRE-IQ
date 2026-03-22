@@ -14,6 +14,7 @@ import { startSession, submitAnswer, endSession } from "../../services/interview
 import Navbar from "../../components/Navbar/Navbar";
 import BackgroundDecorations from "../../components/BackgroundDecorations/BackgroundDecorations";
 import Scene3D from "../../components/Scene3D/Scene3D";
+import ModernAudioVisualizer from "../../components/ModernAudioVisualizer/ModernAudioVisualizer";
 import { useTheme } from "../../context/ThemeContext";
 import "./InterviewRoom.css";
 
@@ -252,19 +253,6 @@ const InterviewRoom = () => {
                 lastEmitTime = now;
             }
 
-            // Few bars, voice-weighted (speech energy is mostly lower bins)
-            const smooth = waveformSmoothRef.current;
-            const out = [];
-            for (let i = 0; i < VIS_BAR_COUNT; i++) {
-                const t = i / (VIS_BAR_COUNT - 1);
-                const bin = Math.floor((t * t * 0.65 + t * 0.35) * (bufferLength - 1));
-                let raw = dataArray[bin] / 255;
-                raw = Math.min(1, Math.pow(raw, 0.85) * 1.15);
-                const s = smooth[i] * 0.72 + raw * 0.28;
-                smooth[i] = s;
-                out.push(s);
-            }
-            setAudioWaveform(out);
             animationFrameRef.current = requestAnimationFrame(updateWaveform);
         };
         updateWaveform();
@@ -644,23 +632,10 @@ const InterviewRoom = () => {
 
                             {isRecording && (
                                 <div className="ir-recording-active">
-                                    <div
-                                        className={`ir-visualizer ${isLightMode ? "ir-visualizer--light" : ""}`}
-                                        aria-label="Microphone input level"
-                                    >
-                                        <div className="ir-visualizer-bars">
-                                            {audioWaveform.map((level, i) => (
-                                                <div
-                                                    key={i}
-                                                    className="vis-bar"
-                                                    style={{
-                                                        transform: `scaleY(${0.1 + Math.min(1, level) * 0.9})`,
-                                                    }}
-                                                />
-                                            ))}
-                                        </div>
-                                        <span className="ir-visualizer-caption">Listening…</span>
-                                    </div>
+                                    <ModernAudioVisualizer 
+                                        analyser={analyserRef.current} 
+                                        isLightMode={isLightMode} 
+                                    />
                                     <motion.button
                                         className="ir-stop-btn"
                                         onClick={handleStopRecording}
