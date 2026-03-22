@@ -26,9 +26,7 @@ export const submitAnswer = async (sessionId, questionId, audioBlob = null, tran
         formData.append('audio', audioBlob, 'answer.webm');
         formData.append('transcript', transcript);
 
-        const res = await api.post('/api/mock/submit-answer', formData, {
-            headers: { 'Content-Type': 'multipart/form-data' },
-        });
+        const res = await api.post('/api/mock/submit-answer', formData);
         return res.data;
     }
 

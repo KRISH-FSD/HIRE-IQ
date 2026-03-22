@@ -39,8 +39,8 @@ class Config:
     JWT_COOKIE_CSRF_PROTECT = True
     JWT_ACCESS_CSRF_HEADER_NAME = 'X-CSRF-TOKEN'
     JWT_REFRESH_CSRF_HEADER_NAME = 'X-CSRF-TOKEN'
-    JWT_ACCESS_TOKEN_EXPIRES = 15 * 60  # 15 minutes
+    JWT_ACCESS_TOKEN_EXPIRES = 60 * 60  # 60 minutes
     JWT_REFRESH_TOKEN_EXPIRES = 7 * 24 * 60 * 60  # 7 days
     JWT_COOKIE_SECURE = False  # Set to True in production (HTTPS)
-    JWT_COOKIE_HTTPONLY = True  # Prevent JS access to cookies
-    JWT_COOKIE_SAMESITE = 'Lax'
+    JWT_COOKIE_HTTPONLY = False  # Set to False for local dev to debug headers/CSRF
+    JWT_COOKIE_SAMESITE = None # Allow cross-port cookies on localhost

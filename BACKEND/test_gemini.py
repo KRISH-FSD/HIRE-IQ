@@ -22,7 +22,9 @@ else:
             print("❌ No generative models found for this API key.")
         else:
             # Try to find a flash or pro model in the list
-            target_model = next((m for m in available_models if "gemini-1.5-flash" in m), available_models[0])
+            target_model = next((m for m in available_models if "gemini-1.5-flash-latest" in m), None)
+            if not target_model:
+                target_model = next((m for m in available_models if "gemini-1.5-flash" in m), available_models[0])
             
             print(f"\n💡 Attempting test with: {target_model}")
             model = genai.GenerativeModel(target_model)

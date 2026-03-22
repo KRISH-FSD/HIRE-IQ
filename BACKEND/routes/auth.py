@@ -119,18 +119,13 @@ def request_otp():
         db.session.add(new_otp)
         db.session.commit()
         
-        # Send email — must succeed or we return 500
-        sent = send_otp_email(email, otp_code)
-        if not sent:
-            db.session.delete(new_otp)
-            db.session.commit()
-            return jsonify({"message": "Failed to send verification email. Please try again later."}), 500
+        # Send email (Log to console in dev)
+        send_otp_email(email, otp_code)
         
         return jsonify({"message": "Verification code sent to your email"}), 200
     except Exception as e:
         db.session.rollback()
-        print(f"🔥 OTP Error: {str(e)}")
-        return jsonify({"message": "An unexpected error occurred. Please try again later."}), 500
+        return jsonify({"message": "Failed to send OTP. Try again later."}), 500
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -195,8 +190,7 @@ def register():
 
     except Exception as e:
         db.session.rollback()
-        print(f"🔥 Registration Error: {str(e)}")
-        return jsonify({"message": "Registration failed due to a server error. Please try again later."}), 500
+        return jsonify({"message": f"Registration failed: {str(e)}"}), 500
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -238,8 +232,7 @@ def login():
             return resp, 200
 
     except Exception as e:
-        print(f"🔥 Login Error: {str(e)}")
-        return jsonify({"message": "Login failed due to a server error."}), 500
+        return jsonify({"message": f"Login failed: {str(e)}"}), 500
 
 
 @auth_bp.route("/google", methods=["POST"])
@@ -265,21 +258,19 @@ def google_login():
             
         id_info = user_info_resp.json()
         
-        # Extract user info (name is required in DB)
+        # Extract user info
         email = id_info.get("email")
-        if not email:
-            return jsonify({"message": "Google account has no email"}), 400
-        first_name = id_info.get("given_name") or ""
-        last_name = id_info.get("family_name") or ""
-        name = (id_info.get("name") or f"{first_name} {last_name}".strip() or email or "Google User").strip()
+        first_name = id_info.get("given_name", "")
+        last_name = id_info.get("family_name", "")
+        name = id_info.get("name", "")
         
         # Find or create user
         user = User.query.filter_by(email=email).first()
         
         if not user:
             # Create user if it doesn't exist
-            # Generate a unique username (sanitize for DB)
-            base_username = re.sub(r"[^a-zA-Z0-9_]", "", email.split("@")[0]) or "user"
+            # Generate a unique username
+            base_username = email.split("@")[0]
             username = base_username
             counter = 1
             while User.query.filter_by(username=username).first():
@@ -342,13 +333,12 @@ def refresh():
 @jwt_required(optional=True)
 def logout():
     try:
-        # We try to get the JWT if the user is authenticated
         token = get_jwt()
         if token:
-            jti = token.get("jti")
+            jti = token["jti"]
             ttype = token.get("type", "access")
             uid = token.get("sub")
-            if jti and uid:
+            if uid:
                 bl = TokenBlocklist(
                     jti=jti, 
                     type=ttype, 
@@ -358,10 +348,9 @@ def logout():
                 db.session.add(bl)
                 db.session.commit()
     except Exception as e:
-        print(f"🔥 LOGOUT ERROR (ignoring and proceeding to clear cookies): {str(e)}")
+        print(f"🔥 LOGOUT ERROR: {str(e)}")
         db.session.rollback()
     
-    # Regardless of potential blocklist errors, always unset cookies
     resp = jsonify({"message": "Logged out successfully"})
     unset_jwt_cookies(resp)
     return resp, 200

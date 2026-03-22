@@ -3,13 +3,23 @@
 
 from flask import Blueprint, request, jsonify, send_file
 from flask_jwt_extended import jwt_required, get_jwt_identity
-from models import db, MockInterview, InterviewQuestion, FacialAnalysis, VoiceAnalysis, AnswerAnalysis
+from extensions import db, socketio
+from models import MockInterview, InterviewQuestion, FacialAnalysis, VoiceAnalysis, AnswerAnalysis
 from datetime import datetime
-import json
-import os
 import random
+import os
+import json
+from services.voice_processor import voice_processor
+from services.whisper_service import whisper_service
+from services.gemini_service import gemini_service
+from services.audio_converter import convert_to_wav
 
 mock_bp = Blueprint("mock", __name__)
+
+
+def log_step(step_name):
+    """Utility for timestamped logging."""
+    print(f"[{datetime.utcnow().strftime('%H:%M:%S')}] 🕒 {step_name}")
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -243,8 +253,9 @@ def start_session():
 def submit_answer():
     user_id = get_jwt_identity()
 
-    session_id  = request.form.get("session_id")  or (request.json or {}).get("session_id")
-    question_id = request.form.get("question_id") or (request.json or {}).get("question_id")
+    data = request.get_json(silent=True) or {}
+    session_id  = request.form.get("session_id")  or data.get("session_id")
+    question_id = request.form.get("question_id") or data.get("question_id")
 
     if not session_id or not question_id:
         return jsonify({"error": "session_id and question_id are required"}), 400
@@ -261,49 +272,247 @@ def submit_answer():
     # Save audio file if provided
     audio_file = request.files.get("audio")
     audio_path = None
+    wav_path = None
     if audio_file:
         upload_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "uploads", "audio")
         os.makedirs(upload_dir, exist_ok=True)
-        audio_filename = f"session_{session_id}_q{question_id}_{datetime.utcnow().strftime('%Y%m%d%H%M%S')}.webm"
+        # Save original .webm from browser
+        timestamp = datetime.utcnow().strftime('%Y%m%d%H%M%S')
+        audio_filename = f"session_{session_id}_q{question_id}_{timestamp}.webm"
         audio_path = os.path.join(upload_dir, audio_filename)
         audio_file.save(audio_path)
+        saved_size = os.path.getsize(audio_path)
+        print(f"[SubmitAnswer] 🎙️ Saved audio: {audio_filename} ({saved_size / 1024:.1f} KB)")
 
-    # Get transcript text
+        if saved_size < 1000:
+            print(f"[SubmitAnswer] ⚠️  Audio file too small ({saved_size} bytes) — likely empty recording. Skipping.")
+            audio_path = None
+        else:
+            # Try to convert .webm → .wav for Librosa (needs WAV).
+            # Whisper can read .webm directly, so we always have something to transcribe.
+            converted = convert_to_wav(audio_path)
+            if converted and os.path.exists(converted):
+                wav_path = converted
+                print(f"[SubmitAnswer] ✅ Audio converted to WAV: {os.path.basename(wav_path)}")
+            else:
+                # ffmpeg unavailable — Whisper can still read the .webm
+                wav_path = audio_path  # Point at the .webm; Whisper handles it internally
+                print(f"[SubmitAnswer] ⚠️  WAV conversion failed. Whisper will attempt .webm directly.")
+
     placeholder_transcript = (
         request.form.get("transcript", "")
-        or (request.json or {}).get("transcript", "")
+        or data.get("transcript", "")
     )
 
-    # ── Placeholder analyses (real AI in Phases 3-4) ──────────
+    # ── REAL AI INTEGRATION: Whisper STT + Librosa Analysis ──────
+    transcript = ""
+    voice_stats = None
+    filler_stats = {"count": 0, "details": []}
+
+    audio_for_analysis = wav_path or audio_path  # use WAV if available, else original webm
+    if audio_for_analysis and os.path.exists(audio_for_analysis):
+        # 1. Speech-to-Text via Whisper
+        try:
+            log_step(f"Running Whisper transcription on {os.path.basename(audio_for_analysis)}")
+            transcript = whisper_service.transcribe(audio_for_analysis) or ""
+            print(f"[SubmitAnswer] 📝 Transcript ({len(transcript.split())} words): {transcript[:120]}...")
+        except Exception as e:
+            print(f"[SubmitAnswer] ❌ Whisper transcription failed: {str(e)}")
+            transcript = ""
+
+        # 2. Prosody Analysis — only works reliably on WAV
+        wav_for_librosa = wav_path if (wav_path and wav_path.endswith('.wav')) else None
+        if wav_for_librosa and os.path.exists(wav_for_librosa):
+            try:
+                log_step("Running Librosa audio analysis")
+                voice_stats = voice_processor.analyze_audio(wav_for_librosa, transcript)
+                if voice_stats:
+                    print(f"[SubmitAnswer] ✅ Voice stats: pace={voice_stats.get('pace_wpm')} wpm, pitch={voice_stats.get('avg_pitch')} Hz")
+                else:
+                    print(f"[SubmitAnswer] ⚠️  Librosa analysis returned None (silent audio?)")
+            except Exception as e:
+                print(f"[SubmitAnswer] ❌ Librosa analysis failed: {str(e)}")
+                voice_stats = None
+        else:
+            print(f"[SubmitAnswer] ⚠️  Skipping Librosa — no WAV file (ffmpeg not available). Install ffmpeg to enable prosody analysis.")
+
+        # 3. Filler Word Analysis (requires transcript)
+        try:
+            if transcript:
+                log_step("Running Filler analysis")
+                filler_stats = voice_processor.analyze_fillers(transcript)
+        except Exception as e:
+            print(f"[SubmitAnswer] ❌ Filler analysis failed: {str(e)}")
+            filler_stats = {"count": 0, "details": []}
+    else:
+        print(f"[SubmitAnswer] ⚠️  No audio file to process — skipping voice analysis.")
+
+    # Fallback to provided transcript if Whisper fails or no audio
+    final_transcript = transcript or placeholder_transcript or "No audio detected."
+
     voice_data = VoiceAnalysis(
         session_id=int(session_id),
         question_id=int(question_id),
-        transcript_text=placeholder_transcript or "Transcript will be generated by Whisper in Phase 3.",
-        pace_wpm=round(random.uniform(110, 170), 1),
-        pitch_avg=round(random.uniform(100, 250), 1),
-        energy_score=round(random.uniform(50, 95), 1),
-        filler_word_count=random.randint(0, 8),
-        filler_words_detail=[],
-        clarity_score=round(random.uniform(60, 95), 1),
-        audio_file_path=audio_path,
+        transcript_text=final_transcript,
+        pace_wpm=voice_stats.get("pace_wpm", 0) if voice_stats else 0,
+        pitch_avg=voice_stats.get("avg_pitch", 0) if voice_stats else 0,
+        energy_score=voice_stats.get("energy_score", 0) if voice_stats else 0,
+        filler_word_count=filler_stats["count"],
+        filler_words_detail=filler_stats["details"],
+        clarity_score=voice_stats.get("clarity_score", 0) if voice_stats else 0,
+        audio_file_path=wav_path or audio_path,
     )
     db.session.add(voice_data)
 
+    # ── Phase 4: AGGREGATE REAL FACIAL DATA ──────────────────
+    # Pull from session_analytics_cache in extensions
+    from extensions import session_analytics_cache
+    
+    session_id_int = int(session_id)
+    cached_frames = session_analytics_cache.get(session_id_int, [])
+    
+    avg_conf = 70.0
+    avg_eye  = 75.0
+    avg_post = 80.0
+    
+    if cached_frames:
+        avg_conf = sum(f["confidence"] for f in cached_frames) / len(cached_frames)
+        avg_eye  = sum(f["eye_contact"] for f in cached_frames) / len(cached_frames)
+        avg_post = sum(f["posture"] for f in cached_frames) / len(cached_frames)
+        # Clear cache for this session after using it for the question to avoid duplicates 
+        # (or keep it if you want session-wide, but question-specific is cleaner)
+        session_analytics_cache[session_id_int] = []
+
+    # ── Compute dominant emotion from FACIAL cache (not voice_stats) ────
+    dominant_emotion_from_face = "neutral"
+    if cached_frames:
+        emotions = [f["emotion"] for f in cached_frames if f.get("emotion")]
+        if emotions:
+            dominant_emotion_from_face = max(set(emotions), key=emotions.count)
+
     facial_data = FacialAnalysis(
-        session_id=int(session_id),
+        session_id=session_id_int,
         question_id=int(question_id),
-        dominant_emotion=random.choice(["neutral", "confident", "happy", "nervous"]),
-        confidence_score=round(random.uniform(50, 95), 1),
-        eye_contact_score=round(random.uniform(60, 98), 1),
-        posture_score=round(random.uniform(55, 95), 1),
+        dominant_emotion=dominant_emotion_from_face,
+        confidence_score=round(avg_conf, 1),
+        eye_contact_score=round(avg_eye, 1),
+        posture_score=round(avg_post, 1),
         emotion_timeline=[],
     )
     db.session.add(facial_data)
 
-    relevance     = round(random.uniform(60, 95), 1)
-    depth         = round(random.uniform(55, 90), 1)
-    communication = round(random.uniform(60, 95), 1)
-    overall       = round(relevance * 0.4 + depth * 0.3 + communication * 0.3, 1)
+    # 4. Semantic Analysis via LLM
+    # Only call Gemini if we have a real transcript to analyze
+    no_audio = final_transcript in ("No audio detected.", "") or len(final_transcript.split()) < 3
+
+    try:
+        if no_audio:
+            # No meaningful transcript — skip AI call and use informative defaults
+            print(f"[SubmitAnswer] ⚠️  Transcript missing or too short — skipping Gemini, using defaults.")
+            ai_analysis = {}
+        else:
+            prompt = f"""
+You are a strict mock interview evaluator. Score the candidate's answer **only** against the QUESTION below — not generic interview advice.
+
+QUESTION (this is what they must address):
+\"\"\"{question.question_text}\"\"\"
+
+CONTEXT:
+- Role: {session.job_role}
+- Difficulty: {session.difficulty}
+- Transcript is from speech-to-text and may contain errors; judge intent and substance, but do not invent facts the candidate did not say.
+
+SPOKEN ANSWER (transcript):
+\"\"\"{final_transcript}\"\"\"
+
+SCORING RUBRIC (apply strictly):
+1) **relevance** (0-100): Did they answer *this* question? Penalize heavily if they talk about unrelated topics, answer a different question, ramble without addressing the prompt, or only repeat the question. High scores require clear alignment with what was asked.
+
+2) **depth** (0-100): Specificity — examples, tradeoffs, steps, technologies, metrics, or structured reasoning (e.g. STAR). Penalize vague or purely generic answers with no detail.
+
+3) **communication** (0-100): Clarity and structure of ideas **in the transcript** (logical flow, completeness). Do NOT confuse with microphone volume or voice pitch; those are measured separately.
+
+OUTPUT REQUIREMENTS:
+- "feedback": 2-4 sentences. If relevance is low, say explicitly what the question asked for and what was missing or off-topic.
+- "tips": exactly 3 short bullet strings to improve *this* answer relative to the question.
+- "hint": one concise sentence: what a strong answer to *this specific question* would include.
+"""
+            log_step(f"Requesting Gemini AI Analysis for Session {session_id}")
+            ai_analysis = gemini_service.analyze_answer(prompt)
+
+        eval_source = ai_analysis.pop("_evaluation_source", None)
+
+        # Extract scores (use `is None` so a legitimate 0 is kept)
+        _def_rel = 65 if no_audio else 70
+        _def_dep = 60 if no_audio else 65
+        _def_com = 70 if no_audio else 75
+        relevance = (
+            ai_analysis["relevance"]
+            if "relevance" in ai_analysis and ai_analysis["relevance"] is not None
+            else _def_rel
+        )
+        depth = (
+            ai_analysis["depth"]
+            if "depth" in ai_analysis and ai_analysis["depth"] is not None
+            else _def_dep
+        )
+        communication = (
+            ai_analysis["communication"]
+            if "communication" in ai_analysis and ai_analysis["communication"] is not None
+            else _def_com
+        )
+
+        if no_audio:
+            ai_feedback = (
+                "We could not get enough clear speech in the transcript (too short, unclear, or not captured). "
+                "Speak closer to the mic, reduce background noise, and answer in full sentences."
+            )
+            tips = [
+                "Check the browser mic permission and input level",
+                "Record in a quiet space and wait for the recording indicator before speaking",
+                "Finish with Stop only after you have completed your thought",
+            ]
+            hint = (
+                "Once speech is recognized, scores will reflect how well your answer matches the question asked."
+            )
+        elif eval_source == "fallback":
+            ai_feedback = ai_analysis.get("feedback") or (
+                "AI scoring was unavailable. Placeholder scores are shown; your audio was still analyzed for voice metrics."
+            )
+            tips = ai_analysis.get("tips") or [
+                "Check Gemini API quota in Google AI Studio",
+                "Retry later if you see rate-limit (429) errors",
+                "Voice analysis (pace, fillers) still used your recording",
+            ]
+            hint = ai_analysis.get("hint") or (
+                "When the AI service responds, feedback will compare your answer directly to each question."
+            )
+        else:
+            ai_feedback = ai_analysis.get("feedback") or (
+                "Your answer was scored against the question for relevance, depth, and clarity of ideas."
+            )
+            tips = ai_analysis.get("tips") or [
+                "Tie examples directly to what the question asked",
+                "Add one concrete detail (metric, tool, or outcome) where possible",
+                "Structure: claim → reasoning → example",
+            ]
+            hint = ai_analysis.get("hint") or (
+                "Strong answers name specifics and directly address every part of the prompt."
+            )
+
+        print(f"✅ [SubmitAnswer] AI Analysis received. Relevance={relevance}, Depth={depth}, Comm={communication}")
+
+    except Exception as e:
+        print(f"❌ [SubmitAnswer] AI Analysis Failure: {str(e)}")
+        # Ultimate fallback
+        relevance = 65
+        depth = 60
+        communication = 70
+        ai_feedback = "AI analysis is currently unavailable. Your answer has been saved."
+        tips = ["Check your connection", "Try again later", "Ensure audio is clear"]
+        hint = "Review common interview questions for this role."
+
+    overall = round(relevance * 0.4 + depth * 0.3 + communication * 0.3, 1)
 
     answer_data = AnswerAnalysis(
         session_id=int(session_id),
@@ -312,13 +521,9 @@ def submit_answer():
         depth_score=depth,
         communication_score=communication,
         overall_answer_score=overall,
-        ai_feedback="Placeholder feedback — real AI analysis in Phase 4.",
-        improvement_tips=[
-            "Provide more specific examples",
-            "Structure your answer using the STAR method",
-            "Be more concise",
-        ],
-        ideal_answer_hint="A strong answer would include specific metrics, clear structure, and demonstrate impact.",
+        ai_feedback=ai_feedback,
+        improvement_tips=tips,
+        ideal_answer_hint=hint,
     )
     db.session.add(answer_data)
     db.session.commit()

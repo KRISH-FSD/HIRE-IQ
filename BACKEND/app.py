@@ -1,5 +1,8 @@
 # app.py — HireIQ ATS Backend API
 
+import os
+os.environ['EVENTLET_NO_GREENDNS'] = 'yes'
+
 import eventlet
 eventlet.monkey_patch()
 
@@ -47,7 +50,7 @@ from ats_system.feedback_engine import generate_feedback, generate_verdict
 
 # ── DB, Auth & Route imports ─────────────────────────────────────
 from config import Config
-from extensions import db, socketio, limiter
+from extensions import db, socketio, limiter, session_analytics_cache
 from models import ATSResult, TokenBlocklist
 from routes.auth import auth_bp
 from routes.mock_interview import mock_bp
@@ -102,6 +105,21 @@ app.register_blueprint(auth_bp, url_prefix="/api/auth")
 app.register_blueprint(mock_bp, url_prefix="/api/mock")
 app.register_blueprint(fake_job_bp)
 app.register_blueprint(roadmap_bp, url_prefix="/api/roadmap")
+
+
+# ── FFMPEG Diagnostic Check ────────────────────────────────────
+import shutil
+ffmpeg_path = shutil.which("ffmpeg")
+if not ffmpeg_path:
+    print("\n" + "!" * 60)
+    print("  🚨 WARNING: FFMPEG NOT FOUND   ")
+    print("!" * 60)
+    print("  Voice analysis (Pace, Pitch, Fillers) will NOT work. ")
+    print("  Please follow the setup guide in: e:\\MINI PROJECT\\HIREIQ\\setup_ffmpeg.md")
+    print("!" * 60 + "\n")
+else:
+    print(f"\n  ✅ FFMPEG found at: {ffmpeg_path}\n")
+# ───────────────────────────────────────────────────────────────
 
 
 # ── Create tables ─────────────────────────────────────────────────
@@ -358,29 +376,50 @@ def handle_frame(data):
         })
         return
 
-    result = facial_analyzer.analyze_frame(frame_base64)
+    analysis = facial_analyzer.analyze_frame(frame_base64)
+
+    # Cache the results for this session/question
+    if session_id:
+        if session_id not in session_analytics_cache:
+            session_analytics_cache[session_id] = []
+        
+        session_analytics_cache[session_id].append({
+            "confidence": analysis.get("confidence", 50.0),
+            "eye_contact": analysis.get("eye_contact", 70.0),
+            "posture": analysis.get("posture_score", 70.0),
+            "emotion": analysis.get("emotion", "neutral")
+        })
 
     emit("emotion_result", {
         "session_id":      session_id,
-        "emotion":         result.get("emotion", "neutral"),
-        "raw_emotion":     result.get("raw_emotion", "neutral"),
-        "confidence":      result.get("confidence", 50.0),
-        "eye_contact":     result.get("eye_contact", 70.0),
-        "looking_at_camera": result.get("looking_at_camera", True),
-        "posture_score":   result.get("posture_score", 70.0),
-        "emotion_scores":  result.get("emotion_scores", {}),
-        "analysis_type":   result.get("analysis_type", "simulated"),
+        "emotion":         analysis.get("emotion", "neutral"),
+        "raw_emotion":     analysis.get("raw_emotion", "neutral"),
+        "confidence":      analysis.get("confidence", 50.0),
+        "eye_contact":     analysis.get("eye_contact", 70.0),
+        "looking_at_camera": analysis.get("looking_at_camera", True),
+        "posture_score":   analysis.get("posture_score", 70.0),
+        "emotion_scores":  analysis.get("emotion_scores", {}),
+        "analysis_type":   analysis.get("analysis_type", "simulated"),
     })
 
 
 @socketio.on("voice_chunk")
 def handle_voice_chunk(data):
-    """Placeholder live voice feedback (real Librosa analysis in Phase 3)."""
+    """
+    Live voice stats handler.
+    Provides a real-time heartbeat to the UI.
+    """
+    energy = data.get("energy", 0)
+    status_msg = "Recording..." if energy > 5 else "Silent..."
+    
     emit("live_feedback", {
-        "session_id":   data.get("session_id"),
-        "pace":         round(random.uniform(110, 170), 1),
-        "pitch":        round(random.uniform(100, 250), 1),
-        "filler_count": random.randint(0, 3),
+        "session_id": data.get("session_id"),
+        "status":     "recording",
+        "message":    status_msg,
+        "pace":         0, # Final analysis only
+        "pitch":        0, # Final analysis only
+        "filler_count": 0, # Final analysis only
+        "energy":       round(float(energy), 1)
     })
 
 

@@ -11,7 +11,7 @@ import {
 import {
     Shield, Zap, RotateCcw, Download, AlertTriangle,
     CheckCircle, Search, Cpu, Globe, BarChart3,
-    Brain, Building2, TrendingUp, CircleDollarSign, 
+    Brain, Building2, TrendingUp, CircleDollarSign,
     Mail, ShieldAlert, Bot, Info, Check, LinkIcon, ClipboardList,
     Loader2, Circle
 } from "lucide-react";
@@ -133,10 +133,10 @@ export default function FakeJobDetector() {
     /* ── Analyze action ──────────────────────────────── */
     const analyze = async () => {
         if (!input.trim()) return;
-        
-        if (!isAuthenticated) { 
-            setError("Please log in to use the Fake Job Detector."); 
-            return; 
+
+        if (!isAuthenticated) {
+            setError("Please log in to use the Fake Job Detector.");
+            return;
         }
 
         setResult(null); setError(null); setLogs([]); setStageIdx(-1); setJobData(null);

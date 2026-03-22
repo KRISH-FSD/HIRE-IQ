@@ -1,0 +1,171 @@
+import os
+import json
+import re
+import requests
+from json import JSONDecoder
+from dotenv import load_dotenv
+
+load_dotenv()
+
+# Models to try in order of preference — confirmed available via API list probe.
+# gemini-1.5-flash-latest was removed from this API key; updated list:
+GEMINI_MODELS = [
+    ("v1beta", "gemini-2.5-flash"),   # newest, highest quality
+    ("v1beta", "gemini-2.0-flash"),   # stable, fast
+    ("v1beta", "gemini-2.0-flash-lite"),  # lightweight fallback
+]
+
+REQUIRED_KEYS = ("relevance", "depth", "communication", "feedback", "tips", "hint")
+
+
+def _extract_json_object(text: str) -> dict | None:
+    """Parse JSON from model output: raw JSON, fenced ```json blocks, or first balanced object."""
+    if not text or not text.strip():
+        return None
+    s = text.strip()
+    fence = re.search(r"```(?:json)?\s*([\s\S]*?)```", s)
+    if fence:
+        s = fence.group(1).strip()
+    try:
+        obj = json.loads(s)
+        if isinstance(obj, dict):
+            return obj
+    except json.JSONDecodeError:
+        pass
+    start = s.find("{")
+    if start == -1:
+        return None
+    dec = JSONDecoder()
+    try:
+        obj, _ = dec.raw_decode(s[start:])
+        return obj if isinstance(obj, dict) else None
+    except json.JSONDecodeError:
+        return None
+
+
+class GeminiService:
+    def __init__(self):
+        self.api_key = os.getenv("GEMINI_API_KEY")
+
+    def _post_to_model(
+        self, version: str, model: str, full_prompt: str, *, json_mode: bool = True
+    ) -> dict | None:
+        """
+        Attempt to call a specific Gemini model version via REST.
+        Returns the raw API JSON on success, None on failure.
+        """
+        url = (
+            f"https://generativelanguage.googleapis.com/{version}"
+            f"/models/{model}:generateContent?key={self.api_key}"
+        )
+        gen_cfg = {
+            "temperature": 0.25,
+            "maxOutputTokens": 2048,
+        }
+        if json_mode:
+            gen_cfg["responseMimeType"] = "application/json"
+
+        payload = {
+            "contents": [{"parts": [{"text": full_prompt}]}],
+            "generationConfig": gen_cfg,
+        }
+        try:
+            response = requests.post(
+                url,
+                headers={"Content-Type": "application/json"},
+                json=payload,
+                timeout=90,
+            )
+            if response.status_code == 200:
+                return response.json()
+            if json_mode and response.status_code == 400:
+                print(f"  ⚠️  [{version}/{model}] JSON mode not accepted, retrying without.")
+                return self._post_to_model(version, model, full_prompt, json_mode=False)
+            print(
+                f"  ⚠️  [{version}/{model}] HTTP {response.status_code}: "
+                f"{response.text[:200]}"
+            )
+            return None
+        except Exception as e:
+            print(f"  ⚠️  [{version}/{model}] Request exception: {e}")
+            return None
+
+    def analyze_answer(self, prompt: str) -> dict:
+        """
+        Analyze interview answer using Google Gemini API via direct REST.
+        Tries multiple model versions until one succeeds.
+        """
+        if not self.api_key:
+            print("⚠️ [GeminiService] No API key in .env — returning defaults.")
+            return self._get_default_analysis()
+
+        full_prompt = (
+            f"{prompt}\n\n"
+            "IMPORTANT: Return ONLY a valid JSON object (no markdown) with these keys:\n"
+            '  "relevance" (0-100), "depth" (0-100), "communication" (0-100),\n'
+            '  "feedback" (string), "tips" (array of exactly 3 strings), "hint" (string).'
+        )
+
+        key_preview = self.api_key[:5]
+        print(f"🚀 [GeminiService] Trying {len(GEMINI_MODELS)} model(s) "
+              f"(Key: {key_preview}...)...")
+
+        for version, model in GEMINI_MODELS:
+            print(f"  → Trying {version}/{model} ...")
+            data = self._post_to_model(version, model, full_prompt, json_mode=True)
+            if data is None:
+                continue
+
+            try:
+                text = data["candidates"][0]["content"]["parts"][0]["text"]
+            except (KeyError, IndexError):
+                print(f"  ❌ [{version}/{model}] Unexpected response format — skipping.")
+                continue
+
+            print(f"✅ [GeminiService] Got response from {version}/{model} "
+                  f"({len(text)} chars)")
+
+            analysis = _extract_json_object(text)
+            if analysis is None:
+                print("  ❌ [GeminiService] Could not parse JSON from model text — skipping.")
+                continue
+
+            missing = [k for k in REQUIRED_KEYS if k not in analysis]
+            if missing:
+                print(f"  ❌ [GeminiService] Missing keys {missing} — skipping.")
+                continue
+
+            if not isinstance(analysis.get("tips"), list):
+                print("  ❌ [GeminiService] 'tips' must be a list — skipping.")
+                continue
+
+            print("✅ [GeminiService] Successfully parsed AI analysis.")
+            analysis["_evaluation_source"] = "gemini"
+            return analysis
+
+        # All models failed
+        print("❌ [GeminiService] All Gemini models failed — using defaults.")
+        return self._get_default_analysis()
+
+    def _get_default_analysis(self) -> dict:
+        return {
+            "relevance": 70,
+            "depth": 65,
+            "communication": 75,
+            "feedback": (
+                "We could not reach the AI scoring service (quota, network, or server error). "
+                "Scores below are placeholders — try again in a few minutes or check your Gemini API quota."
+            ),
+            "tips": [
+                "Verify GEMINI_API_KEY and billing/quota in Google AI Studio",
+                "Retry this question after a short wait if you saw HTTP 429 in server logs",
+                "Your voice metrics and transcript were still saved for this attempt",
+            ],
+            "hint": (
+                "When AI scoring works, you will see feedback tailored to your answer vs. the question."
+            ),
+            "_evaluation_source": "fallback",
+        }
+
+
+gemini_service = GeminiService()

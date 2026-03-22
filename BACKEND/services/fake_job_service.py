@@ -25,7 +25,7 @@ import tldextract
 from datetime import datetime, timezone
 from urllib.parse import urlparse
 from bs4 import BeautifulSoup
-from anthropic import Anthropic
+from services.gemini_service import gemini_service
 from extensions import socketio, db
 from models.scan_history import ScanHistory
 
@@ -235,7 +235,7 @@ SALARY_BENCHMARKS = {
 
 class FakeJobService:
     def __init__(self):
-        self.client = Anthropic()
+        pass
 
     # ── URL scraper ───────────────────────────────────────────
     def fetch_url(self, url):
@@ -996,13 +996,17 @@ Return ONLY valid JSON (no markdown):
 Scoring: 0=clean, 100=definite fraud."""
 
         try:
-            resp = self.client.messages.create(
-                model="claude-sonnet-4-20250514",
-                max_tokens=1000,
-                messages=[{"role": "user", "content": prompt}],
-            )
-            raw = resp.content[0].text.strip().replace("```json", "").replace("```", "").strip()
-            d = json.loads(raw)
+            # Use Gemini instead of Anthropic
+            # The prompt already specifies "Return ONLY valid JSON"
+            raw_result = gemini_service.analyze_answer(prompt)
+            
+            # gemini_service.analyze_answer returns a dict already
+            if isinstance(raw_result, dict):
+                d = raw_result
+            else:
+                # Fallback if it returns a string (though it shouldn't with my recent changes)
+                d = json.loads(str(raw_result))
+
             return {
                 "flags":   d.get("flags", []),
                 "dims":    d.get("dims", {}),
@@ -1010,7 +1014,7 @@ Scoring: 0=clean, 100=definite fraud."""
                 "tips":    d.get("tips", []),
             }
         except Exception as e:
-            print(f"[FakeJobService] LLM analysis failed: {e}")
+            print(f"[FakeJobService] Gemini analysis failed: {e}")
             return {"flags": [], "dims": {}, "summary": "", "tips": []}
 
     # ── Score calculation ─────────────────────────────────────

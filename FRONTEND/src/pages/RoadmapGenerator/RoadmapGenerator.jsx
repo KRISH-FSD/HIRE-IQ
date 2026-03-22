@@ -1,10 +1,10 @@
 import { useState, useEffect } from "react";
-import { 
-    PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend 
+import {
+    PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend
 } from "recharts";
-import { 
-    Target, Cpu, Clock, Calendar, BookOpen, Building2, 
-    CircleDollarSign, Home, Laptop, Zap, CheckCircle2, 
+import {
+    Target, Cpu, Clock, Calendar, BookOpen, Building2,
+    CircleDollarSign, Home, Laptop, Zap, CheckCircle2,
     ArrowRight, Map, BarChart3, Brain, ClipboardList,
     Download, RefreshCw, AlertCircle, ExternalLink,
     ChevronDown, ChevronUp, Star, Flame, Trophy,
@@ -15,6 +15,7 @@ import "./RoadmapGenerator.css";
 import Navbar from "../../components/Navbar/Navbar";
 import Footer from "../../components/Footer/Footer";
 import GlassDropdown from "../../components/GlassDropdown/GlassDropdown";
+import api from "../../services/api";
 
 const EXPERIENCE_LEVELS = ["Beginner", "Intermediate", "Advanced"];
 const TIMELINES = ["3 months", "6 months", "9 months", "12 months"];
@@ -76,18 +77,14 @@ export default function RoadmapGenerator() {
 
         setLoading(true);
         setError(null);
-        
+
         try {
-            const response = await fetch("http://localhost:5000/api/roadmap/generate", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    ...formData,
-                    current_skills: formData.current_skills.split(",").map(s => s.trim())
-                })
+            const response = await api.post("/api/roadmap/generate", {
+                ...formData,
+                current_skills: formData.current_skills.split(",").map(s => s.trim())
             });
 
-            const result = await response.json();
+            const result = response.data;
             console.log("Roadmap API Result:", result);
             if (result.success) {
                 setRoadmapData({
@@ -100,7 +97,7 @@ export default function RoadmapGenerator() {
                 setError(result.error || "Failed to generate roadmap.");
             }
         } catch (err) {
-            setError("Connection error. Is the backend running?");
+            setError(err.response?.data?.error || "Connection error. Is the backend running?");
             console.error(err);
         } finally {
             setLoading(false);
@@ -172,10 +169,10 @@ export default function RoadmapGenerator() {
                                 <div className="form-grid">
                                     <div className="form-group full">
                                         <label>Target Role</label>
-                                        <input 
-                                            type="text" 
+                                        <input
+                                            type="text"
                                             name="target_role"
-                                            placeholder="e.g. Machine Learning Engineer" 
+                                            placeholder="e.g. Machine Learning Engineer"
                                             value={formData.target_role}
                                             onChange={handleInputChange}
                                         />
@@ -184,8 +181,8 @@ export default function RoadmapGenerator() {
                                         <label>Quick Presets</label>
                                         <div className="preset-row">
                                             {PRESET_ROLES.map(role => (
-                                                <button 
-                                                    key={role.title} 
+                                                <button
+                                                    key={role.title}
                                                     className="preset-pill"
                                                     onClick={() => applyPreset(role)}
                                                 >
@@ -202,10 +199,10 @@ export default function RoadmapGenerator() {
                                 <div className="form-grid">
                                     <div className="form-group full">
                                         <label>Current Skills (comma separated)</label>
-                                        <input 
-                                            type="text" 
+                                        <input
+                                            type="text"
                                             name="current_skills"
-                                            placeholder="e.g. Python, SQL, Git" 
+                                            placeholder="e.g. Python, SQL, Git"
                                             value={formData.current_skills}
                                             onChange={handleInputChange}
                                         />
@@ -226,17 +223,17 @@ export default function RoadmapGenerator() {
                                             <span className="timeline-value">{formData.timeline} Months</span>
                                         </div>
                                         <div className="slider-track-container">
-                                            <div 
-                                                className="slider-progress-fill" 
+                                            <div
+                                                className="slider-progress-fill"
                                                 style={{ width: `${((formData.timeline - 1) / (12 - 1)) * 100}%` }}
                                             ></div>
-                                            <input 
-                                                type="range" 
+                                            <input
+                                                type="range"
                                                 className="modern-range-slider"
-                                                name="timeline" 
-                                                min="1" 
-                                                max="12" 
-                                                value={formData.timeline} 
+                                                name="timeline"
+                                                min="1"
+                                                max="12"
+                                                value={formData.timeline}
                                                 onChange={handleInputChange}
                                             />
                                         </div>
@@ -253,12 +250,12 @@ export default function RoadmapGenerator() {
                                             <span className="timeline-value">{formData.weekly_hours} Hours</span>
                                         </div>
                                         <div className="slider-track-container">
-                                            <div 
-                                                className="slider-progress-fill" 
+                                            <div
+                                                className="slider-progress-fill"
                                                 style={{ width: `${((formData.weekly_hours - 6) / (40 - 6)) * 100}%` }}
                                             ></div>
-                                            <input 
-                                                type="range" 
+                                            <input
+                                                type="range"
                                                 className="modern-range-slider"
                                                 name="weekly_hours"
                                                 min="6"
@@ -280,20 +277,20 @@ export default function RoadmapGenerator() {
                                     </div>
                                     <div className="form-group">
                                         <label>Preferred Stack</label>
-                                        <input 
-                                            type="text" 
+                                        <input
+                                            type="text"
                                             name="tech_stack"
-                                            placeholder="e.g. MERN, Java" 
+                                            placeholder="e.g. MERN, Java"
                                             value={formData.tech_stack}
                                             onChange={handleInputChange}
                                         />
                                     </div>
                                     <div className="form-group">
                                         <label>Industry</label>
-                                        <input 
-                                            type="text" 
+                                        <input
+                                            type="text"
                                             name="target_industry"
-                                            placeholder="e.g. Fintech, SaaS" 
+                                            placeholder="e.g. Fintech, SaaS"
                                             value={formData.target_industry}
                                             onChange={handleInputChange}
                                         />
@@ -306,10 +303,10 @@ export default function RoadmapGenerator() {
                                 <div className="form-grid">
                                     <div className="form-group">
                                         <label>Expected Salary</label>
-                                        <input 
-                                            type="text" 
+                                        <input
+                                            type="text"
                                             name="expected_salary"
-                                            placeholder="e.g. 10-20 LPA" 
+                                            placeholder="e.g. 10-20 LPA"
                                             value={formData.expected_salary}
                                             onChange={handleInputChange}
                                         />
@@ -348,7 +345,7 @@ export default function RoadmapGenerator() {
                                 <div className="top-bar-actions">
                                     {roadmapData.is_fallback && (
                                         <div className="fallback-warning">
-                                            <AlertCircle size={14} /> 
+                                            <AlertCircle size={14} />
                                             <span>Fallback Active: {roadmapData.note}</span>
                                         </div>
                                     )}
@@ -398,19 +395,19 @@ export default function RoadmapGenerator() {
                             {/* Main Result Area with Tabs */}
                             <div className="advisor-main">
                                 <div className="advisor-tabs">
-                                    <button 
+                                    <button
                                         className={`advisor-tab ${activeTab === "roadmap" ? "active" : ""}`}
                                         onClick={() => setActiveTab("roadmap")}
                                     ><Map size={16} /> Learning Roadmap</button>
-                                    <button 
+                                    <button
                                         className={`advisor-tab ${activeTab === "gap" ? "active" : ""}`}
                                         onClick={() => setActiveTab("gap")}
                                     ><BarChart3 size={16} /> Skill Gap Analysis</button>
-                                    <button 
+                                    <button
                                         className={`advisor-tab ${activeTab === "plan" ? "active" : ""}`}
                                         onClick={() => setActiveTab("plan")}
                                     ><ClipboardList size={16} /> Weekly Plan</button>
-                                    <button 
+                                    <button
                                         className={`advisor-tab ${activeTab === "projects" ? "active" : ""}`}
                                         onClick={() => setActiveTab("projects")}
                                     ><Laptop size={16} /> Projects</button>
@@ -481,7 +478,7 @@ export default function RoadmapGenerator() {
                                                                     ))}
                                                                 </Pie>
                                                                 <Tooltip />
-                                                                <Legend verticalAlign="bottom" height={36}/>
+                                                                <Legend verticalAlign="bottom" height={36} />
                                                             </PieChart>
                                                         </ResponsiveContainer>
                                                     </div>
@@ -551,7 +548,7 @@ export default function RoadmapGenerator() {
                                                         <div className="project-stack">
                                                             {project.tech_stack.map(s => <span key={s} className="stack-tag">{s}</span>)}
                                                         </div>
-                                                        <button className="project-guide-btn">View Implementation Guide <ArrowRight size={14}/></button>
+                                                        <button className="project-guide-btn">View Implementation Guide <ArrowRight size={14} /></button>
                                                     </div>
                                                 ))}
                                             </div>

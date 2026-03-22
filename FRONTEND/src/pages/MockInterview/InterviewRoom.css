@@ -303,18 +303,21 @@
 }
 
 /* ═══════════════════════════════════════════
-   LIVE STATS PANEL — Compact Modern
+   LIVE STATS PANEL — Professional Compact
    ═══════════════════════════════════════════ */
 .ir-live-stats {
     background: var(--glass);
     backdrop-filter: blur(24px);
     border: 1px solid var(--glass-border);
     border-radius: 20px;
-    padding: 22px;
+    padding: 18px;
     box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
     transition: all 0.3s;
     position: relative;
-    overflow: hidden;
+    overflow: visible;
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
 }
 
 .ir-live-stats::before {
@@ -332,100 +335,108 @@
     box-shadow: 0 8px 30px rgba(124, 58, 237, 0.08);
 }
 
+.stats-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 5px;
+}
+
 .stats-title {
-    font-size: 13px;
-    font-weight: 700;
+    font-size: 11px;
+    font-weight: 800;
     color: var(--text-main);
-    margin-bottom: 14px;
     text-transform: uppercase;
-    letter-spacing: 0.5px;
+    letter-spacing: 1px;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.live-pulse {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 10px;
+    color: #22c55e;
+    font-weight: 700;
+}
+
+.pulse-dot {
+    width: 6px;
+    height: 6px;
+    background: #22c55e;
+    border-radius: 50%;
+    animation: pulseLoop 1.5s infinite;
+}
+
+@keyframes pulseLoop {
+    0% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.5); opacity: 0.5; }
+    100% { transform: scale(1); opacity: 1; }
 }
 
 .stats-grid {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 14px;
 }
 
 .stat-item {
     display: flex;
-    align-items: center;
-    gap: 10px;
-}
-
-.stat-gauge {
     flex-direction: column;
+    gap: 6px;
+}
+
+.stat-info {
+    display: flex;
+    justify-content: space-between;
     align-items: center;
-    padding: 6px 0;
-}
-
-.gauge-container {
-    position: relative;
-    width: 120px;
-    height: 65px;
-}
-
-.gauge-svg {
-    width: 100%;
-    height: 100%;
-}
-
-.gauge-value {
-    position: absolute;
-    bottom: 2px;
-    left: 50%;
-    transform: translateX(-50%);
-    font-size: 22px;
-    font-weight: 800;
-    color: var(--text-main);
-}
-
-.stat-gauge .stat-label {
-    font-size: 11px;
-    color: #6b7280;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    margin-top: 4px;
 }
 
 .stat-label {
-    font-size: 12px;
+    font-size: 11px;
     color: var(--text-muted);
-    font-weight: 600;
-    min-width: 80px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
 }
 
 .stat-bar-container {
-    flex: 1;
-    height: 7px;
+    width: 100%;
+    height: 6px;
     background: rgba(124, 58, 237, 0.08);
     border-radius: 999px;
     overflow: hidden;
 }
 
-.stat-bar {
-    height: 100%;
-    border-radius: 999px;
-    transition: width 0.5s ease;
+.stat-row-compact {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
 }
 
-.stat-value {
-    font-size: 13px;
+.stat-pill {
+    background: rgba(124, 58, 237, 0.04);
+    border: 1px solid rgba(124, 58, 237, 0.1);
+    padding: 8px 12px;
+    border-radius: 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.stat-pill-label {
+    font-size: 10px;
+    color: var(--text-muted);
+    font-weight: 700;
+}
+
+.stat-pill-value {
+    font-size: 12px;
     font-weight: 800;
     color: var(--text-main);
-    min-width: 44px;
-    text-align: right;
-}
-
-.stat-wpm small {
-    font-size: 10px;
-    font-weight: 500;
-    color: #9ca3af;
-}
-
-.stat-warning {
-    color: #ef4444 !important;
 }
 
 /* ─── RIGHT PANEL ─── */
@@ -593,10 +604,84 @@
 /* ═══════════════════════════════════════════
    CONTROLS
    ═══════════════════════════════════════════ */
+/* ─── Recording Active State ─── */
+.ir-recording-active {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    width: 100%;
+}
+
+/* Simple mic level meter — few bars, reacts to voice */
+.ir-visualizer {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    width: 100%;
+    max-width: 280px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: rgba(15, 23, 42, 0.45);
+    border: 1px solid rgba(148, 163, 184, 0.12);
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+}
+
+.ir-visualizer-bars {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 5px;
+    height: 42px;
+    width: 100%;
+}
+
+.vis-bar {
+    flex: 1;
+    min-width: 0;
+    height: 38px;
+    border-radius: 3px;
+    transform-origin: bottom center;
+    will-change: transform;
+    transition: transform 0.07s ease-out;
+    background: linear-gradient(180deg, #c4b5fd 0%, #7c3aed 55%, #5b21b6 100%);
+    opacity: 0.92;
+}
+
+.ir-visualizer-caption {
+    display: block;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.03em;
+    text-align: center;
+    color: rgba(226, 232, 240, 0.65);
+}
+
+.ir-visualizer--light {
+    background: #ffffff;
+    border-color: #e2e8f0;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+}
+
+.ir-visualizer--light .vis-bar {
+    background: linear-gradient(180deg, #a78bfa 0%, #7c3aed 50%, #6d28d9 100%);
+}
+
+.ir-visualizer--light .ir-visualizer-caption {
+    color: #64748b;
+}
+
+.light-mode .ir-visualizer:not(.ir-visualizer--light) {
+    background: rgba(124, 58, 237, 0.06);
+    border-color: rgba(124, 58, 237, 0.12);
+}
+
 .ir-controls {
     display: flex;
     justify-content: center;
     gap: 14px;
+    width: 100%;
 }
 
 .ir-record-btn {

@@ -4,11 +4,11 @@ import { useAuth } from "../../context/AuthContext";
 import { motion, AnimatePresence } from "framer-motion";
 import Webcam from "react-webcam";
 import { io } from "socket.io-client";
-import { 
-    Meh, User, Smile, AlertCircle, AlertOctagon, 
-    Eye, Timer, FileText, Check, AlertTriangle, 
+import {
+    Meh, User, Smile, AlertCircle, AlertOctagon,
+    Eye, Timer, FileText, Check, AlertTriangle,
     ArrowRight, Trophy, Mic, Square, BarChart3,
-    Target
+    Target, Activity
 } from "lucide-react";
 import { startSession, submitAnswer, endSession } from "../../services/interviewApi";
 import Navbar from "../../components/Navbar/Navbar";
@@ -31,6 +31,14 @@ const InterviewRoom = () => {
     const socketRef = useRef(null);
     const frameIntervalRef = useRef(null);
     const timerRef = useRef(null);
+    const mediaRecorderRef = useRef(null);
+    const audioChunksRef = useRef([]);
+    const audioContextRef = useRef(null);
+    const analyserRef = useRef(null);
+    const animationFrameRef = useRef(null);
+    const waveformSmoothRef = useRef(null);
+
+    const VIS_BAR_COUNT = 12;
 
     // Session state
     const [sessionId, setSessionId] = useState(null);
@@ -61,6 +69,9 @@ const InterviewRoom = () => {
     // Live voice stats (placeholder for Phase 3)
     const [liveWpm, setLiveWpm] = useState(0);
     const [liveFillers, setLiveFillers] = useState(0);
+    const [audioWaveform, setAudioWaveform] = useState(() =>
+        Array(VIS_BAR_COUNT).fill(0.06)
+    );
 
     // Connection status
     const [socketConnected, setSocketConnected] = useState(false);
@@ -119,6 +130,8 @@ const InterviewRoom = () => {
 
         return () => {
             socket.disconnect();
+            if (audioContextRef.current) audioContextRef.current.close();
+            if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
         };
     }, []);
 
@@ -158,7 +171,7 @@ const InterviewRoom = () => {
                     });
                 }
             }
-        }, 3000); // Every 3 seconds
+        }, 2000); // Every 2 seconds for better real-time updates
     }, [sessionId]);
 
     const stopFrameCapture = useCallback(() => {
@@ -196,31 +209,154 @@ const InterviewRoom = () => {
     }, [isRecording]);
 
     // ─── Record Controls ───
-    const handleStartRecording = () => {
-        setIsRecording(true);
-        setAnswering(true);
-        setLiveFillers(0);
-        setEmotionHistory([]);
-        const q = questions[currentIdx];
-        setTimeLeft(q?.time_limit || 120);
+    const startVisualizer = (stream) => {
+        if (!audioContextRef.current) {
+            audioContextRef.current = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        const ctx = audioContextRef.current;
+        const source = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        analyser.smoothingTimeConstant = 0.35;
+        source.connect(analyser);
+        analyserRef.current = analyser;
+
+        const bufferLength = analyser.frequencyBinCount;
+        const dataArray = new Uint8Array(bufferLength);
+        if (!waveformSmoothRef.current || waveformSmoothRef.current.length !== VIS_BAR_COUNT) {
+            waveformSmoothRef.current = Array(VIS_BAR_COUNT).fill(0.06);
+        }
+
+        // For emitting voice chunks to backend every ~500ms
+        let lastEmitTime = Date.now();
+
+        const updateWaveform = () => {
+            if (audioContextRef.current && audioContextRef.current.state === 'suspended') {
+                audioContextRef.current.resume();
+            }
+
+            analyser.getByteFrequencyData(dataArray);
+
+            const sum = dataArray.reduce((a, b) => a + b, 0);
+            const energy = sum / dataArray.length;
+
+            const now = Date.now();
+            if (now - lastEmitTime > 800) {
+                if (socketRef.current?.connected) {
+                    socketRef.current.emit("voice_chunk", {
+                        session_id: sessionId,
+                        energy,
+                        timestamp: now,
+                    });
+                }
+                lastEmitTime = now;
+            }
+
+            // Few bars, voice-weighted (speech energy is mostly lower bins)
+            const smooth = waveformSmoothRef.current;
+            const out = [];
+            for (let i = 0; i < VIS_BAR_COUNT; i++) {
+                const t = i / (VIS_BAR_COUNT - 1);
+                const bin = Math.floor((t * t * 0.65 + t * 0.35) * (bufferLength - 1));
+                let raw = dataArray[bin] / 255;
+                raw = Math.min(1, Math.pow(raw, 0.85) * 1.15);
+                const s = smooth[i] * 0.72 + raw * 0.28;
+                smooth[i] = s;
+                out.push(s);
+            }
+            setAudioWaveform(out);
+            animationFrameRef.current = requestAnimationFrame(updateWaveform);
+        };
+        updateWaveform();
     };
 
-    const handleStopRecording = useCallback(async () => {
-        clearInterval(timerRef.current);
-        stopFrameCapture();
-        setIsRecording(false);
-        setSubmitting(true);
+    const handleStartRecording = async () => {
+        console.log("[InterviewRoom] 🎙️ Attempting to start recording...");
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            console.log("[InterviewRoom] ✅ Mic access granted");
 
+            // Find best supported MIME type
+            const types = ["audio/webm", "audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"];
+            const supportedType = types.find(type => MediaRecorder.isTypeSupported(type));
+            console.log(`[InterviewRoom] 🎥 Using MIME type: ${supportedType || "default"}`);
+
+            const mediaRecorder = new MediaRecorder(stream, supportedType ? { mimeType: supportedType } : {});
+            mediaRecorderRef.current = mediaRecorder;
+            audioChunksRef.current = [];
+
+            mediaRecorder.ondataavailable = (event) => {
+                if (event.data.size > 0) {
+                    console.log(`[InterviewRoom] 📦 Audio chunk received: ${event.data.size} bytes`);
+                    audioChunksRef.current.push(event.data);
+                }
+            };
+
+            mediaRecorder.onstop = async () => {
+                console.log(`[InterviewRoom] ⏹️ Recording stopped. Chunks collected: ${audioChunksRef.current.length}`);
+                
+                // Use the same type we started with
+                const audioBlob = new Blob(audioChunksRef.current, { type: supportedType || "audio/webm" });
+                console.log(`[InterviewRoom] 📄 Final Blob size: ${audioBlob.size} bytes`);
+
+                stream.getTracks().forEach(track => {
+                    track.stop();
+                    console.log(`[InterviewRoom] 🔌 Track stopped: ${track.label}`);
+                });
+
+                if (audioBlob.size > 1000) {
+                    await submitAudio(audioBlob);
+                } else {
+                    console.warn("[InterviewRoom] ⚠️ Audio blob too small. Did you speak?");
+                    setError("Audio recording was too short. Please try again.");
+                }
+            };
+
+            mediaRecorder.onerror = (e) => {
+                console.error("[InterviewRoom] ❌ MediaRecorder Error:", e);
+                setError("Recording error occurred. Please refresh.");
+            };
+
+            waveformSmoothRef.current = Array(VIS_BAR_COUNT).fill(0.06);
+            setAudioWaveform(Array(VIS_BAR_COUNT).fill(0.06));
+
+            mediaRecorder.start(1000); // 1-second timeslices
+            setIsRecording(true);
+            setAnswering(true);
+            setLiveFillers(0);
+            setEmotionHistory([]);
+            startVisualizer(stream);
+
+            const q = questions[currentIdx];
+            setTimeLeft(q?.time_limit || 120);
+            console.log("[InterviewRoom] ⏺️ Recording started successfully");
+        } catch (err) {
+            console.error("[InterviewRoom] ❌ Mic Access Error:", err);
+            setError(`Microphone error: ${err.message || "Access denied"}`);
+        }
+    };
+
+    const submitAudio = async (audioBlob) => {
+        setSubmitting(true);
         try {
             const q = questions[currentIdx];
-            const result = await submitAnswer(sessionId, q.id, null, "Placeholder transcript — Whisper integration in Phase 3");
+            const result = await submitAnswer(sessionId, q.id, audioBlob);
             setCurrentFeedback(result);
             setAnswerSubmitted(true);
-        } catch {
-            setError("Failed to submit answer.");
+        } catch (err) {
+            console.error("Submit Error:", err);
+            setError("Failed to analyze your audio answer.");
         }
         setSubmitting(false);
-    }, [currentIdx, questions, sessionId, stopFrameCapture]);
+    };
+
+    const handleStopRecording = useCallback(() => {
+        if (mediaRecorderRef.current && isRecording) {
+            mediaRecorderRef.current.stop();
+            setIsRecording(false);
+            if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
+        }
+    }, [isRecording]);
 
     const handleNextQuestion = () => {
         if (currentIdx + 1 >= questions.length) {
@@ -303,10 +439,10 @@ const InterviewRoom = () => {
                                 audio={false}
                                 mirrored={true}
                                 screenshotFormat="image/jpeg"
-                                screenshotQuality={0.6}
+                                screenshotQuality={0.8}
                                 videoConstraints={{
-                                    width: 640,
-                                    height: 480,
+                                    width: 1280,
+                                    height: 720,
                                     facingMode: "user",
                                 }}
                                 onUserMedia={() => setWebcamReady(true)}
@@ -363,79 +499,83 @@ const InterviewRoom = () => {
                         </div>
 
                         {/* ─── Live Analysis Panel ─── */}
-                        <div className="ir-live-stats">
-                            <h4 className="stats-title"><BarChart3 size={20} /> Live Analysis</h4>
+                        <div className="ir-live-stats" id="live-stats-card">
+                            <div className="stats-header">
+                                <h3 className="stats-title">
+                                    <Activity size={14} /> Live Analysis
+                                </h3>
+                                <div className="live-pulse">
+                                    <div className="pulse-dot"></div>
+                                    <span>LIVE</span>
+                                </div>
+                            </div>
+
                             <div className="stats-grid">
-                                {/* Confidence gauge */}
-                                <div className="stat-item stat-gauge">
-                                    <span className="stat-label">Confidence</span>
-                                    <div className="gauge-container">
-                                        <svg viewBox="0 0 100 50" className="gauge-svg">
-                                            <path
-                                                d="M 10 50 A 40 40 0 0 1 90 50"
-                                                fill="none"
-                                                stroke="rgba(124,58,237,0.1)"
-                                                strokeWidth="8"
-                                                strokeLinecap="round"
-                                            />
-                                            <motion.path
-                                                d="M 10 50 A 40 40 0 0 1 90 50"
-                                                fill="none"
-                                                stroke={liveConfidence > 70 ? "#22c55e" : liveConfidence > 50 ? "#eab308" : "#ef4444"}
-                                                strokeWidth="8"
-                                                strokeLinecap="round"
-                                                strokeDasharray="125.66"
-                                                animate={{ strokeDashoffset: 125.66 - (125.66 * liveConfidence) / 100 }}
-                                                transition={{ duration: 0.8 }}
-                                            />
-                                        </svg>
-                                        <span className="gauge-value">{liveConfidence}%</span>
+                                {/* Compact Progress Bars for Confidence, Eye Contact, Posture */}
+                                <div className="stat-item">
+                                    <div className="stat-info">
+                                        <span className="stat-label">Confidence</span>
+                                        <span className="stat-pill-value">{liveConfidence}%</span>
+                                    </div>
+                                    <div className="stat-bar-container">
+                                        <motion.div
+                                            className="stat-bar"
+                                            animate={{ width: `${liveConfidence}%` }}
+                                            style={{
+                                                background: liveConfidence > 70 ? "#22c55e" : liveConfidence > 40 ? "#eab308" : "#ef4444",
+                                                height: "100%", borderRadius: "999px"
+                                            }}
+                                            transition={{ duration: 0.5 }}
+                                        />
                                     </div>
                                 </div>
 
-                                {/* Eye contact bar */}
                                 <div className="stat-item">
-                                    <span className="stat-label">Eye Contact</span>
+                                    <div className="stat-info">
+                                        <span className="stat-label">Eye Contact</span>
+                                        <span className="stat-pill-value">{liveEyeContact}%</span>
+                                    </div>
                                     <div className="stat-bar-container">
                                         <motion.div
                                             className="stat-bar"
                                             animate={{ width: `${liveEyeContact}%` }}
                                             style={{
-                                                background: liveEyeContact > 70 ? "#22c55e" : liveEyeContact > 50 ? "#eab308" : "#ef4444",
+                                                background: liveEyeContact > 80 ? "#22c55e" : liveEyeContact > 60 ? "#eab308" : "#ef4444",
+                                                height: "100%", borderRadius: "999px"
                                             }}
                                             transition={{ duration: 0.5 }}
                                         />
                                     </div>
-                                    <span className="stat-value">{liveEyeContact}%</span>
                                 </div>
 
-                                {/* Posture bar */}
                                 <div className="stat-item">
-                                    <span className="stat-label">Posture</span>
+                                    <div className="stat-info">
+                                        <span className="stat-label">Posture</span>
+                                        <span className="stat-pill-value">{livePosture}%</span>
+                                    </div>
                                     <div className="stat-bar-container">
                                         <motion.div
                                             className="stat-bar"
                                             animate={{ width: `${livePosture}%` }}
                                             style={{
-                                                background: livePosture > 70 ? "#22c55e" : livePosture > 50 ? "#eab308" : "#ef4444",
+                                                background: livePosture > 80 ? "#22c55e" : livePosture > 60 ? "#eab308" : "#ef4444",
+                                                height: "100%", borderRadius: "999px"
                                             }}
                                             transition={{ duration: 0.5 }}
                                         />
                                     </div>
-                                    <span className="stat-value">{livePosture}%</span>
                                 </div>
 
-                                {/* Voice stats */}
-                                <div className="stat-item">
-                                    <span className="stat-label">Speech Pace</span>
-                                    <span className="stat-value stat-wpm">{liveWpm} <small>WPM</small></span>
-                                </div>
-
-                                <div className="stat-item">
-                                    <span className="stat-label">Filler Words</span>
-                                    <span className={`stat-value ${liveFillers > 5 ? "stat-warning" : ""}`}>
-                                        {liveFillers}
-                                    </span>
+                                {/* Compact Row for Voice Stats */}
+                                <div className="stat-row-compact">
+                                    <div className="stat-pill">
+                                        <span className="stat-pill-label">PACE</span>
+                                        <span className="stat-pill-value">{liveWpm}</span>
+                                    </div>
+                                    <div className="stat-pill">
+                                        <span className="stat-pill-label">FILLERS</span>
+                                        <span className="stat-pill-value">{liveFillers}</span>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -503,18 +643,35 @@ const InterviewRoom = () => {
                             )}
 
                             {isRecording && (
-                                <motion.button
-                                    className="ir-stop-btn"
-                                    onClick={handleStopRecording}
-                                    whileHover={{ scale: 1.03 }}
-                                    whileTap={{ scale: 0.97 }}
-                                    initial={{ opacity: 0, scale: 0.9 }}
-                                    animate={{ opacity: 1, scale: 1 }}
-                                    id="stop-recording-btn"
-                                >
-                                    <span className="stop-icon"><Square size={16} fill="white" /></span>
-                                    Stop Recording
-                                </motion.button>
+                                <div className="ir-recording-active">
+                                    <div
+                                        className={`ir-visualizer ${isLightMode ? "ir-visualizer--light" : ""}`}
+                                        aria-label="Microphone input level"
+                                    >
+                                        <div className="ir-visualizer-bars">
+                                            {audioWaveform.map((level, i) => (
+                                                <div
+                                                    key={i}
+                                                    className="vis-bar"
+                                                    style={{
+                                                        transform: `scaleY(${0.1 + Math.min(1, level) * 0.9})`,
+                                                    }}
+                                                />
+                                            ))}
+                                        </div>
+                                        <span className="ir-visualizer-caption">Listening…</span>
+                                    </div>
+                                    <motion.button
+                                        className="ir-stop-btn"
+                                        onClick={handleStopRecording}
+                                        whileHover={{ scale: 1.03 }}
+                                        whileTap={{ scale: 0.97 }}
+                                        id="stop-recording-btn"
+                                    >
+                                        <span className="stop-icon"><Square size={16} fill="white" /></span>
+                                        Stop Recording
+                                    </motion.button>
+                                </div>
                             )}
 
                             {submitting && (

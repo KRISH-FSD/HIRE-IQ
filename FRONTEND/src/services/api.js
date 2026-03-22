@@ -25,6 +25,16 @@ api.interceptors.request.use((config) => {
     if (csrfToken) {
         config.headers['X-CSRF-TOKEN'] = csrfToken;
     }
+    // Default Content-Type is application/json. For FormData, axios would otherwise run
+    // transformRequest that JSON-stringifies the form (losing file blobs). Clear the
+    // header so the browser sends multipart/form-data with the correct boundary.
+    if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
+        if (config.headers && typeof config.headers.delete === 'function') {
+            config.headers.delete('Content-Type');
+        } else {
+            delete config.headers['Content-Type'];
+        }
+    }
     return config;
 });
 
