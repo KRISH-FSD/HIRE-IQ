@@ -188,8 +188,10 @@ def start_session():
     feedback_style = data.get("feedback_style", "FAANG")
 
     try:
-        questions = get_questions_for_session(job_role, difficulty, num_questions)
-
+        # Generate the FIRST question dynamically using AI
+        first_q_data = gemini_service.generate_question(job_role, difficulty, "General Introduction & Experience")
+        first_q_text = first_q_data.get("text", f"Tell me about your experience as a {job_role}.")
+        
         session = MockInterview(
             user_id=int(user_id),
             job_role=job_role,
@@ -197,7 +199,7 @@ def start_session():
             num_questions=num_questions,
             feedback_style=feedback_style,
             total_score=0,
-            questions=questions,
+            questions=[first_q_text], # Start with one question
             answers=[],
             feedback=[],
             status="in_progress",
@@ -206,21 +208,17 @@ def start_session():
         db.session.add(session)
         db.session.commit()
 
-        # Save individual question records
-        question_records = []
-        for index, q_text in enumerate(questions):
-            q = InterviewQuestion(
-                session_id=session.id,
-                question_text=q_text,
-                difficulty=difficulty,
-                order_num=index + 1,
-                time_limit_secs=(120 if difficulty.lower() == "easy"
-                                 else 150 if difficulty.lower() == "medium"
-                                 else 180)
-            )
-            db.session.add(q)
-            question_records.append(q)
-
+        # Save the first question record
+        q = InterviewQuestion(
+            session_id=session.id,
+            question_text=first_q_text,
+            difficulty=difficulty,
+            order_num=1,
+            time_limit_secs=(120 if difficulty.lower() == "easy"
+                             else 150 if difficulty.lower() == "medium"
+                             else 180)
+        )
+        db.session.add(q)
         db.session.commit()
 
         return jsonify({
@@ -228,6 +226,7 @@ def start_session():
             "job_role":       job_role,
             "difficulty":     difficulty,
             "feedback_style": feedback_style,
+            "total_questions": num_questions,
             "questions": [
                 {
                     "id":         q.id,
@@ -235,7 +234,6 @@ def start_session():
                     "order":      q.order_num,
                     "time_limit": q.time_limit_secs,
                 }
-                for q in question_records
             ]
         }), 201
 
@@ -408,8 +406,15 @@ def submit_answer():
     try:
         if no_audio:
             # No meaningful transcript — skip AI call and use informative defaults
-            print(f"[SubmitAnswer] ⚠️  Transcript missing or too short — skipping Gemini, using defaults.")
-            ai_analysis = {}
+            print(f"[SubmitAnswer] ⚠️  Transcript missing or too short — skipping Gemini, using zero-scores.")
+            ai_analysis = {
+                "relevance": 0,
+                "depth": 0,
+                "communication": 0,
+                "feedback": "⚠️ No significant speech detected. We couldn't analyze the content or quality of your answer. Please ensure your microphone is working and you speak clearly.",
+                "tips": ["Speak louder or check mic input", "Ensure you address the question fully", "Try recording again"],
+                "hint": "A good answer should be at least 2-3 sentences long."
+            }
         else:
             prompt = f"""
 You are a strict mock interview evaluator. Score the candidate's answer **only** against the QUESTION below — not generic interview advice.
@@ -443,9 +448,9 @@ OUTPUT REQUIREMENTS:
         eval_source = ai_analysis.pop("_evaluation_source", None)
 
         # Extract scores (use `is None` so a legitimate 0 is kept)
-        _def_rel = 65 if no_audio else 70
-        _def_dep = 60 if no_audio else 65
-        _def_com = 70 if no_audio else 75
+        _def_rel = 0 if no_audio else 70
+        _def_dep = 0 if no_audio else 65
+        _def_com = 0 if no_audio else 75
         relevance = (
             ai_analysis["relevance"]
             if "relevance" in ai_analysis and ai_analysis["relevance"] is not None
@@ -528,8 +533,66 @@ OUTPUT REQUIREMENTS:
     db.session.add(answer_data)
     db.session.commit()
 
+    # ── Adaptive Difficulty & Next Question Generation ──
+    next_question_obj = None
+    if len(session.questions) < session.num_questions:
+        try:
+            # Determine next difficulty based on current performance
+            current_diff = session.difficulty
+            diff_levels = ["Easy", "Medium", "Hard"]
+            try:
+                curr_diff_idx = diff_levels.index(current_diff)
+            except ValueError:
+                curr_diff_idx = 1 # Default to Medium
+            
+            next_diff = current_diff
+            if overall > 80 and curr_diff_idx < 2:
+                next_diff = diff_levels[curr_diff_idx + 1]
+                print(f"🚀 [Adaptive] Performance high ({overall}). Scaling up to {next_diff}.")
+            elif overall < 50 and curr_diff_idx > 0:
+                next_diff = diff_levels[curr_diff_idx - 1]
+                print(f"📉 [Adaptive] Performance low ({overall}). Scaling down to {next_diff}.")
+            
+            # Update session for the next turn
+            session.difficulty = next_diff
+            
+            # Rotating topics for variety
+            topics = ["Technical", "Behavioral", "Situational", "Problem Solving", "Collaboration"]
+            topic = topics[len(session.questions) % len(topics)]
+            
+            # Generate next question via AI
+            next_q_data = gemini_service.generate_question(session.job_role, next_diff, topic)
+            next_q_text = next_q_data.get("text", "Describe a time you solved a complex technical problem.")
+            
+            # Update session questions list (JSON field)
+            new_list = list(session.questions)
+            new_list.append(next_q_text)
+            session.questions = new_list
+            
+            # Save new question record to DB
+            new_q = InterviewQuestion(
+                session_id=session.id,
+                question_text=next_q_text,
+                difficulty=next_diff,
+                order_num=len(new_list),
+                time_limit_secs=(120 if next_diff == "Easy" else 150 if next_diff == "Medium" else 180)
+            )
+            db.session.add(new_q)
+            db.session.commit()
+            
+            next_question_obj = {
+                "id": new_q.id,
+                "text": new_q.question_text,
+                "order": new_q.order_num,
+                "difficulty": next_diff,
+                "time_limit": new_q.time_limit_secs
+            }
+        except Exception as adaptive_e:
+            print(f"⚠️ [Adaptive] Question generation failed: {adaptive_e}")
+
     return jsonify({
         "question_id": int(question_id),
+        "next_question": next_question_obj,
         "voice": {
             "transcript":       voice_data.transcript_text,
             "pace_wpm":         voice_data.pace_wpm,

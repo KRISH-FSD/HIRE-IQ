@@ -8,7 +8,8 @@ import {
     Meh, User, Smile, AlertCircle, AlertOctagon,
     Eye, Timer, FileText, Check, AlertTriangle,
     ArrowRight, Trophy, Mic, Square, BarChart3,
-    Target, Activity
+    Target, Activity, TrendingUp, Zap, MessageSquare,
+    Lightbulb, Volume2
 } from "lucide-react";
 import { startSession, submitAnswer, endSession } from "../../services/interviewApi";
 import Navbar from "../../components/Navbar/Navbar";
@@ -59,11 +60,11 @@ const InterviewRoom = () => {
     const [timeLeft, setTimeLeft] = useState(120);
 
     // Live facial analysis (from Socket.IO)
-    const [liveEmotion, setLiveEmotion] = useState("neutral");
-    const [liveConfidence, setLiveConfidence] = useState(75);
-    const [liveEyeContact, setLiveEyeContact] = useState(85);
-    const [livePosture, setLivePosture] = useState(80);
-    const [lookingAtCamera, setLookingAtCamera] = useState(true);
+    const [liveEmotion, setLiveEmotion] = useState("detecting...");
+    const [liveConfidence, setLiveConfidence] = useState(0);
+    const [liveEyeContact, setLiveEyeContact] = useState(0);
+    const [livePosture, setLivePosture] = useState(0);
+    const [lookingAtCamera, setLookingAtCamera] = useState(false);
     const [emotionHistory, setEmotionHistory] = useState([]);
     const [analysisType, setAnalysisType] = useState("connecting...");
 
@@ -330,6 +331,16 @@ const InterviewRoom = () => {
             const q = questions[currentIdx];
             const result = await submitAnswer(sessionId, q.id, audioBlob);
             setCurrentFeedback(result);
+            
+            // If the backend generated a dynamic next question, add it to our list
+            if (result.next_question) {
+                setQuestions(prev => {
+                    const exists = prev.some(existing => existing.id === result.next_question.id);
+                    if (exists) return prev;
+                    return [...prev, result.next_question];
+                });
+            }
+            
             setAnswerSubmitted(true);
         } catch (err) {
             console.error("Submit Error:", err);
@@ -397,25 +408,22 @@ const InterviewRoom = () => {
     // ─── Loading Screen ───
     if (loading) {
         return (
-            <>
-                <Navbar />
-                <div className="ir-page">
-                    {isLightMode ? <Scene3D /> : <BackgroundDecorations />}
+            <div className={`ir-page ${isLightMode ? "light-mode" : ""}`}>
+                <Navbar hideTop={true} />
+                {isLightMode ? <Scene3D /> : <BackgroundDecorations />}
                     <div className="ir-loading">
                         <div className="ir-loading-spinner"></div>
                         <h2>Preparing Your Interview...</h2>
                         <p>Generating questions for {role} ({difficulty})</p>
                     </div>
                 </div>
-            </>
         );
     }
 
     return (
-        <>
-            <Navbar />
-            <div className="ir-page">
-                {isLightMode ? <Scene3D /> : <BackgroundDecorations />}
+        <div className={`ir-page ${isLightMode ? "light-mode" : ""}`}>
+            <Navbar hideTop={true} />
+            {isLightMode ? <Scene3D /> : <BackgroundDecorations />}
 
                 <div className="ir-layout">
                     {/* ═══════ LEFT — Webcam & Live Analysis ═══════ */}
@@ -499,70 +507,69 @@ const InterviewRoom = () => {
                             </div>
 
                             <div className="stats-grid">
-                                {/* Compact Progress Bars for Confidence, Eye Contact, Posture */}
-                                <div className="stat-item">
+                                <div className="stats-category-label">Body Language</div>
+                                
+                                <div className="stat-item modern-stat">
                                     <div className="stat-info">
-                                        <span className="stat-label">Confidence</span>
-                                        <span className="stat-pill-value">{liveConfidence}%</span>
+                                        <span className="stat-label"><User size={12}/> Confidence</span>
+                                        <span className="stat-value-highlight">{liveConfidence}%</span>
                                     </div>
                                     <div className="stat-bar-container">
                                         <motion.div
                                             className="stat-bar"
                                             animate={{ width: `${liveConfidence}%` }}
-                                            style={{
-                                                background: liveConfidence > 70 ? "#22c55e" : liveConfidence > 40 ? "#eab308" : "#ef4444",
-                                                height: "100%", borderRadius: "999px"
-                                            }}
+                                            style={{ background: "linear-gradient(90deg, #3b82f6, #8b5cf6)" }}
                                             transition={{ duration: 0.5 }}
                                         />
                                     </div>
                                 </div>
 
-                                <div className="stat-item">
+                                <div className="stat-item modern-stat">
                                     <div className="stat-info">
-                                        <span className="stat-label">Eye Contact</span>
-                                        <span className="stat-pill-value">{liveEyeContact}%</span>
+                                        <span className="stat-label"><Eye size={12}/> Eye Contact</span>
+                                        <span className="stat-value-highlight">{liveEyeContact}%</span>
                                     </div>
                                     <div className="stat-bar-container">
                                         <motion.div
                                             className="stat-bar"
                                             animate={{ width: `${liveEyeContact}%` }}
-                                            style={{
-                                                background: liveEyeContact > 80 ? "#22c55e" : liveEyeContact > 60 ? "#eab308" : "#ef4444",
-                                                height: "100%", borderRadius: "999px"
-                                            }}
+                                            style={{ background: "linear-gradient(90deg, #10b981, #059669)" }}
                                             transition={{ duration: 0.5 }}
                                         />
                                     </div>
                                 </div>
 
-                                <div className="stat-item">
+                                <div className="stat-item modern-stat">
                                     <div className="stat-info">
-                                        <span className="stat-label">Posture</span>
-                                        <span className="stat-pill-value">{livePosture}%</span>
+                                        <span className="stat-label"><Target size={12}/> Posture</span>
+                                        <span className="stat-value-highlight">{livePosture}%</span>
                                     </div>
                                     <div className="stat-bar-container">
                                         <motion.div
                                             className="stat-bar"
                                             animate={{ width: `${livePosture}%` }}
-                                            style={{
-                                                background: livePosture > 80 ? "#22c55e" : livePosture > 60 ? "#eab308" : "#ef4444",
-                                                height: "100%", borderRadius: "999px"
-                                            }}
+                                            style={{ background: "linear-gradient(90deg, #f59e0b, #d97706)" }}
                                             transition={{ duration: 0.5 }}
                                         />
                                     </div>
                                 </div>
 
-                                {/* Compact Row for Voice Stats */}
+                                <div className="stats-category-label mt-2">Voice & Speech</div>
+                                
                                 <div className="stat-row-compact">
-                                    <div className="stat-pill">
-                                        <span className="stat-pill-label">PACE</span>
-                                        <span className="stat-pill-value">{liveWpm}</span>
+                                    <div className="modern-stat-pill">
+                                        <Activity size={16} className="icon-blue" />
+                                        <div className="pill-content">
+                                            <span className="pill-label">Pace (WPM)</span>
+                                            <span className="pill-value">{liveWpm}</span>
+                                        </div>
                                     </div>
-                                    <div className="stat-pill">
-                                        <span className="stat-pill-label">FILLERS</span>
-                                        <span className="stat-pill-value">{liveFillers}</span>
+                                    <div className="modern-stat-pill">
+                                        <AlertCircle size={16} className="icon-pink" />
+                                        <div className="pill-content">
+                                            <span className="pill-label">Fillers</span>
+                                            <span className="pill-value">{liveFillers}</span>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -574,10 +581,18 @@ const InterviewRoom = () => {
                         {/* Progress bar */}
                         <div className="ir-progress-bar">
                             <div className="progress-info">
-                                <span className="progress-text">
-                                    Question {currentIdx + 1} of {questions.length}
-                                </span>
-                                <span className="progress-role">{role} • {difficulty}</span>
+                                <div className="progress-left-group">
+                                    <span className="progress-text">
+                                        Question {currentIdx + 1} of {numQuestions || questions.length}
+                                    </span>
+                                    <span className="progress-role">{role} • {difficulty}</span>
+                                </div>
+                                
+                                {!ending && (
+                                    <button className="ir-header-end-btn" onClick={handleEndSession} title="Stop interview now">
+                                        End Session Early
+                                    </button>
+                                )}
                             </div>
                             <div className="progress-track">
                                 <motion.div
@@ -657,46 +672,132 @@ const InterviewRoom = () => {
                             )}
                         </div>
 
-                        {/* Feedback card */}
                         <AnimatePresence>
                             {answerSubmitted && currentFeedback && (
                                 <motion.div
-                                    className="ir-feedback-card"
+                                    className="ir-feedback-card detailed"
                                     initial={{ opacity: 0, y: 20 }}
                                     animate={{ opacity: 1, y: 0 }}
                                     exit={{ opacity: 0, y: -20 }}
                                 >
-                                    <h4 className="feedback-title"><FileText size={18} /> Answer Analysis</h4>
-                                    <div className="feedback-scores">
+                                    <div className="feedback-header">
+                                        <h4 className="feedback-title"><BarChart3 size={20} /> Analysis Summary</h4>
+                                        <div className="overall-badge">
+                                            <span className="badge-text">MATCH SCORE</span>
+                                            <motion.span 
+                                                className="badge-score" 
+                                                initial={{ scale: 0, rotate: -20 }} 
+                                                animate={{ scale: 1, rotate: 0 }} 
+                                                transition={{ type: "spring", stiffness: 260, damping: 20, delay: 0.3 }}
+                                            >
+                                                {currentFeedback.answer?.overall_answer_score}
+                                            </motion.span>
+                                        </div>
+                                    </div>
+
+                                    {/* AI Answer Quality */}
+                                    <div className="analysis-section-title"><MessageSquare size={16} /> Content Quality</div>
+                                    <div className="modern-scores-grid">
                                         {[
-                                            { label: "Relevance", val: currentFeedback.answer?.relevance_score },
-                                            { label: "Depth", val: currentFeedback.answer?.depth_score },
-                                            { label: "Communication", val: currentFeedback.answer?.communication_score },
-                                            { label: "Overall", val: currentFeedback.answer?.overall_answer_score, overall: true },
+                                            { label: "Relevance", val: currentFeedback.answer?.relevance_score, color: "#8b5cf6" },
+                                            { label: "Depth", val: currentFeedback.answer?.depth_score, color: "#0ea5e9" },
+                                            { label: "Communication", val: currentFeedback.answer?.communication_score, color: "#ec4899" },
                                         ].map((s) => (
-                                            <div key={s.label} className={`fb-score ${s.overall ? "overall" : ""}`}>
-                                                <span className="fb-label">{s.label}</span>
-                                                <motion.span
-                                                    className="fb-value"
-                                                    initial={{ scale: 0 }}
-                                                    animate={{ scale: 1 }}
-                                                    transition={{ type: "spring", stiffness: 200, delay: 0.1 }}
-                                                >
-                                                    {s.val}
-                                                </motion.span>
+                                            <div key={s.label} className="modern-score-card">
+                                                <div className="score-ring" style={{ background: `conic-gradient(${s.color} ${(s.val || 0)*3.6}deg, rgba(255,255,255,0.1) 0deg)` }}>
+                                                    <span className="score-ring-val">{s.val}</span>
+                                                </div>
+                                                <span className="modern-score-label">{s.label}</span>
                                             </div>
                                         ))}
                                     </div>
-                                    <p className="feedback-text">{currentFeedback.answer?.ai_feedback}</p>
 
-                                    {/* Facial summary for this answer */}
-                                    {currentFeedback.facial && (
-                                        <div className="feedback-facial-summary">
-                                            <span><Smile size={14} /> {currentFeedback.facial.dominant_emotion}</span>
-                                            <span><Target size={14} /> Confidence: {currentFeedback.facial.confidence_score}%</span>
-                                            <span><Eye size={14} /> Eye Contact: {currentFeedback.facial.eye_contact_score}%</span>
+                                    {/* AI Insights & Feedback */}
+                                    <div className="ai-feedback-box">
+                                        <p className="ai-feedback-text">{currentFeedback.answer?.ai_feedback}</p>
+                                        
+                                        {currentFeedback.answer?.ideal_answer_hint && (
+                                            <div className="ai-hint-box">
+                                                <Lightbulb size={16} className="hint-icon" />
+                                                <div className="hint-content">
+                                                    <strong>Ideal Approach:</strong> {currentFeedback.answer.ideal_answer_hint}
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {/* Actionable Tips */}
+                                    {currentFeedback.answer?.improvement_tips?.length > 0 && (
+                                        <div className="improvement-tips-container">
+                                            <div className="analysis-section-title"><TrendingUp size={16} /> Actionable Tips</div>
+                                            <ul className="improvement-tips-list">
+                                                {currentFeedback.answer.improvement_tips.map((tip, idx) => (
+                                                    <motion.li key={idx} initial={{opacity:0, x:-10}} animate={{opacity:1, x:0}} transition={{delay: idx*0.1}}>
+                                                        <Zap size={14} className="tip-icon" /> {tip}
+                                                    </motion.li>
+                                                ))}
+                                            </ul>
                                         </div>
                                     )}
+
+                                    {/* Deep Metrics Multi-column */}
+                                    <div className="deep-metrics-container">
+                                        {/* Voice Column */}
+                                        <div className="metrics-col">
+                                            <div className="analysis-section-title"><Volume2 size={16} /> Voice Analysis</div>
+                                            {currentFeedback.voice ? (
+                                                <div className="metrics-list">
+                                                    <div className="metric-row">
+                                                        <span className="metric-name">Pace (WPM)</span>
+                                                        <span className="metric-val text-blue">{currentFeedback.voice.pace_wpm}</span>
+                                                    </div>
+                                                    <div className="metric-row">
+                                                        <span className="metric-name">Avg Pitch</span>
+                                                        <span className="metric-val">{currentFeedback.voice.pitch_avg?.toFixed(1) || 0} Hz</span>
+                                                    </div>
+                                                    <div className="metric-row">
+                                                        <span className="metric-name">Fillers</span>
+                                                        <span className={`metric-val ${currentFeedback.voice.filler_word_count > 3 ? "text-warn" : "text-good"}`}>
+                                                            {currentFeedback.voice.filler_word_count}
+                                                        </span>
+                                                    </div>
+                                                    <div className="metric-row">
+                                                        <span className="metric-name">Clarity Score</span>
+                                                        <span className="metric-val">{currentFeedback.voice.clarity_score}/100</span>
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <div className="no-data">No voice data captured</div>
+                                            )}
+                                        </div>
+
+                                        {/* Body Language Column */}
+                                        <div className="metrics-col">
+                                            <div className="analysis-section-title"><Target size={16} /> Body Language</div>
+                                            {currentFeedback.facial ? (
+                                                <div className="metrics-list">
+                                                    <div className="metric-row">
+                                                        <span className="metric-name">Emotion</span>
+                                                        <span className="metric-val capitalize">{currentFeedback.facial.dominant_emotion}</span>
+                                                    </div>
+                                                    <div className="metric-row">
+                                                        <span className="metric-name">Confidence</span>
+                                                        <span className="metric-val text-green">{currentFeedback.facial.confidence_score}%</span>
+                                                    </div>
+                                                    <div className="metric-row">
+                                                        <span className="metric-name">Eye Contact</span>
+                                                        <span className="metric-val">{currentFeedback.facial.eye_contact_score}%</span>
+                                                    </div>
+                                                    <div className="metric-row">
+                                                        <span className="metric-name">Posture</span>
+                                                        <span className="metric-val">{currentFeedback.facial.posture_score}%</span>
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <div className="no-data">No camera data captured</div>
+                                            )}
+                                        </div>
+                                    </div>
 
                                     <div className="ir-next-actions">
                                         {currentIdx + 1 < questions.length ? (
@@ -717,13 +818,6 @@ const InterviewRoom = () => {
                                 </motion.div>
                             )}
                         </AnimatePresence>
-
-                        {/* End session early */}
-                        {!ending && (
-                            <button className="ir-end-early" onClick={handleEndSession} id="end-session-btn">
-                                End Interview Early
-                            </button>
-                        )}
                     </div>
                 </div>
 
@@ -738,7 +832,6 @@ const InterviewRoom = () => {
                     </div>
                 )}
             </div>
-        </>
     );
 };
 

@@ -143,9 +143,38 @@ class GeminiService:
             analysis["_evaluation_source"] = "gemini"
             return analysis
 
-        # All models failed
+        # All models failed — using defaults.
         print("❌ [GeminiService] All Gemini models failed — using defaults.")
         return self._get_default_analysis()
+
+    def generate_question(self, role: str, difficulty: str, topic: str = "Technical") -> dict:
+        """
+        Generate a single interview question dynamically based on role and difficulty.
+        """
+        if not self.api_key:
+            return {"text": f"Tell me about your experience as a {role}.", "topic": "General"}
+
+        full_prompt = (
+            f"Generate a single, unique, and professional interview question for a {role} candidate.\n"
+            f"Difficulty Level: {difficulty}\n"
+            f"Focus Area: {topic}\n\n"
+            "Return ONLY a JSON object with these keys:\n"
+            '  "text" (the question string),\n'
+            '  "topic" (one word topic like Technical, Behavioral, Situational).'
+        )
+
+        for version, model in GEMINI_MODELS:
+            data = self._post_to_model(version, model, full_prompt, json_mode=True)
+            if data is None: continue
+            try:
+                text = data["candidates"][0]["content"]["parts"][0]["text"]
+                result = _extract_json_object(text)
+                if result and "text" in result:
+                    return result
+            except:
+                continue
+
+        return {"text": f"How do you handle complex challenges in a {role} role?", "topic": "Behavioral"}
 
     def _get_default_analysis(self) -> dict:
         return {
