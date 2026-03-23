@@ -4,6 +4,7 @@ import re
 import requests
 from json import JSONDecoder
 from dotenv import load_dotenv
+from tenacity import retry, wait_exponential, stop_after_attempt
 
 load_dotenv()
 
@@ -45,14 +46,28 @@ def _extract_json_object(text: str) -> dict | None:
 
 class GeminiService:
     def __init__(self):
-        self.api_key = os.getenv("GEMINI_API_KEY")
+        self.api_key = os.getenv("GEMINI_API_KEY_MOCK", os.getenv("GEMINI_API_KEY"))
+
+    @retry(wait=wait_exponential(multiplier=2, min=2, max=10), stop=stop_after_attempt(4))
+    def _execute_request(self, url, payload):
+        """Execute request with tenacity exponential backoff for 429 limits."""
+        response = requests.post(
+            url,
+            headers={"Content-Type": "application/json"},
+            json=payload,
+            timeout=90,
+        )
+        if response.status_code == 429:
+            print("  ⛔ HTTP 429 Rate limit hit! Tenacity backing off and retrying...")
+            raise Exception("429 Too Many Requests")
+        return response
 
     def _post_to_model(
         self, version: str, model: str, full_prompt: str, *, json_mode: bool = True
-    ) -> dict | None:
+    ) -> tuple[dict | None, int | None]:
         """
-        Attempt to call a specific Gemini model version via REST.
-        Returns the raw API JSON on success, None on failure.
+        Call Gemini REST API.
+        Returns (response_json, None) on success, (None, http_status) on failure.
         """
         url = (
             f"https://generativelanguage.googleapis.com/{version}"
@@ -70,14 +85,9 @@ class GeminiService:
             "generationConfig": gen_cfg,
         }
         try:
-            response = requests.post(
-                url,
-                headers={"Content-Type": "application/json"},
-                json=payload,
-                timeout=90,
-            )
+            response = self._execute_request(url, payload)
             if response.status_code == 200:
-                return response.json()
+                return response.json(), None
             if json_mode and response.status_code == 400:
                 print(f"  ⚠️  [{version}/{model}] JSON mode not accepted, retrying without.")
                 return self._post_to_model(version, model, full_prompt, json_mode=False)
@@ -85,10 +95,12 @@ class GeminiService:
                 f"  ⚠️  [{version}/{model}] HTTP {response.status_code}: "
                 f"{response.text[:200]}"
             )
-            return None
+            return None, response.status_code
         except Exception as e:
             print(f"  ⚠️  [{version}/{model}] Request exception: {e}")
-            return None
+            if "429" in str(e):
+                return None, 429
+            return None, None
 
     def analyze_answer(self, prompt: str) -> dict:
         """
@@ -112,8 +124,14 @@ class GeminiService:
 
         for version, model in GEMINI_MODELS:
             print(f"  → Trying {version}/{model} ...")
-            data = self._post_to_model(version, model, full_prompt, json_mode=True)
+            data, http_err = self._post_to_model(version, model, full_prompt, json_mode=True)
             if data is None:
+                if http_err == 429:
+                    print(
+                        "  ⛔ [GeminiService] HTTP 429 — project quota exceeded. "
+                        "Skipping other models (same quota)."
+                    )
+                    break
                 continue
 
             try:
@@ -164,14 +182,21 @@ class GeminiService:
         )
 
         for version, model in GEMINI_MODELS:
-            data = self._post_to_model(version, model, full_prompt, json_mode=True)
-            if data is None: continue
+            data, http_err = self._post_to_model(version, model, full_prompt, json_mode=True)
+            if data is None:
+                if http_err == 429:
+                    print(
+                        "  ⛔ [GeminiService] HTTP 429 on generate_question — quota exceeded; "
+                        "using fallback question text."
+                    )
+                    break
+                continue
             try:
                 text = data["candidates"][0]["content"]["parts"][0]["text"]
                 result = _extract_json_object(text)
                 if result and "text" in result:
                     return result
-            except:
+            except Exception:
                 continue
 
         return {"text": f"How do you handle complex challenges in a {role} role?", "topic": "Behavioral"}

@@ -119,7 +119,7 @@ class FacialAnalyzer:
                 return {
                     "dominant_emotion": "neutral",
                     "raw_emotion": "no_face",
-                    "confidence": 20.0,
+                    "confidence": 0.0,
                     "emotion_scores": {},
                     "status": "real",
                 }
@@ -252,8 +252,8 @@ class FacialAnalyzer:
             result = self.pose_landmarker.detect(mp_image)
 
             if not result.pose_landmarks or len(result.pose_landmarks) == 0:
-                return {"posture_score": 50.0, "shoulder_alignment": 50.0,
-                        "head_position": 50.0, "status": "real"}
+                return {"posture_score": 0.0, "shoulder_alignment": 0.0,
+                        "head_position": 0.0, "status": "real"}
 
             lm = result.pose_landmarks[0]
             left_shoulder  = lm[11]
@@ -341,17 +341,17 @@ class FacialAnalyzer:
 
     def _simulated_eye_contact(self):
         return {
-            "eye_contact_score": round(random.uniform(65, 98), 1),
-            "gaze_ratio":        round(random.uniform(0.35, 0.65), 3),
-            "looking_at_camera": random.random() > 0.2,
+            "eye_contact_score": 0.0,
+            "gaze_ratio":        0.5,
+            "looking_at_camera": False,
             "status":            "simulated",
         }
 
     def _simulated_posture(self):
         return {
-            "posture_score":      round(random.uniform(60, 95), 1),
-            "shoulder_alignment": round(random.uniform(70, 98), 1),
-            "head_position":      round(random.uniform(65, 95), 1),
+            "posture_score":      0.0,
+            "shoulder_alignment": 0.0,
+            "head_position":      0.0,
             "status":             "simulated",
         }
 

@@ -371,8 +371,8 @@ def handle_frame(data):
     if not frame_base64:
         emit("emotion_result", {
             "session_id": session_id, "emotion": "neutral",
-            "confidence": 50.0, "eye_contact": 70.0,
-            "posture_score": 70.0, "error": "No frame data received"
+            "confidence": 0.0, "eye_contact": 0.0,
+            "posture_score": 0.0, "error": "No frame data received"
         })
         return
 
@@ -384,9 +384,9 @@ def handle_frame(data):
             session_analytics_cache[session_id] = []
         
         session_analytics_cache[session_id].append({
-            "confidence": analysis.get("confidence", 50.0),
-            "eye_contact": analysis.get("eye_contact", 70.0),
-            "posture": analysis.get("posture_score", 70.0),
+            "confidence": analysis.get("confidence", 0.0),
+            "eye_contact": analysis.get("eye_contact", 0.0),
+            "posture": analysis.get("posture_score", 0.0),
             "emotion": analysis.get("emotion", "neutral")
         })
 
@@ -394,10 +394,10 @@ def handle_frame(data):
         "session_id":      session_id,
         "emotion":         analysis.get("emotion", "neutral"),
         "raw_emotion":     analysis.get("raw_emotion", "neutral"),
-        "confidence":      analysis.get("confidence", 50.0),
-        "eye_contact":     analysis.get("eye_contact", 70.0),
+        "confidence":      analysis.get("confidence", 0.0),
+        "eye_contact":     analysis.get("eye_contact", 0.0),
         "looking_at_camera": analysis.get("looking_at_camera", True),
-        "posture_score":   analysis.get("posture_score", 70.0),
+        "posture_score":   analysis.get("posture_score", 0.0),
         "emotion_scores":  analysis.get("emotion_scores", {}),
         "analysis_type":   analysis.get("analysis_type", "simulated"),
     })

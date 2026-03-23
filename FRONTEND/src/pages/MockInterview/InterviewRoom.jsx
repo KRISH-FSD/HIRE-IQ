@@ -39,6 +39,7 @@ const InterviewRoom = () => {
     const analyserRef = useRef(null);
     const animationFrameRef = useRef(null);
     const waveformSmoothRef = useRef(null);
+    const isInitializedRef = useRef(false);
 
     const VIS_BAR_COUNT = 12;
 
@@ -67,6 +68,19 @@ const InterviewRoom = () => {
     const [lookingAtCamera, setLookingAtCamera] = useState(false);
     const [emotionHistory, setEmotionHistory] = useState([]);
     const [analysisType, setAnalysisType] = useState("connecting...");
+    const [analysisMessage, setAnalysisMessage] = useState("Analyzing your answer...");
+
+    // Staged loading messages for better interactivity
+    const analysisStages = [
+        "Capturing last frames...",
+        "Transcribing your audio...",
+        "Running Whisper AI model...",
+        "Gemini evaluating semantics...",
+        "Analyzing body language...",
+        "Computing match scores...",
+        "Finalizing feedback...",
+        "Almost there..."
+    ];
 
     // Live voice stats (placeholder for Phase 3)
     const [liveWpm, setLiveWpm] = useState(0);
@@ -145,6 +159,9 @@ const InterviewRoom = () => {
         }
 
         const init = async () => {
+            if (isInitializedRef.current) return;
+            isInitializedRef.current = true;
+
             try {
                 const data = await startSession(role, difficulty, numQuestions, feedbackStyle);
                 setSessionId(data.session_id);
@@ -193,13 +210,14 @@ const InterviewRoom = () => {
         return () => stopFrameCapture();
     }, [isRecording, webcamReady, startFrameCapture, stopFrameCapture]);
 
-    // ─── Timer ───
+    // ─── Timer Logic ───
     useEffect(() => {
+        let timer;
         if (isRecording && timeLeft > 0) {
-            timerRef.current = setInterval(() => {
+            timer = setInterval(() => {
                 setTimeLeft((prev) => {
                     if (prev <= 1) {
-                        clearInterval(timerRef.current);
+                        clearInterval(timer);
                         handleStopRecording();
                         return 0;
                     }
@@ -207,8 +225,24 @@ const InterviewRoom = () => {
                 });
             }, 1000);
         }
-        return () => clearInterval(timerRef.current);
-    }, [isRecording]);
+        return () => clearInterval(timer);
+    }, [isRecording, timeLeft]);
+
+    // Sequence analysis messages while submitting (Interactive Feedback)
+    useEffect(() => {
+        let msgInterval;
+        if (submitting) {
+            let step = 0;
+            setAnalysisMessage(analysisStages[0]);
+            msgInterval = setInterval(() => {
+                step = (step + 1) % (analysisStages.length);
+                setAnalysisMessage(analysisStages[step]);
+            }, 2500);
+        }
+        return () => {
+            if (msgInterval) clearInterval(msgInterval);
+        };
+    }, [submitting, analysisStages]);
 
     // ─── Record Controls ───
     const startVisualizer = (stream) => {
@@ -581,6 +615,7 @@ const InterviewRoom = () => {
                         {/* Progress bar */}
                         <div className="ir-progress-bar">
                             <div className="progress-info">
+                            <div className="progress-info">
                                 <div className="progress-left-group">
                                     <span className="progress-text">
                                         Question {currentIdx + 1} of {numQuestions || questions.length}
@@ -593,6 +628,7 @@ const InterviewRoom = () => {
                                         End Session Early
                                     </button>
                                 )}
+                            </div>
                             </div>
                             <div className="progress-track">
                                 <motion.div
@@ -665,10 +701,52 @@ const InterviewRoom = () => {
                             )}
 
                             {submitting && (
-                                <div className="ir-submitting">
-                                    <div className="ir-loading-spinner small"></div>
-                                    <span>Analyzing your answer...</span>
-                                </div>
+                                <motion.div 
+                                    className="ir-interactive-loader"
+                                    initial={{ opacity: 0, scale: 0.9 }}
+                                    animate={{ opacity: 1, scale: 1 }}
+                                    exit={{ opacity: 0, scale: 1.1 }}
+                                >
+                                    <div className="loader-visual">
+                                        <div className="loader-ring"></div>
+                                        <div className="loader-ring outer"></div>
+                                        <motion.div 
+                                            className="loader-core"
+                                            animate={{ 
+                                                scale: [1, 1.2, 1],
+                                                boxShadow: [
+                                                    "0 0 20px rgba(124, 58, 237, 0.3)",
+                                                    "0 0 40px rgba(124, 58, 237, 0.6)",
+                                                    "0 0 20px rgba(124, 58, 237, 0.3)"
+                                                ]
+                                            }}
+                                            transition={{ duration: 2, repeat: Infinity }}
+                                        >
+                                            <Zap size={24} fill="#8b5cf6" color="#8b5cf6" />
+                                        </motion.div>
+                                    </div>
+                                    <div className="loader-info">
+                                        <AnimatePresence mode="wait">
+                                            <motion.span 
+                                                key={analysisMessage}
+                                                className="loader-text"
+                                                initial={{ opacity: 0, y: 10 }}
+                                                animate={{ opacity: 1, y: 0 }}
+                                                exit={{ opacity: 0, y: -10 }}
+                                                transition={{ duration: 0.3 }}
+                                            >
+                                                {analysisMessage}
+                                            </motion.span>
+                                        </AnimatePresence>
+                                        <div className="loader-progress-track">
+                                            <motion.div 
+                                                className="loader-progress-bar"
+                                                animate={{ width: "100%" }}
+                                                transition={{ duration: 15, ease: "linear" }}
+                                            />
+                                        </div>
+                                    </div>
+                                </motion.div>
                             )}
                         </div>
 

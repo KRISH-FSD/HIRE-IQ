@@ -10,16 +10,30 @@ load_dotenv()
 import google.generativeai as genai
 
 # ── Configure Gemini ──────────────────────────────────────────────
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY_ROADMAP", os.getenv("GEMINI_API_KEY", ""))
 genai.configure(api_key=GEMINI_API_KEY)
 
-# Simple in-memory cache
+# Simple persistent JSON cache
+CACHE_FILE = os.path.join(os.path.dirname(__file__), 'roadmap_cache.json')
 _cache = {}
 
+if os.path.exists(CACHE_FILE):
+    try:
+        with open(CACHE_FILE, 'r') as f:
+            _cache = json.load(f)
+    except Exception:
+        pass
+
+def _save_cache():
+    try:
+        with open(CACHE_FILE, 'w') as f:
+            json.dump(_cache, f)
+    except Exception:
+        pass
 
 def _cache_key(data: dict) -> str:
-    raw = json.dumps(data, sort_keys=True)
-    return hashlib.md5(raw.encode()).hexdigest()
+    # Key entirely on context instead of all exact inputs for better caching efficiency
+    return data.get('target_role', 'Software Developer').lower().replace(' ', '-')
 
 
 SYSTEM_PROMPT = """You are an expert AI Career Advisor. Given user details, return a comprehensive career roadmap as **valid JSON only** (no markdown, no backticks, no extra text).
@@ -129,7 +143,7 @@ Preferred Tech Stack: {user_input.get('tech_stack', 'Not specified')}
     
     # Reload key and configure with explicit API version
     load_dotenv()
-    current_key = os.getenv("GEMINI_API_KEY", "")
+    current_key = os.getenv("GEMINI_API_KEY_ROADMAP", os.getenv("GEMINI_API_KEY", ""))
     genai.configure(api_key=current_key)
 
     # Dynamically find the best available model for this API key
@@ -204,8 +218,9 @@ Preferred Tech Stack: {user_input.get('tech_stack', 'Not specified')}
         print(f"--- RAW RESPONSE START ---\n{raw_text}\n--- RAW RESPONSE END ---")
         raise parse_err
 
-    # Cache the result
+    # Cache the result and save to disk
     _cache[key] = result
+    _save_cache()
     return result
 
 

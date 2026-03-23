@@ -17,6 +17,8 @@ class Config:
 
     # ── Google Gemini API ─────────────────────────────────────
     GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
+    GEMINI_API_KEY_MOCK = os.environ.get("GEMINI_API_KEY_MOCK", GEMINI_API_KEY)
+    GEMINI_API_KEY_ROADMAP = os.environ.get("GEMINI_API_KEY_ROADMAP", GEMINI_API_KEY)
 
     # ── xAI Grok API ─────────────────────────────────────────
     GROK_API_KEY = os.environ.get("GROK_API_KEY", "")

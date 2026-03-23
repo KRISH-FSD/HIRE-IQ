@@ -609,52 +609,40 @@ class FakeJobService:
     #  Live Company Footprint Verification
     # ═════════════════════════════════════════════════════════════
     def _check_company_api(self, company_name, domains, text):
-        """Verify company legitimacy using web presence checks."""
+        """Verify company legitimacy using web presence and DNS checks."""
         if not company_name:
             return []
 
         out = []
-        company_lower = company_name.lower().strip()
+        import dns.resolver
 
-        # 1. Check if company has any web presence via search
-        has_website = False
-        try:
-            search_url = f"https://autocomplete.clearbit.com/v1/companies/suggest?query={requests.utils.quote(company_lower)}"
-            resp = requests.get(search_url, timeout=8)
-            if resp.status_code == 200:
-                companies = resp.json()
-                if companies and len(companies) > 0:
-                    has_website = True
-                    clearbit_domain = companies[0].get("domain", "")
+        # 1. Check if email domains have valid mail routing (MX) or A records
+        email_domains = set()
+        for m in re.finditer(r'[\w.\-+]+@([\w.\-]+\.[a-z]{2,})', text, re.I):
+            email_domains.add(m.group(1).lower())
 
-                    # Check if email domain in posting matches company domain
-                    email_domains = set()
-                    for m in re.finditer(r'[\w.\-+]+@([\w.\-]+\.[a-z]{2,})', text, re.I):
-                        email_domains.add(m.group(1).lower())
+        non_personal = email_domains - PERSONAL_DOMAINS
+        all_domains_to_check = set(domains) | non_personal
 
-                    non_personal = email_domains - PERSONAL_DOMAINS
-                    if non_personal and clearbit_domain:
-                        for ed in non_personal:
-                            if clearbit_domain not in ed and ed not in clearbit_domain:
-                                out.append({
-                                    "flag": f"Email domain mismatch: @{ed} ≠ {clearbit_domain}",
-                                    "severity": "high",
-                                    "category": "Company Verification",
-                                    "evidence": f"The company '{company_name}' is associated with "
-                                                f"{clearbit_domain}, but the posting uses @{ed}. "
-                                                f"Legitimate companies use their official domain.",
-                                })
-                else:
-                    # No results from Clearbit — company may not exist
+        for domain in list(all_domains_to_check)[:5]:
+            if domain in PERSONAL_DOMAINS or domain in INFRA_DOMAINS:
+                continue
+            
+            try:
+                # Check for MX records (crucial for actual corporate emails)
+                dns.resolver.resolve(domain, 'MX', lifetime=4)
+            except Exception:
+                # Fallback to A record if MX is totally missing
+                try:
+                    dns.resolver.resolve(domain, 'A', lifetime=4)
+                except Exception:
                     out.append({
-                        "flag": f"Company not found in business databases: {company_name}",
-                        "severity": "medium",
+                        "flag": f"Invalid or dead routing for domain: {domain}",
+                        "severity": "high",
                         "category": "Company Verification",
-                        "evidence": f"'{company_name}' returned zero results in company databases. "
-                                    f"Could be a very small business, or a fabricated company name.",
+                        "evidence": f"The domain '{domain}' has no valid DNS or Mail records. "
+                                    f"A legitimate company offering jobs must have a resolvable web or email server.",
                     })
-        except Exception:
-            pass  # API unreachable — skip this check
 
         # 2. Check company website accessibility
         if domains:
