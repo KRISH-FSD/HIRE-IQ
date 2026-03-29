@@ -93,13 +93,15 @@ export default function AuthPage() {
         setTimeout(() => setFormVisible(true), 100);
     }, []);
 
+    // BUG-06 FIX: Removed nested setTimeout(10000) inside setInterval(10000)
+    // Previously doubled the effective interval to 20s and leaked timers on unmount.
     useEffect(() => {
         const timer = setInterval(() => {
             setFadeIn(false);
             setTimeout(() => {
                 setQuoteIdx((i) => (i + 1) % QUOTES.length);
                 setFadeIn(true);
-            }, 10000);
+            }, 400); // short fade-out → swap → fade-in
         }, 10000);
         return () => clearInterval(timer);
     }, []);
@@ -124,12 +126,19 @@ export default function AuthPage() {
     const validate = () => {
         if (!formData.email.trim()) return "Email is required";
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) return "Enter a valid email address";
-        
+
         if (!showOtpStep) {
             if (!formData.password) return "Password is required";
             if (formData.password.length < 8) return "Password must be at least 8 characters";
 
             if (!isLogin) {
+                // Match backend complexity rules exactly — catch errors BEFORE OTP is sent
+                if (!/[A-Z]/.test(formData.password)) return "Password must contain an uppercase letter";
+                if (!/[a-z]/.test(formData.password)) return "Password must contain a lowercase letter";
+                if (!/\d/.test(formData.password)) return "Password must contain a digit";
+                if (!/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(formData.password))
+                    return "Password must contain a special character";
+
                 if (!formData.first_name.trim()) return "First name is required";
                 if (!formData.last_name.trim()) return "Last name is required";
                 if (!formData.username.trim()) return "Username is required";

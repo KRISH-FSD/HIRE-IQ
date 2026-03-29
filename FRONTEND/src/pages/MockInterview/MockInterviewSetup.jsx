@@ -6,7 +6,8 @@ import {
     Sparkles, Target, Brain, Video, BarChart4, ClipboardList, 
     Settings, Rocket, Building2, Library, TrendingUp, 
     ListOrdered, MessageSquare, Lock, CheckCircle2, Camera, 
-    Mic, Search, ArrowRight, Code, Circle, Smile, Eye, ChevronDown
+    Mic, Search, ArrowRight, Code, Circle, Smile, Eye, ChevronDown,
+    Server, Cloud, Shield, Smartphone, Bug
 } from "lucide-react";
 import Navbar from "../../components/Navbar/Navbar";
 import Footer from "../../components/Footer/Footer";
@@ -17,10 +18,19 @@ import "./MockInterviewSetup.css";
 import GlassDropdown from "../../components/GlassDropdown/GlassDropdown";
 
 const ROLES = [
-    { value: "Software Engineer", icon: <Code size={20} />, desc: "DSA, System Design, Coding" },
-    { value: "Data Scientist", icon: <BarChart4 size={20} />, desc: "ML, Statistics, Python" },
-    { value: "Product Manager", icon: <ClipboardList size={20} />, desc: "Strategy, Metrics, Leadership" },
-    { value: "DevOps Engineer", icon: <Settings size={20} />, desc: "CI/CD, Cloud, Infrastructure" },
+    { value: "Software Engineer", icon: <Code size={20} />, desc: "DSA, System Design" },
+    { value: "Frontend Developer", icon: <Code size={20} />, desc: "React, UI/UX, Web" },
+    { value: "Backend Developer", icon: <Settings size={20} />, desc: "APIs, Databases, Node" },
+    { value: "Full Stack Developer", icon: <Code size={20} />, desc: "End-to-End mastery" },
+    { value: "Data Scientist", icon: <BarChart4 size={20} />, desc: "ML, Statistics, Big Data" },
+    { value: "Machine Learning Engineer", icon: <Brain size={20} />, desc: "Deep Learning, AI" },
+    { value: "DevOps Engineer", icon: <Settings size={20} />, desc: "CI/CD, Kubernetes" },
+    { value: "Cloud Architect", icon: <Cloud size={20} />, desc: "AWS, Azure, Scalability" },
+    { value: "Cybersecurity Analyst", icon: <Shield size={20} />, desc: "Security, Audits, Networks" },
+    { value: "Product Manager", icon: <ClipboardList size={20} />, desc: "Strategy, Roadmaps" },
+    { value: "UI/UX Designer", icon: <Eye size={20} />, desc: "Prototyping, User Research" },
+    { value: "Mobile Developer", icon: <Smartphone size={20} />, desc: "iOS, Android, React Native" },
+    { value: "QA Engineer", icon: <Bug size={20} />, desc: "Testing, Automation" }
 ];
 
 const DIFFICULTIES = [

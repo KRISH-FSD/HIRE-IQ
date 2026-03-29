@@ -12,10 +12,16 @@ from extensions import limiter
 from services.email_service import send_otp_email
 import re
 import random
+import hashlib
 from google.oauth2 import id_token
 from google.auth.transport import requests as google_requests
 from flask import current_app, Blueprint, request, jsonify, make_response
 from datetime import datetime, timezone, timedelta
+
+
+def _hash_otp(otp_code: str) -> str:
+    """SHA-256 hash of OTP for safe DB storage (BUG-08 fix)."""
+    return hashlib.sha256(otp_code.encode()).hexdigest()
 
 auth_bp = Blueprint("auth", __name__)
 bcrypt = Bcrypt()
@@ -104,24 +110,27 @@ def request_otp():
 
     # Generate 6-digit code
     otp_code = str(random.randint(100000, 999999))
-    
+
+    # BUG-08 FIX: Store a SHA-256 hash, never plaintext
+    otp_hash = _hash_otp(otp_code)
+
     # Store in DB (Clean up old ones first for this email)
     OTPRecord.query.filter_by(email=email, purpose="registration").delete()
-    
+
     new_otp = OTPRecord(
         email=email,
-        otp_code=otp_code,
+        otp_code=otp_hash,   # store hash, not raw code
         purpose="registration",
         expires_at=datetime.utcnow() + timedelta(minutes=10)
     )
-    
+
     try:
         db.session.add(new_otp)
         db.session.commit()
-        
-        # Send email (Log to console in dev)
+
+        # Send the real OTP code to the user's email (never the hash)
         send_otp_email(email, otp_code)
-        
+
         return jsonify({"message": "Verification code sent to your email"}), 200
     except Exception as e:
         db.session.rollback()
@@ -157,9 +166,10 @@ def register():
     if User.query.filter_by(username=username).first():
         return jsonify({"message": "Username is already taken"}), 409
 
-    # 2. Verify OTP
-    otp_record = OTPRecord.query.filter_by(email=email, otp_code=otp_provided, purpose="registration").first()
-    
+    # 2. Verify OTP — compare against stored hash (BUG-08 fix)
+    otp_hash_provided = _hash_otp(otp_provided)
+    otp_record = OTPRecord.query.filter_by(email=email, otp_code=otp_hash_provided, purpose="registration").first()
+
     if not otp_record:
         return jsonify({"message": "Invalid verification code"}), 400
     
@@ -217,7 +227,7 @@ def login():
             # Create both access and refresh tokens
             access_token = create_access_token(identity=str(user.id))
             refresh_token = create_refresh_token(identity=str(user.id))
-            
+
             # Use cookies for security
             resp = jsonify({
                 "message": "Login successful",
@@ -230,6 +240,9 @@ def login():
             set_access_cookies(resp, access_token)
             set_refresh_cookies(resp, refresh_token)
             return resp, 200
+
+        # BUG-02 FIX: Explicit rejection — previously fell through silently with no response
+        return jsonify({"message": "Invalid email or password"}), 401
 
     except Exception as e:
         return jsonify({"message": f"Login failed: {str(e)}"}), 500

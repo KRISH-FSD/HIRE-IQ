@@ -6,7 +6,6 @@ os.environ['EVENTLET_NO_GREENDNS'] = 'yes'
 import eventlet
 eventlet.monkey_patch()
 
-import os
 from dotenv import load_dotenv
 load_dotenv()
 
@@ -378,12 +377,13 @@ def handle_frame(data):
 
     analysis = facial_analyzer.analyze_frame(frame_base64)
 
-    # Cache the results for this session/question
-    if session_id:
-        if session_id not in session_analytics_cache:
-            session_analytics_cache[session_id] = []
-        
-        session_analytics_cache[session_id].append({
+    # BUG-03 FIX: Normalize to int so the key matches submit_answer which uses int(session_id)
+    session_key = int(session_id) if session_id is not None else None
+    if session_key is not None:
+        if session_key not in session_analytics_cache:
+            session_analytics_cache[session_key] = []
+
+        session_analytics_cache[session_key].append({
             "confidence": analysis.get("confidence", 0.0),
             "eye_contact": analysis.get("eye_contact", 0.0),
             "posture": analysis.get("posture_score", 0.0),

@@ -26,115 +26,20 @@ def log_step(step_name):
 #  QUESTION BANK
 # ══════════════════════════════════════════════════════════════════
 
-QUESTION_BANK = {
-    "Software Engineer": {
-        "easy": [
-            "Tell me about yourself and your background in software development.",
-            "What programming languages are you most comfortable with?",
-            "Describe a project you're proud of and your role in it.",
-            "How do you approach debugging a difficult bug?",
-            "What is the difference between a stack and a queue?",
-            "Explain what REST APIs are and why they're used.",
-            "How do you stay updated with new technologies?",
-            "What is version control and why is it important?",
-            "Describe your experience with databases.",
-            "What does 'clean code' mean to you?",
-        ],
-        "medium": [
-            "Explain the difference between SQL and NoSQL databases with use cases.",
-            "How would you design a URL shortening service?",
-            "Describe a time you had to optimize application performance.",
-            "Explain microservices architecture and when you'd use it.",
-            "How do you handle merge conflicts in a team environment?",
-            "What is the CAP theorem? Explain with examples.",
-            "Describe your approach to writing testable code.",
-            "How would you implement authentication in a web application?",
-            "Explain event-driven architecture.",
-            "Walk me through how you'd conduct a code review.",
-        ],
-        "hard": [
-            "Design a real-time chat system that supports millions of concurrent users.",
-            "How would you implement a distributed cache with consistency guarantees?",
-            "Explain how you'd build a CI/CD pipeline from scratch for a microservices app.",
-            "Design a rate limiter that works across distributed servers.",
-            "How would you handle database migrations with zero downtime?",
-            "Explain the internals of how a garbage collector works.",
-            "Design a notification system that handles email, SMS, and push notifications.",
-            "How would you implement an eventually consistent system?",
-            "Describe how you'd architect a multi-tenant SaaS platform.",
-            "Design a system to detect and prevent fraud in real-time.",
-        ],
-    },
-    "Data Scientist": {
-        "easy": [
-            "What is the difference between supervised and unsupervised learning?",
-            "Explain what overfitting is and how to prevent it.",
-            "What is the purpose of train-test splitting?",
-            "Describe a data analysis project you've worked on.",
-            "What tools do you use for data visualization?",
-        ],
-        "medium": [
-            "Explain the bias-variance tradeoff.",
-            "How would you handle imbalanced datasets?",
-            "Describe your approach to feature engineering.",
-            "Explain gradient descent and its variants.",
-            "How do you evaluate the performance of a classification model?",
-        ],
-        "hard": [
-            "Design an ML pipeline for real-time fraud detection.",
-            "Explain transformer architecture and self-attention mechanism.",
-            "How would you build a recommendation system at scale?",
-            "Describe your approach to A/B testing with network effects.",
-            "Explain how you'd deploy and monitor ML models in production.",
-        ],
-    },
-    "Product Manager": {
-        "easy": [
-            "How do you prioritize features in a product roadmap?",
-            "Describe a product you admire and explain why.",
-            "How do you gather and incorporate user feedback?",
-            "What metrics would you track for a social media app?",
-            "How do you communicate product decisions to stakeholders?",
-        ],
-        "medium": [
-            "You're the PM for Instagram. Stories engagement dropped 15%. What do you do?",
-            "How would you approach launching a product in a new market?",
-            "Describe how you'd run a product discovery process.",
-            "How do you balance technical debt with new feature development?",
-            "Walk me through how you'd define success metrics for a new feature.",
-        ],
-        "hard": [
-            "Design a product strategy for entering the AI assistant market.",
-            "How would you turn around a failing product with declining users?",
-            "Describe your framework for making build vs buy decisions.",
-            "How do you manage competing priorities from multiple stakeholders?",
-            "Design a go-to-market strategy for a B2B SaaS product in healthcare.",
-        ],
-    },
-    "DevOps Engineer": {
-        "easy": [
-            "What is CI/CD and why is it important?",
-            "Explain containers vs virtual machines.",
-            "What is Infrastructure as Code?",
-            "Describe your experience with cloud platforms.",
-            "What monitoring tools have you used?",
-        ],
-        "medium": [
-            "How would you set up a Kubernetes cluster for a microservices app?",
-            "Describe your approach to infrastructure security.",
-            "How do you implement blue-green deployments?",
-            "Explain service mesh architecture.",
-            "How do you handle secrets management in production?",
-        ],
-        "hard": [
-            "Design a multi-region, highly available infrastructure.",
-            "How would you implement chaos engineering practices?",
-            "Describe your approach to cost optimization on cloud platforms.",
-            "Design a logging and observability stack for 100+ microservices.",
-            "How do you handle disaster recovery across regions?",
-        ],
-    },
-}
+def load_question_bank():
+    try:
+        # BUG-07 FIX: Use 'DATA' (uppercase) to match actual folder name on disk
+        bank_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "DATA", "question_bank.json")
+        with open(bank_path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception as e:
+        print(f"⚠️ Failed to load external question_bank.json: {e}")
+        return {}
+
+QUESTION_BANK = load_question_bank()
+# BUG-04 FIX: Warn operator immediately if question bank failed to load
+if not QUESTION_BANK:
+    print("🚨 [STARTUP] question_bank.json is EMPTY or MISSING. All sessions will use DEFAULT_QUESTIONS fallback!")
 
 DEFAULT_QUESTIONS = {
     "easy": [
@@ -164,11 +69,12 @@ DEFAULT_QUESTIONS = {
 def get_questions_for_session(job_role, difficulty, num_questions):
     """Select questions from the bank based on role and difficulty."""
     role_questions = QUESTION_BANK.get(job_role, {})
-    difficulty_lower = difficulty.lower()
-    pool = role_questions.get(
-        difficulty_lower,
-        DEFAULT_QUESTIONS.get(difficulty_lower, DEFAULT_QUESTIONS["medium"])
-    )
+    # JSON uses "Easy", "Medium", "Hard", while default uses "easy", "medium", "hard"
+    pool = role_questions.get(difficulty.capitalize()) or role_questions.get(difficulty.lower())
+    
+    if not pool:
+        pool = DEFAULT_QUESTIONS.get(difficulty.lower(), DEFAULT_QUESTIONS["medium"])
+
     return random.sample(pool, min(num_questions, len(pool)))
 
 
@@ -188,9 +94,9 @@ def start_session():
     feedback_style = data.get("feedback_style", "FAANG")
 
     try:
-        # Generate the FIRST question dynamically using AI
-        first_q_data = gemini_service.generate_question(job_role, difficulty, "General Introduction & Experience")
-        first_q_text = first_q_data.get("text", f"Tell me about your experience as a {job_role}.")
+        # Generate the FIRST question dynamically from the static bank (Save LLM Quota!)
+        q_list = get_questions_for_session(job_role, difficulty, 1)
+        first_q_text = q_list[0] if q_list else f"Tell me about your experience as a {job_role}."
         
         session = MockInterview(
             user_id=int(user_id),
@@ -537,38 +443,44 @@ OUTPUT REQUIREMENTS:
     next_question_obj = None
     if len(session.questions) < session.num_questions:
         try:
-            # Determine next difficulty based on current performance
-            current_diff = session.difficulty
+            # BUG-05 FIX: Use a local variable for the adaptive difficulty.
+            # session.difficulty stores the ORIGINAL difficulty chosen by the user — never mutate it.
             diff_levels = ["Easy", "Medium", "Hard"]
             try:
-                curr_diff_idx = diff_levels.index(current_diff)
+                curr_diff_idx = diff_levels.index(session.difficulty)
             except ValueError:
-                curr_diff_idx = 1 # Default to Medium
-            
-            next_diff = current_diff
+                curr_diff_idx = 1  # Default to Medium
+
+            # Determine next difficulty based on current performance (local only)
+            next_diff = session.difficulty
             if overall > 80 and curr_diff_idx < 2:
                 next_diff = diff_levels[curr_diff_idx + 1]
                 print(f"🚀 [Adaptive] Performance high ({overall}). Scaling up to {next_diff}.")
             elif overall < 50 and curr_diff_idx > 0:
                 next_diff = diff_levels[curr_diff_idx - 1]
                 print(f"📉 [Adaptive] Performance low ({overall}). Scaling down to {next_diff}.")
-            
-            # Update session for the next turn
-            session.difficulty = next_diff
-            
+
+            # Do NOT write next_diff back to session.difficulty — preserve original difficulty
+
             # Rotating topics for variety
             topics = ["Technical", "Behavioral", "Situational", "Problem Solving", "Collaboration"]
             topic = topics[len(session.questions) % len(topics)]
-            
-            # Generate next question via AI
-            next_q_data = gemini_service.generate_question(session.job_role, next_diff, topic)
-            next_q_text = next_q_data.get("text", "Describe a time you solved a complex technical problem.")
-            
+
+            # Generate next question via static bank (Save LLM Quota!)
+            new_q_list = get_questions_for_session(session.job_role, next_diff, 10)
+
+            # Find a question we haven't asked yet in this session
+            next_q_text = "Describe a time you solved a complex technical problem."
+            for candidate_q in new_q_list:
+                if candidate_q not in session.questions:
+                    next_q_text = candidate_q
+                    break
+
             # Update session questions list (JSON field)
             new_list = list(session.questions)
             new_list.append(next_q_text)
             session.questions = new_list
-            
+
             # Save new question record to DB
             new_q = InterviewQuestion(
                 session_id=session.id,
@@ -579,7 +491,7 @@ OUTPUT REQUIREMENTS:
             )
             db.session.add(new_q)
             db.session.commit()
-            
+
             next_question_obj = {
                 "id": new_q.id,
                 "text": new_q.question_text,
@@ -589,6 +501,18 @@ OUTPUT REQUIREMENTS:
             }
         except Exception as adaptive_e:
             print(f"⚠️ [Adaptive] Question generation failed: {adaptive_e}")
+
+    # BUG-09 FIX: Clean up audio files from disk after all analysis is complete
+    for _path in [audio_path, wav_path]:
+        if _path and _path != audio_path or _path == audio_path:  # always try both
+            pass  # handled below
+    for _path in set(filter(None, [audio_path, wav_path])):
+        try:
+            if os.path.exists(_path):
+                os.remove(_path)
+                print(f"[SubmitAnswer] 🗑️ Cleaned up audio file: {os.path.basename(_path)}")
+        except Exception as clean_e:
+            print(f"[SubmitAnswer] ⚠️ Could not delete audio file {_path}: {clean_e}")
 
     return jsonify({
         "question_id": int(question_id),
