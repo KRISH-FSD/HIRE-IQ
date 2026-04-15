@@ -1,0 +1,96 @@
+/* ============================================================
+   HIREIQ — RESUME GENERATOR & PAGE LAYOUT
+   ============================================================ */
+
+.mode-toggle-container {
+    display: flex;
+    justify-content: center;
+    padding: 30px 0;
+    margin-top: 20px;
+    position: relative;
+    z-index: 100;
+    width: 100%;
+}
+
+.mode-toggle {
+    display: flex;
+    background: rgba(15, 23, 42, 0.4);
+    backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 5px;
+    border-radius: 100px;
+    gap: 4px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+}
+
+.mode-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 24px;
+    border-radius: 100px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: rgba(148, 163, 184, 0.8);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    font-family: inherit;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.mode-btn:hover {
+    color: #f8fafc;
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.mode-btn.active {
+    background: linear-gradient(135deg, #7c3aed, #4f46e5);
+    color: white;
+    box-shadow: 0 8px 20px rgba(124, 58, 237, 0.3);
+    border-color: rgba(255, 255, 255, 0.1);
+}
+
+/* Light Mode Support */
+.mode-toggle-container.light-mode .mode-toggle {
+    background: rgba(255, 255, 255, 0.8);
+    border-color: #e2e8f0;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.05);
+}
+
+.mode-toggle-container.light-mode .mode-btn {
+    color: #64748b;
+}
+
+.mode-toggle-container.light-mode .mode-btn:hover {
+    color: #1e293b;
+    background: rgba(0, 0, 0, 0.02);
+}
+
+.mode-toggle-container.light-mode .mode-btn.active {
+    background: linear-gradient(135deg, #7c3aed, #4f46e5);
+    color: white;
+    box-shadow: 0 8px 20px rgba(124, 58, 237, 0.2);
+}
+
+/* ──── RESPONSIVE ──── */
+@media (max-width: 640px) {
+    .mode-btn span {
+        display: none;
+    }
+    .mode-btn {
+        padding: 10px 16px;
+    }
+}
+
+/* Fix for the main container padding when in Generator mode */
+.ats-modern-container.dark-mode {
+    padding-top: 40px !important;
+}
+
+.ats-page.light-mode {
+    background: #f8fafc;
+    min-height: 100vh;
+}

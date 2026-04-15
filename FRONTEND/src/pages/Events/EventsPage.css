@@ -1,0 +1,125 @@
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@500;600;700&display=swap');
+
+.events-page-container {
+  min-height: 100vh;
+  background-color: #090A0F;
+  background-image: radial-gradient(circle at 50% 0%, rgba(31, 218, 46, 0.1) 0%, transparent 70%);
+  color: #E2E8F0;
+  padding: 120px 24px 60px;
+  font-family: var(--font-main, 'Inter', sans-serif);
+}
+
+.events-hero {
+  text-align: center;
+  margin-bottom: 60px;
+}
+
+.events-title {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 3rem;
+  font-weight: 900;
+  margin-bottom: 16px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #E2E8F0;
+}
+
+.events-title-accent {
+  color: #1FDA2E;
+  text-shadow: 0 0 15px rgba(31, 218, 46, 0.5);
+}
+
+.events-subtitle {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 1.5rem;
+  color: #94A3B8;
+  letter-spacing: 1px;
+}
+
+.events-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 24px;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.event-card {
+  background: rgba(20, 22, 30, 0.7);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(31, 218, 46, 0.2);
+  border-radius: 12px;
+  padding: 24px;
+  transition: all 0.3s ease;
+  position: relative;
+  overflow: hidden;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 15px), calc(100% - 15px) 100%, 0 100%);
+}
+
+.event-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 4px;
+  background: linear-gradient(90deg, #1FDA2E, #00FF41);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.3s ease;
+}
+
+.event-card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 10px 30px rgba(31, 218, 46, 0.15);
+  border-color: rgba(31, 218, 46, 0.5);
+}
+
+.event-card:hover::before {
+  transform: scaleX(1);
+}
+
+.event-card-type {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #1FDA2E;
+  margin-bottom: 12px;
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+}
+
+.event-card-title {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 1.8rem;
+  font-weight: 600;
+  margin-bottom: 8px;
+  color: #FFFFFF;
+}
+
+.event-card-date {
+  font-size: 1rem;
+  color: #94A3B8;
+  margin-bottom: 24px;
+}
+
+.event-card-btn {
+  background: transparent;
+  color: #1FDA2E;
+  border: 1px solid #1FDA2E;
+  padding: 10px 20px;
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 700;
+  font-size: 1.1rem;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+}
+
+.event-card-btn:hover {
+  background: rgba(31, 218, 46, 0.1);
+  box-shadow: 0 0 15px rgba(31, 218, 46, 0.3);
+}

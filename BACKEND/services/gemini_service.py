@@ -165,6 +165,41 @@ class GeminiService:
         print("❌ [GeminiService] All Gemini models failed — using defaults.")
         return self._get_default_analysis()
 
+    def generate_hint(self, question_text: str, role: str, difficulty: str) -> dict:
+        """
+        Generate a detailed model answer (hint) for a specific interview question.
+        Used on the report page to show 'what a good answer looks like'.
+        """
+        if not self.api_key:
+            return {"hint": "Think about the key technical tradeoffs and mention a specific project example."}
+
+        full_prompt = (
+            f"Provide a high-quality, professional 'Model Answer' for the following interview question.\n"
+            f"QUESTION: \"{question_text}\"\n"
+            f"TARGET ROLE: {role}\n"
+            f"DIFFICULTY: {difficulty}\n\n"
+            "Requirements:\n"
+            "- Tone: Professional, confident, and structured (e.g., STAR method if applicable).\n"
+            "- Length: 3-5 sentences.\n"
+            "- Content: Mention specific technical details or soft skills expected for this role.\n\n"
+            "Return ONLY a JSON object with this key:\n"
+            '  "hint" (the detailed model answer string).'
+        )
+
+        for version, model in GEMINI_MODELS:
+            data, http_err = self._post_to_model(version, model, full_prompt, json_mode=True)
+            if data is None:
+                continue
+            try:
+                text = data["candidates"][0]["content"]["parts"][0]["text"]
+                result = _extract_json_object(text)
+                if result and "hint" in result:
+                    return result
+            except Exception:
+                continue
+
+        return {"hint": "A strong answer would involve explaining your specific experience, the tools used, and the measurable impact of your work."}
+
     def generate_question(self, role: str, difficulty: str, topic: str = "Technical") -> dict:
         """
         Generate a single interview question dynamically based on role and difficulty.

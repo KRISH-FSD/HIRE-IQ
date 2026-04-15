@@ -780,7 +780,30 @@ def download_pdf(session_id):
 
 
 # ══════════════════════════════════════════════════════════════════
-#  ROUTE 7: POST /api/mock/analyze-face — Facial emotion analysis
+#  ROUTE 7: GET /api/mock/report/<id>/hint — Generate model answer
+# ══════════════════════════════════════════════════════════════════
+
+@mock_bp.route("/report/<int:session_id>/hint", methods=["GET"])
+@jwt_required()
+def get_hint(session_id):
+    question_text = request.args.get("question_text")
+    role          = request.args.get("role")
+    difficulty    = request.args.get("difficulty")
+
+    if not question_text:
+        return jsonify({"error": "question_text is required"}), 400
+
+    try:
+        log_step(f"Generating model answer for question in Session {session_id}")
+        hint_data = gemini_service.generate_hint(question_text, role, difficulty)
+        return jsonify(hint_data), 200
+    except Exception as e:
+        print(f"❌ [GetHint] AI Generation Failure: {str(e)}")
+        return jsonify({"hint": "Could not generate hint at this time. Focus on the core requirements of the role."}), 500
+
+
+# ══════════════════════════════════════════════════════════════════
+#  ROUTE 8: POST /api/mock/analyze-face — Facial emotion analysis
 # ══════════════════════════════════════════════════════════════════
 
 @mock_bp.route("/analyze-face", methods=["POST"])

@@ -63,6 +63,20 @@ export const getHistory = async () => {
 };
 
 /**
+ * Get dynamic ideal answer (hint) for a question.
+ */
+export const getHint = async (sessionId, questionText, role, difficulty) => {
+    const res = await api.get(`/api/mock/report/${sessionId}/hint`, {
+        params: {
+            question_text: questionText,
+            role,
+            difficulty,
+        },
+    });
+    return res.data;
+};
+
+/**
  * Download PDF report.
  */
 export const downloadPdf = async (sessionId) => {

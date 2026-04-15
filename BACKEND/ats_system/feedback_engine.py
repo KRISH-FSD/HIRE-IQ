@@ -6,23 +6,31 @@
 # ══════════════════════════════════════════════════════════════════
 
 def generate_feedback(ats_score, fit_score, recruiter_score,
-                      matched_skills, missing_skills,
+                      priority_gaps, score_breakdown,
                       category_details, section_score,
                       education_level, certification_count,
                       resume_years, jd_years_required,
                       role_level, penalties, bonuses):
-    """Generate prioritized, actionable improvement suggestions.
-    Returns: [{priority, category, message, impact}, ...]
-    """
+    """Generate prioritized, actionable improvement suggestions based on explainable factors."""
     suggestions = []
 
-    # ── Missing skills (high priority) ────────────────────────
-    if missing_skills:
+    # ── Missing skills (high priority / Explainable AI) ────────
+    high_priority_gaps = [g["skill"] for g in priority_gaps if g["priority"] == "High"]
+    if high_priority_gaps:
         suggestions.append({
             "priority": "high",
-            "category": "Missing Skills",
-            "message":  f"Add these in-demand skills to your resume: {', '.join(missing_skills[:8])}",
-            "impact":   "Could improve your ATS score by 10-20 points",
+            "category": "Missing Critical Skills",
+            "message":  f"You are missing non-negotiable skills mentioned frequently in the JD: {', '.join(high_priority_gaps[:5])}",
+            "impact":   "Adding these could significantly boost your semantic score.",
+        })
+        
+    medium_priority_gaps = [g["skill"] for g in priority_gaps if g["priority"] == "Medium"]
+    if medium_priority_gaps:
+        suggestions.append({
+            "priority": "medium",
+            "category": "Missing Preferred Skills",
+            "message":  f"Nice-to-have skills that are missing: {', '.join(medium_priority_gaps[:5])}",
+            "impact":   "Improves overall keyword density and recruiter perception.",
         })
 
     # Category-specific gaps
@@ -118,45 +126,65 @@ def generate_feedback(ats_score, fit_score, recruiter_score,
 # ══════════════════════════════════════════════════════════════════
 
 def generate_verdict(ats_score, fit_score, recruiter_score,
-                     resume_years, jd_years_required):
-    """Generate final verdict with status and confidence level."""
+                     resume_years, jd_years_required,
+                     score_breakdown=None, priority_gaps=None):
+    """Generate final verdict with status, confidence level, and Explainable AI reasons."""
 
-    # Check for significant experience gap
+    # Build Explainable AI Reason String
+    reasons = []
+    
+    if priority_gaps:
+        high_gaps = [g["skill"] for g in priority_gaps if g["priority"] == "High"]
+        if high_gaps:
+            reasons.append(f"Missing Critical Skills: {', '.join(high_gaps[:3])}")
+            
+    if score_breakdown:
+        if score_breakdown.get("project_impact", 0) < 50:
+            reasons.append("Weak project descriptions (Low relevancy to JD)")
+        if score_breakdown.get("formatting_quality", 0) < 60:
+            reasons.append("Non-standard Formatting (Missing key sections)")
+            
+    exp_gap = 0
     if resume_years < jd_years_required and jd_years_required > 0:
         exp_gap = jd_years_required - resume_years
-        if exp_gap > 3:
-            return {
-                "status":     "rejected",
-                "label":      "Not Recommended",
-                "reason":     f"Significant experience gap ({exp_gap} years short)",
-                "confidence": "high",
-            }
+        reasons.append(f"Experience Shortfall ({exp_gap} years short)")
+
+    # Combine XAI reasons
+    reason_str = " • ".join(reasons) if reasons else "Excellent alignment with role requirements"
+
+    if exp_gap > 3:
+        return {
+            "status":     "rejected",
+            "label":      "Not Recommended",
+            "reason":     reason_str or "Significant experience gap",
+            "confidence": "high",
+        }
 
     if recruiter_score >= 75:
         return {
             "status":     "strong_match",
             "label":      "Strong Match",
-            "reason":     "Excellent alignment with role requirements",
+            "reason":     reason_str if reasons else "Excellent alignment with role requirements",
             "confidence": "high",
         }
     elif recruiter_score >= 55:
         return {
             "status":     "good_match",
             "label":      "Good Match",
-            "reason":     "Solid alignment with some areas to improve",
+            "reason":     reason_str if reasons else "Solid alignment with some areas to improve",
             "confidence": "medium",
         }
     elif recruiter_score >= 40:
         return {
             "status":     "possible_fit",
             "label":      "Possible Fit",
-            "reason":     "Partial match — improvement suggestions available",
+            "reason":     reason_str if reasons else "Partial match — improvement suggestions available",
             "confidence": "low",
         }
     else:
         return {
             "status":     "weak_match",
             "label":      "Needs Improvement",
-            "reason":     "Low alignment — significant gaps found",
+            "reason":     reason_str if reasons else "Low alignment — significant gaps found",
             "confidence": "high",
         }

@@ -109,30 +109,67 @@ def calculate_category_skill_score(jd_skills_by_cat, resume_skills_by_cat):
     return round(overall, 2), category_details
 
 
+from .text_utils import normalize_skill, get_semantic_similarity
+
+# ...
 # ══════════════════════════════════════════════════════════════════
-#  ATS SCORE (multi-factor)
+#  ATS SCORE (multi-factor / Startup-level)
 # ══════════════════════════════════════════════════════════════════
 
 def calculate_ats_score(jd_skills, resume_skills, similarity,
                         jd_skills_by_cat=None, resume_skills_by_cat=None,
-                        section_score=0):
-    """Calculate comprehensive ATS score combining skill match, similarity, and formatting."""
-
-    # 1. Skill match component
+                        section_score=0, resume_text="", jd_text="", sections=None):
+    """Calculate comprehensive ATS score combining skill match, semantic relevance, and formatting."""
+    
+    # 1. Skill Match Component
     if jd_skills_by_cat and resume_skills_by_cat:
         cat_score, _ = calculate_category_skill_score(jd_skills_by_cat, resume_skills_by_cat)
-        skill_component = (cat_score / 100) * SKILL_MATCH_WEIGHT
+        skill_component = (cat_score / 100) * 40
     else:
         match_ratio = len(set(jd_skills) & set(resume_skills)) / len(jd_skills) if jd_skills else 0
-        skill_component = match_ratio * SKILL_MATCH_WEIGHT
+        skill_component = match_ratio * 40
 
-    # 2. Similarity component
-    similarity_component = (similarity / 100) * SIMILARITY_WEIGHT
+    # 2. Project Relevance (Semantic)
+    project_text = sections.get("projects", "") if sections else ""
+    project_semantic_score = get_semantic_similarity(project_text, jd_text)
+    project_component = (project_semantic_score / 100) * 20
+    
+    # 3. Experience/General Semantic Relevance
+    experience_text = sections.get("experience", "") if sections else resume_text
+    exp_semantic_score = get_semantic_similarity(experience_text, jd_text)
+    experience_component = (exp_semantic_score / 100) * 20
 
-    # 3. Section/formatting components
-    section_component = (section_score / 100) * SECTION_BONUS_WEIGHT
-    format_component  = (section_score / 100) * FORMAT_QUALITY_WEIGHT
+    # 4. Formatting / ATS Quality
+    format_component  = (section_score / 100) * 20
 
-    # Final score (capped at 100)
-    final = BASE_SCORE + skill_component + similarity_component + section_component + format_component
-    return round(min(final, 100), 2)
+    # Final score
+    final = skill_component + project_component + experience_component + format_component
+    
+    breakdown = {
+        "skills_match": round((skill_component/40)*100, 2),
+        "experience_relevance": round(exp_semantic_score, 2),
+        "project_impact": round(project_semantic_score, 2),
+        "formatting_quality": round(section_score, 2)
+    }
+    
+    return round(min(final, 100), 2), breakdown
+
+
+def analyze_skill_gaps(jd_skills, resume_skills, jd_text):
+    """Identify missing skills and attach a priority based on their occurrence/importance."""
+    missing = sorted(set(jd_skills) - set(resume_skills))
+    gaps = []
+    
+    # Simple heuristic: If it appears multiple times, it's high priority.
+    jd_lower = jd_text.lower()
+    for skill in missing:
+        count = jd_lower.count(skill.lower())
+        priority = "Low"
+        if count >= 3 or "required" in skill or "must" in skill:
+            priority = "High"
+        elif count == 2:
+            priority = "Medium"
+        gaps.append({"skill": skill, "priority": priority})
+        
+    return sorted(gaps, key=lambda x: {"High": 1, "Medium": 2, "Low": 3}[x["priority"]])
+

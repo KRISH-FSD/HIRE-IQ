@@ -35,7 +35,8 @@ from ats_system.text_utils import clean_text, clean_text_nlp, normalize_skill
 from ats_system.ats_logic import (
     extract_skills, extract_skills_by_category,
     extract_jd_keywords, calculate_similarity,
-    calculate_category_skill_score, calculate_ats_score
+    calculate_category_skill_score, calculate_ats_score,
+    analyze_skill_gaps
 )
 from ats_system.section_parser import (
     detect_sections, extract_education_level,
@@ -205,12 +206,18 @@ def ats_check():
 
         # ── 7. Similarity & ATS score ─────────────────────────────
         similarity = calculate_similarity(resume_text, jd_text)
-        ats_score = calculate_ats_score(
+        ats_score, score_breakdown = calculate_ats_score(
             jd_skills, resume_skills, similarity,
             jd_skills_by_cat=jd_skills_by_cat,
             resume_skills_by_cat=resume_skills_by_cat,
-            section_score=section_score
+            section_score=section_score,
+            resume_text=resume_text,
+            jd_text=jd_text,
+            sections=sections
         )
+        
+        # ── 7.5 Skill Gap Intelligence ────────────────────────────
+        priority_gaps = analyze_skill_gaps(jd_skills, resume_skills, jd_text)
 
         # ── 8. Role level & experience ────────────────────────────
         role_level = detect_role_level(jd_text)
@@ -245,11 +252,12 @@ def ats_check():
         # ── 11. Verdict & feedback ────────────────────────────────
         verdict = generate_verdict(
             ats_score, fit_score, recruiter_score,
-            resume_years, jd_years_required
+            resume_years, jd_years_required,
+            score_breakdown, priority_gaps
         )
         suggestions = generate_feedback(
             ats_score, fit_score, recruiter_score,
-            matched_skills, missing_skills,
+            priority_gaps, score_breakdown,
             category_details, section_score,
             education_level, len(certifications),
             resume_years, jd_years_required,
@@ -267,6 +275,8 @@ def ats_check():
             "missing_skills":       missing_skills,
             "category_breakdown":   category_details,
             "category_skill_score": cat_score,
+            "score_breakdown":      score_breakdown,
+            "priority_gaps":        priority_gaps,
             "role_level":           role_level,
             "resume_years":         resume_years,
             "jd_years_required":    jd_years_required,

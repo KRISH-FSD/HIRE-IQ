@@ -2,6 +2,9 @@
 
 import re
 import spacy
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
+import numpy as np
 
 # Load spaCy model
 try:
@@ -88,7 +91,29 @@ SKILL_ALIASES = {
     "cicd":                 "ci/cd",
     "dotnet":               ".net",
     "asp.net":              ".net",
+    "js":                   "javascript",
+    "ts":                   "typescript",
+    "py":                   "python",
+    "c plus plus":          "c++",
+    "cpp":                  "c++",
+    "c sharp":              "c#",
 }
+
+
+def get_semantic_similarity(text1, text2):
+    """Calculate semantic similarity between two texts using TF-IDF for instant performance."""
+    if not text1 or not text2:
+        return 0.0
+    
+    try:
+        vectorizer = TfidfVectorizer(stop_words='english')
+        vectors = vectorizer.fit_transform([text1, text2])
+        similarity = cosine_similarity(vectors[0:1], vectors[1:2])[0][0]
+        return round(similarity * 100, 2)
+    except Exception as e:
+        print(f"Error computing TF-IDF similarity: {e}")
+        return 0.0
+
 
 
 def normalize_skill(skill):

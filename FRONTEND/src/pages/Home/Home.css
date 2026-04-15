@@ -64,7 +64,7 @@ body.light-mode {
 }
 
 .light-mode .hq-hero {
-    background: #f1f5f9;
+  background: #f1f5f9;
 }
 
 
@@ -646,9 +646,9 @@ body.light-mode {
 }
 
 .light-mode .hq-features__card {
-    background: #ffffff !important;
-    border-color: #f1f5f9 !important;
-    box-shadow: 0 40px 80px rgba(0, 0, 0, 0.06) !important;
+  background: #ffffff !important;
+  border-color: #f1f5f9 !important;
+  box-shadow: 0 40px 80px rgba(0, 0, 0, 0.06) !important;
 }
 
 

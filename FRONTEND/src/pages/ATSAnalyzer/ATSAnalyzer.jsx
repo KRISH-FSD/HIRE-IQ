@@ -1,10 +1,10 @@
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { 
-  Target, Search, BarChart3, Lightbulb, 
-  CheckCircle2, AlertCircle, XCircle, AlertTriangle, 
-  Sparkles, Bot, ArrowRight, FileText, Paperclip, 
-  UploadCloud, User, Calendar, GraduationCap, 
+import {
+  Target, Search, BarChart3, Lightbulb,
+  CheckCircle2, AlertCircle, XCircle, AlertTriangle,
+  Sparkles, Bot, ArrowRight, FileText, Paperclip,
+  UploadCloud, User, Calendar, GraduationCap,
   Layout, MousePointer2, X, Rocket, ChevronDown,
   Info, ShieldCheck, Zap, Briefcase
 } from "lucide-react";
@@ -13,7 +13,9 @@ import Footer from "../../components/Footer/Footer";
 import Scene3D from "../../components/Scene3D/Scene3D";
 import BackgroundDecorations from "../../components/BackgroundDecorations/BackgroundDecorations";
 import { useTheme } from "../../context/ThemeContext";
+import ResumeGenerator from "./ResumeGenerator";
 import "./ATSAnalyzer.css";
+import "./ResumeGenerator.css";
 
 const ATS_FEATURES = [
   { icon: <ShieldCheck size={22} />, title: "ATS Validation", desc: "Enterprise-grade resume parsing" },
@@ -29,8 +31,30 @@ const ATSAnalyzer = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [dragActive, setDragActive] = useState(false);
+  const [loadingStep, setLoadingStep] = useState(0);
+  const [activeTab, setActiveTab] = useState("analyzer"); // 'analyzer' or 'generator'
   const { isLightMode } = useTheme();
   const fileInputRef = useRef(null);
+
+  const loadingSteps = [
+    "Extracting document text...",
+    "Normalizing skill aliases...",
+    "Computing TF-IDF matrices...",
+    "Extracting project semantics...",
+    "Structuring priority gaps...",
+    "Generating intelligence report..."
+  ];
+
+  useEffect(() => {
+    let interval;
+    if (loading) {
+      setLoadingStep(0);
+      interval = setInterval(() => {
+        setLoadingStep((prev) => (prev < loadingSteps.length - 1 ? prev + 1 : prev));
+      }, 500);
+    }
+    return () => clearInterval(interval);
+  }, [loading]);
 
   // Smooth scroll to results
   useEffect(() => {
@@ -126,12 +150,35 @@ const ATSAnalyzer = () => {
   return (
     <>
       <Navbar />
-      {isLightMode ? (
+
+      <div className={`mode-toggle-container ${isLightMode ? 'light-mode' : 'dark-mode'}`}>
+        <div className="mode-toggle">
+          <button
+            className={`mode-btn ${activeTab === "analyzer" ? "active" : ""}`}
+            onClick={() => setActiveTab("analyzer")}
+          >
+            <ShieldCheck size={18} /> ATS Analyzer
+          </button>
+          <button
+            className={`mode-btn ${activeTab === "generator" ? "active" : ""}`}
+            onClick={() => setActiveTab("generator")}
+          >
+            <Sparkles size={18} /> Resume Generator
+          </button>
+        </div>
+      </div>
+
+      {activeTab === "generator" ? (
+        <div className={isLightMode ? "ats-page light-mode" : "ats-modern-container dark-mode"}>
+          {!isLightMode && <BackgroundDecorations />}
+          <ResumeGenerator />
+        </div>
+      ) : isLightMode ? (
         <div className="ats-page">
           <Scene3D />
           {/* ═══════ ORIGINAL HERO ═══════ */}
           <header className="ats-hero">
-            <motion.div 
+            <motion.div
               className="ats-hero-content"
               initial={{ opacity: 0, x: -30 }}
               animate={{ opacity: 1, x: 0 }}
@@ -141,22 +188,22 @@ const ATSAnalyzer = () => {
                 <span className="badge badge-blue">AI Powered</span>
               </div>
               <h1 className="ats-hero-title">
-                Perfect Your Resume <span className="space" /> 
+                Perfect Your Resume <span className="space" />
                 <span className="gradient-text">For Every Job.</span>
               </h1>
               <p className="ats-hero-subtitle">
-                Beat the bots and land more interviews with our enterprise-grade ATS scanner. 
+                Beat the bots and land more interviews with our enterprise-grade ATS scanner.
                 Get precise keyword analysis and structure validation in seconds.
               </p>
-              <button 
+              <button
                 className="ats-hero-cta-btn"
-                onClick={() => document.getElementById('upload').scrollIntoView({ behavior: 'smooth'})}
+                onClick={() => document.getElementById('upload').scrollIntoView({ behavior: 'smooth' })}
               >
                 Scan Now <ArrowRight size={18} className="cta-arrow" />
               </button>
             </motion.div>
 
-            <motion.div 
+            <motion.div
               className="ats-hero-visual"
               initial={{ opacity: 0, scale: 0.9 }}
               animate={{ opacity: 1, scale: 1 }}
@@ -205,7 +252,7 @@ const ATSAnalyzer = () => {
             <div className="ats-input-section">
               <div className="ats-card">
                 <h4 className="card-title"><FileText size={18} /> Resume File</h4>
-                <div 
+                <div
                   className={`drop-zone ${dragActive ? "drop-active" : ""} ${resume ? "has-file" : ""}`}
                   onDragEnter={handleDrag}
                   onDragOver={handleDrag}
@@ -232,7 +279,7 @@ const ATSAnalyzer = () => {
 
               <div className="ats-card">
                 <h4 className="card-title"><Briefcase size={18} /> Job Description</h4>
-                <textarea 
+                <textarea
                   className="jd-input"
                   placeholder="Paste the job description requirements here..."
                   value={jobDescription}
@@ -243,50 +290,115 @@ const ATSAnalyzer = () => {
 
             {error && <div className="ats-error">{error}</div>}
 
-            <button className="analyze-btn" disabled={loading} onClick={handleSubmit}>
-              {loading ? <span className="spinner"></span> : <><Bot size={20} /> Analyze Match</>}
-            </button>
+            {loading ? (
+              <div className="smart-loader-wrapper">
+                <div className="smart-loader-bar"><div className="smart-loader-fill"></div></div>
+                <div className="smart-loader-text">
+                  <Bot size={18} className="loader-icon bounce" />
+                  <span>{loadingSteps[loadingStep]}</span>
+                </div>
+              </div>
+            ) : (
+              <button className="analyze-btn" disabled={!resume || !jobDescription} onClick={handleSubmit}>
+                <Bot size={20} /> Deep Scan Match
+              </button>
+            )}
 
             {results && (
-              <div id="results" className="results-section">
-                <div className={`verdict-card ${getVerdictDetails(results.verdict.status).class}`} style={{ borderColor: getVerdictDetails(results.verdict.status).color }}>
-                  <div className="verdict-top">
-                    <div className="verdict-icon">{getVerdictDetails(results.verdict.status).icon}</div>
-                    <div>
-                      <h3 className="verdict-label">{getVerdictDetails(results.verdict.status).label}</h3>
-                      <p className="verdict-reason">{results.verdict.reason}</p>
-                    </div>
-                  </div>
-                  <div className="scores-inline">
-                    <div className="score-inline">
-                      <div className="score-circle-sm">
-                        <svg viewBox="0 0 80 80">
-                          <circle cx="40" cy="40" r="34" className="ring-bg" />
-                          <circle cx="40" cy="40" r="34" className="ring-progress" style={{ "--sc": getScoreColor(results.ats_score), strokeDashoffset: 213.6 - (213.6 * results.ats_score) / 100 }} />
-                        </svg>
-                        <span className="score-num">{Math.round(results.ats_score)}</span>
+              <div id="results" className="report-container">
+                <div className="report-header">
+                  <div className="report-brand"><FileText size={18} /> Deep-Scan Intelligence Report</div>
+                  <div className="report-date">Generated on {new Date().toLocaleDateString()}</div>
+                </div>
+
+                <div className="report-top-split">
+                  <div className="report-verdict-box" style={{ borderTop: `4px solid ${getVerdictDetails(results.verdict.status).color}` }}>
+                    <div className="verdict-status">
+                      <div style={{ color: getVerdictDetails(results.verdict.status).color }}>{getVerdictDetails(results.verdict.status).icon}</div>
+                      <div>
+                        <h2>{getVerdictDetails(results.verdict.status).label}</h2>
+                        <p>{results.verdict.reason}</p>
                       </div>
-                      <span className="score-inline-label">ATS Score</span>
+                    </div>
+
+                    <div className="report-master-dial">
+                      <div className="report-score-circle">
+                        <svg viewBox="0 0 120 120">
+                          <circle cx="60" cy="60" r="54" className="circle-bg" />
+                          <circle
+                            cx="60"
+                            cy="60"
+                            r="54"
+                            className="circle-progress"
+                            style={{ stroke: getScoreColor(results.ats_score), strokeDashoffset: 339 - (339 * results.ats_score) / 100 }}
+                          />
+                        </svg>
+                        <div className="dial-value" style={{ color: getScoreColor(results.ats_score) }}>{Math.round(results.ats_score)}<span className="pct">%</span></div>
+                      </div>
+                      <span className="dial-lbl">Overall Match Compatibility</span>
+                    </div>
+                  </div>
+
+                  <div className="report-metrics-box">
+                    <h3 className="metrics-box-title">Multidimensional Breakdown</h3>
+
+                    <div className="metric-row">
+                      <div className="metric-info">
+                        <span className="metric-name">Skills Match</span>
+                        <span className="metric-pct">{results.score_breakdown ? results.score_breakdown.skills_match.toFixed(0) : Math.round(results.fit_score)}/100</span>
+                      </div>
+                      <div className="metric-bar-bg"><div className="metric-bar-fill" style={{ width: `${results.score_breakdown ? results.score_breakdown.skills_match : results.fit_score}%`, background: '#3b82f6' }}></div></div>
+                    </div>
+
+                    <div className="metric-row">
+                      <div className="metric-info">
+                        <span className="metric-name">Semantic Project Impact</span>
+                        <span className="metric-pct">{results.score_breakdown ? results.score_breakdown.project_impact.toFixed(0) : Math.round(results.recruiter_score)}/100</span>
+                      </div>
+                      <div className="metric-bar-bg"><div className="metric-bar-fill" style={{ width: `${results.score_breakdown ? results.score_breakdown.project_impact : results.recruiter_score}%`, background: '#8b5cf6' }}></div></div>
+                    </div>
+
+                    <div className="metric-row">
+                      <div className="metric-info">
+                        <span className="metric-name">Experience Relevance</span>
+                        <span className="metric-pct">{results.score_breakdown ? results.score_breakdown.experience_relevance.toFixed(0) : results.section_score}/100</span>
+                      </div>
+                      <div className="metric-bar-bg"><div className="metric-bar-fill" style={{ width: `${results.score_breakdown ? results.score_breakdown.experience_relevance : results.section_score}%`, background: '#10b981' }}></div></div>
                     </div>
                   </div>
                 </div>
 
-                <div className="quick-stats">
-                  <div className="stat-chip"><span className="stat-chip-icon"><User /></span><div><span className="stat-chip-label">Level</span><span className="stat-chip-value">{results.role_level}</span></div></div>
-                  <div className="stat-chip"><span className="stat-chip-icon"><Calendar /></span><div><span className="stat-chip-label">Experience</span><span className="stat-chip-value">{results.resume_years}y / {results.jd_years_required}y</span></div></div>
-                </div>
-
-                <div className="skills-row">
-                  <div className="ats-card">
-                    <h4 className="card-title">Matched Skills <span className="skill-count">{results.matched_skills?.length || 0}</span></h4>
-                    <div className="skill-tags">
-                      {results.matched_skills?.map((s, i) => <span key={i} className="skill-tag matched">{s}</span>)}
+                <div className="report-skills-split">
+                  <div className="report-skills-panel matched-panel">
+                    <div className="panel-hdr">
+                      <h4><CheckCircle2 size={16} /> Discovered Keywords</h4>
+                      <span className="panel-cnt">{results.matched_skills?.length || 0}</span>
+                    </div>
+                    <div className="mini-tags">
+                      {results.matched_skills?.map((s, i) => <span key={i} className="m-tag matched">{s}</span>)}
                     </div>
                   </div>
-                  <div className="ats-card">
-                    <h4 className="card-title">Missing Skills <span className="skill-count miss">{results.missing_skills?.length || 0}</span></h4>
-                    <div className="skill-tags">
-                      {results.missing_skills?.map((s, i) => <span key={i} className="skill-tag missing">{s}</span>)}
+
+                  <div className="report-skills-panel missing-panel">
+                    <div className="panel-hdr">
+                      <h4><AlertTriangle size={16} /> Gap Intelligence Analysis</h4>
+                      <span className="panel-cnt miss">{results.missing_skills?.length || 0}</span>
+                    </div>
+                    <div className="gap-list">
+                      {results.priority_gaps ? (
+                        results.priority_gaps.map((g, i) => (
+                          <div key={i} className={`gap-item prio-${g.priority.toLowerCase()}`}>
+                            <span className="gap-name">{g.skill}</span>
+                            <span className="gap-badge">{g.priority} Priority Gap</span>
+                          </div>
+                        ))
+                      ) : (
+                        results.missing_skills?.map((s, i) => (
+                          <div key={i} className="gap-item basic">
+                            <span className="gap-name">{s}</span>
+                          </div>
+                        ))
+                      )}
                     </div>
                   </div>
                 </div>
@@ -300,7 +412,7 @@ const ATSAnalyzer = () => {
           {/* ... keeping existing V2 structure for dark mode ... */}
           {/* ─── Hero Section ─── */}
           <header className="ats-hero-v2">
-            <motion.div 
+            <motion.div
               className="ats-hero-v2-main"
               initial={{ opacity: 0, y: 30 }}
               animate={{ opacity: 1, y: 0 }}
@@ -313,13 +425,13 @@ const ATSAnalyzer = () => {
                 Perfect Your Resume For <span className="text-gradient">Every Job.</span>
               </h1>
               <p className="ats-hero-p">
-                Beat the bots and land more interviews with our enterprise-grade ATS scanner. 
+                Beat the bots and land more interviews with our enterprise-grade ATS scanner.
                 Get precise keyword analysis and structure validation in seconds.
               </p>
               <div className="ats-hero-actions">
-                <button 
-                  className="btn-primary-v2" 
-                  onClick={() => document.getElementById('upload').scrollIntoView({ behavior: 'smooth'})}
+                <button
+                  className="btn-primary-v2"
+                  onClick={() => document.getElementById('upload').scrollIntoView({ behavior: 'smooth' })}
                 >
                   Scan Now <ArrowRight size={18} />
                 </button>
@@ -336,7 +448,7 @@ const ATSAnalyzer = () => {
               </div>
             </motion.div>
 
-            <motion.div 
+            <motion.div
               className="ats-hero-preview"
               initial={{ opacity: 0, scale: 0.9, rotateX: 5 }}
               animate={{ opacity: 1, scale: 1, rotateX: 0 }}
@@ -386,7 +498,7 @@ const ATSAnalyzer = () => {
           <section className="ats-input-hub" id="upload">
             <div className="input-hub-grid">
               {/* Resume Upload */}
-              <motion.div 
+              <motion.div
                 className="glass-card upload-hub"
                 initial={{ opacity: 0, x: -20 }}
                 whileInView={{ opacity: 1, x: 0 }}
@@ -399,8 +511,8 @@ const ATSAnalyzer = () => {
                     <p>PDF, DOCX, or TXT formats</p>
                   </div>
                 </div>
-                
-                <div 
+
+                <div
                   className={`modern-drop-zone ${dragActive ? "active" : ""} ${resume ? "has-file" : ""}`}
                   onDragEnter={handleDrag}
                   onDragOver={handleDrag}
@@ -434,7 +546,7 @@ const ATSAnalyzer = () => {
               </motion.div>
 
               {/* JD Input */}
-              <motion.div 
+              <motion.div
                 className="glass-card jd-hub"
                 initial={{ opacity: 0, x: 20 }}
                 whileInView={{ opacity: 1, x: 0 }}
@@ -447,7 +559,7 @@ const ATSAnalyzer = () => {
                     <p>Paste job description below</p>
                   </div>
                 </div>
-                <textarea 
+                <textarea
                   className="modern-textarea"
                   placeholder="What job are you applying for? Paste requirements here..."
                   value={jobDescription}
@@ -458,7 +570,7 @@ const ATSAnalyzer = () => {
 
             <AnimatePresence>
               {error && (
-                <motion.div 
+                <motion.div
                   className="hub-error-box"
                   initial={{ opacity: 0, y: -10 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -470,24 +582,30 @@ const ATSAnalyzer = () => {
             </AnimatePresence>
 
             <div className="hub-actions">
-              <button 
-                className={`hub-scan-btn ${loading ? 'loading' : ''}`}
-                onClick={handleSubmit}
-                disabled={loading}
-              >
-                {loading ? (
-                  <><span className="hub-spinner"></span> Scanning Database...</>
-                ) : (
-                  <><Rocket size={20} /> Deep Scan Resume</>
-                )}
-              </button>
+              {loading ? (
+                <div className="smart-loader-wrapper hub-dark">
+                  <div className="smart-loader-bar"><div className="smart-loader-fill"></div></div>
+                  <div className="smart-loader-text">
+                    <Rocket size={18} className="loader-icon bounce" />
+                    <span>{loadingSteps[loadingStep]}</span>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  className="hub-scan-btn"
+                  onClick={handleSubmit}
+                  disabled={!resume || !jobDescription}
+                >
+                  <Rocket size={20} /> Deep Scan Resume
+                </button>
+              )}
             </div>
           </section>
 
           {/* ─── Result Dashboard ─── */}
           <AnimatePresence>
             {results && (
-              <motion.section 
+              <motion.section
                 id="results"
                 className="ats-dashboard"
                 initial={{ opacity: 0, y: 40 }}
@@ -518,9 +636,9 @@ const ATSAnalyzer = () => {
                       <div className="master-circle">
                         <svg viewBox="0 0 100 100">
                           <circle cx="50" cy="50" r="45" className="track" />
-                          <motion.circle 
-                            cx="50" cy="50" r="45" 
-                            className="progress" 
+                          <motion.circle
+                            cx="50" cy="50" r="45"
+                            className="progress"
                             initial={{ strokeDashoffset: 283 }}
                             animate={{ strokeDashoffset: 283 - (283 * results.ats_score) / 100 }}
                             transition={{ duration: 1.5, ease: "easeOut" }}
@@ -534,21 +652,21 @@ const ATSAnalyzer = () => {
                       </div>
                     </div>
                   </div>
-                  
+
                   <div className="summary-metrics-row">
                     <div className="metric-v2">
-                      <span className="m-val">{Math.round(results.fit_score)}%</span>
-                      <span className="m-lbl">Job Fit</span>
+                      <span className="m-val">{results.score_breakdown ? results.score_breakdown.skills_match.toFixed(0) : Math.round(results.fit_score)}%</span>
+                      <span className="m-lbl">Skills Match</span>
                     </div>
                     <div className="metric-divider"></div>
                     <div className="metric-v2">
-                      <span className="m-val">{Math.round(results.recruiter_score)}%</span>
-                      <span className="m-lbl">Readability</span>
+                      <span className="m-val">{results.score_breakdown ? results.score_breakdown.project_impact.toFixed(0) : Math.round(results.recruiter_score)}%</span>
+                      <span className="m-lbl">Project Impact</span>
                     </div>
                     <div className="metric-divider"></div>
                     <div className="metric-v2">
-                      <span className="m-val">{results.section_score}/100</span>
-                      <span className="m-lbl">Formatting</span>
+                      <span className="m-val">{results.score_breakdown ? results.score_breakdown.experience_relevance.toFixed(0) : results.section_score}%</span>
+                      <span className="m-lbl">Exp Relevance</span>
                     </div>
                   </div>
                 </div>
@@ -583,7 +701,7 @@ const ATSAnalyzer = () => {
                           {results.matched_skills?.length || 0} Matched • {results.missing_skills?.length || 0} Gaps
                         </div>
                       </div>
-                      
+
                       <div className="skills-scroll-area">
                         <div className="skill-group-v2">
                           <label className="green-label"><CheckCircle2 size={12} /> Keywords Found</label>
@@ -593,13 +711,21 @@ const ATSAnalyzer = () => {
                             ))}
                           </div>
                         </div>
-                        
+
                         <div className="skill-group-v2">
                           <label className="red-label"><AlertCircle size={12} /> Priority Gaps</label>
                           <div className="cloud-v2">
-                            {results.missing_skills?.map((s, i) => (
-                              <span key={i} className="v2-tag missing">{s}</span>
-                            ))}
+                            {results.priority_gaps ? (
+                              results.priority_gaps.map((g, i) => (
+                                <span key={i} className={`v2-tag missing gap-priority-${g.priority.toLowerCase()}`}>
+                                  {g.skill} <span className="prio-lbl">({g.priority})</span>
+                                </span>
+                              ))
+                            ) : (
+                              results.missing_skills?.map((s, i) => (
+                                <span key={i} className="v2-tag missing">{s}</span>
+                              ))
+                            )}
                           </div>
                         </div>
                       </div>
@@ -613,11 +739,11 @@ const ATSAnalyzer = () => {
                         <h4 className="card-sub-title"><Lightbulb size={18} /> Strategic Improvements</h4>
                         <span className="rec-count">{results.suggestions?.length || 0} Items</span>
                       </div>
-                      
+
                       <div className="rec-list">
                         {results.suggestions?.map((tip, i) => (
-                          <motion.div 
-                            key={i} 
+                          <motion.div
+                            key={i}
                             className={`rec-item priority-${tip.priority}`}
                             initial={{ opacity: 0, x: 20 }}
                             animate={{ opacity: 1, x: 0 }}
