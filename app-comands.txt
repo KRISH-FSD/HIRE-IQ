@@ -1,0 +1,6 @@
+cd BACKEND
+venv\Scripts\activate
+celery -A celery_app.celery worker --loglevel=info --pool=solo
+
+cd E:\redis
+redis-server.exe

@@ -86,18 +86,24 @@ def get_questions_for_session(job_role, difficulty, num_questions):
 @jwt_required()
 def start_session():
     user_id = get_jwt_identity()
-    
+
     if request.is_json:
         data = request.json
     else:
         data = request.form
 
-    job_role       = data.get("role", "Software Engineer")
-    difficulty     = data.get("difficulty", "Medium")
-    num_questions  = int(data.get("num_questions", 5))
-    feedback_style = data.get("feedback_style", "FAANG")
+    job_role        = data.get("role", "Software Engineer")
+    difficulty      = data.get("difficulty", "Medium")
+    num_questions   = int(data.get("num_questions", 5))
+    feedback_style  = data.get("feedback_style", "FAANG")
     job_description = data.get("job_description", "")
-    
+
+    # Phase 2 — New fields
+    interview_mode   = data.get("interview_mode", "domain")       # domain|resume|behavioral|hr|technical_hr
+    experience_level = data.get("experience_level", "mid")        # fresher|mid|senior
+    interview_round  = data.get("interview_round", "technical")   # screening|technical|system_design|final
+    company_target   = data.get("company_target", "FAANG")        # FAANG|Startup|Product MNC|...
+
     resume_file = request.files.get("resume")
     resume_text = ""
     if resume_file:
@@ -107,19 +113,37 @@ def start_session():
             resume_text = resume_raw
 
     try:
-        if resume_text or job_description:
-            log_step("Generating contextual first question from Resume/JD")
+        # ── Question generation routing by mode ──
+        if interview_mode == "resume" and (resume_text or job_description):
+            log_step(f"[Mode: resume] Generating contextual first question from Resume/JD")
             questions = gemini_service.generate_contextual_questions(
                 job_role, difficulty, 1, resume_text, job_description
             )
-            first_q_text = questions[0] if questions else f"Tell me about your experience as a {job_role}."
-            # Note: We're only taking the first generated question to fit the current flow.
-            # The rest will adapt based on answer performance.
+            first_q_text = questions[0] if questions else f"Walk me through your resume and your experience relevant to a {job_role} role."
+
+        elif interview_mode == "behavioral":
+            log_step(f"[Mode: behavioral] Generating STAR behavioral question")
+            first_q_text = gemini_service.generate_mode_question(
+                job_role, difficulty, "behavioral", experience_level, company_target
+            )
+
+        elif interview_mode == "hr":
+            log_step(f"[Mode: hr] Generating HR culture-fit question")
+            first_q_text = gemini_service.generate_mode_question(
+                job_role, difficulty, "hr", experience_level, company_target
+            )
+
+        elif interview_mode == "technical_hr":
+            log_step(f"[Mode: technical_hr] Generating hybrid technical-HR question")
+            first_q_text = gemini_service.generate_mode_question(
+                job_role, difficulty, "technical_hr", experience_level, company_target
+            )
+
         else:
-            # Generate the FIRST question dynamically from the static bank (Save LLM Quota!)
+            # domain mode — use static bank (save LLM quota!)
             q_list = get_questions_for_session(job_role, difficulty, 1)
             first_q_text = q_list[0] if q_list else f"Tell me about your experience as a {job_role}."
-        
+
         session = MockInterview(
             user_id=int(user_id),
             job_role=job_role,
@@ -127,36 +151,49 @@ def start_session():
             num_questions=num_questions,
             feedback_style=feedback_style,
             total_score=0,
-            questions=[first_q_text], # Start with one question
+            questions=[first_q_text],
             answers=[],
             feedback=[],
             status="in_progress",
             resume_text=resume_text,
             job_description=job_description,
+            # Store new fields in improvement_roadmap JSON until schema migration
+            improvement_roadmap={
+                "interview_mode":   interview_mode,
+                "experience_level": experience_level,
+                "interview_round":  interview_round,
+                "company_target":   company_target,
+            },
             created_at=datetime.utcnow()
         )
         db.session.add(session)
         db.session.commit()
 
-        # Save the first question record
         q = InterviewQuestion(
             session_id=session.id,
             question_text=first_q_text,
             difficulty=difficulty,
             order_num=1,
-            time_limit_secs=(120 if difficulty.lower() == "easy"
-                             else 150 if difficulty.lower() == "medium"
-                             else 180)
+            time_limit_secs=(
+                90  if interview_mode == "hr"
+                else 120 if difficulty.lower() == "easy"
+                else 150 if difficulty.lower() == "medium"
+                else 180
+            )
         )
         db.session.add(q)
         db.session.commit()
 
         return jsonify({
-            "session_id":     session.id,
-            "job_role":       job_role,
-            "difficulty":     difficulty,
-            "feedback_style": feedback_style,
+            "session_id":      session.id,
+            "job_role":        job_role,
+            "difficulty":      difficulty,
+            "feedback_style":  feedback_style,
             "total_questions": num_questions,
+            "interview_mode":  interview_mode,
+            "experience_level": experience_level,
+            "interview_round": interview_round,
+            "company_target":  company_target,
             "questions": [
                 {
                     "id":         q.id,
@@ -169,7 +206,7 @@ def start_session():
 
     except Exception as e:
         db.session.rollback()
-        return jsonify({"error": f"Failed to start session: {str(e)}"}), 500
+        return jsonify({"error": f"Failed to start session: {str(e)}\n"}), 500
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -197,7 +234,90 @@ def submit_answer():
     if not question:
         return jsonify({"error": "Question not found"}), 404
 
+    # ══════════════════════════════════════════════════════════════
+    #  PHASE 3 — ASYNC DISPATCH via Celery + Redis
+    #  If Redis is running → dispatch task and return task_id
+    #  If Redis is down   → fall through to synchronous processing
+    # ══════════════════════════════════════════════════════════════
+    from flask import current_app
+    celery_app = current_app.extensions.get("celery")
+
+    if celery_app is not None:
+        try:
+            # Test Redis connectivity (cheap ping)
+            celery_app.backend.client.ping()
+
+            # ── Save audio immediately (before dispatching) ────────
+            audio_file = request.files.get("audio")
+            audio_path = None
+            if audio_file:
+                upload_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "uploads", "audio")
+                os.makedirs(upload_dir, exist_ok=True)
+                ts = datetime.utcnow().strftime('%Y%m%d%H%M%S')
+                fname = f"session_{session_id}_q{question_id}_{ts}.webm"
+                audio_path = os.path.join(upload_dir, fname)
+                audio_file.save(audio_path)
+                if os.path.getsize(audio_path) < 1000:
+                    os.remove(audio_path)
+                    audio_path = None  # too small — skip
+
+            provided_transcript = (
+                request.form.get("transcript", "")
+                or data.get("transcript", "")
+            )
+
+            # ── Snapshot facial cache for the task ────────────────
+            from extensions import session_analytics_cache
+            session_id_int = int(session_id)
+            cached_frames  = session_analytics_cache.get(session_id_int, [])
+            avg_conf = avg_eye = avg_post = 70.0
+            dominant_emotion = "neutral"
+            if cached_frames:
+                avg_conf = sum(f["confidence"] for f in cached_frames) / len(cached_frames)
+                avg_eye  = sum(f["eye_contact"] for f in cached_frames) / len(cached_frames)
+                avg_post = sum(f["posture"]     for f in cached_frames) / len(cached_frames)
+                emotions = [f["emotion"] for f in cached_frames if f.get("emotion")]
+                if emotions:
+                    dominant_emotion = max(set(emotions), key=emotions.count)
+                session_analytics_cache[session_id_int] = []   # clear after snapshot
+
+            cached_facial_data = {
+                "avg_conf":        round(avg_conf, 1),
+                "avg_eye":         round(avg_eye,  1),
+                "avg_post":        round(avg_post, 1),
+                "dominant_emotion": dominant_emotion,
+            }
+
+            # ── Dispatch to Celery worker ──────────────────────────
+            from tasks.interview_tasks import process_answer
+            task = process_answer.delay(
+                session_id          = int(session_id),
+                question_id         = int(question_id),
+                audio_path          = audio_path,
+                provided_transcript = provided_transcript,
+                cached_facial_data  = cached_facial_data,
+            )
+
+            log_step(f"[Async] Task dispatched: {task.id}  (session={session_id}, q={question_id})")
+
+            # Return immediately — frontend will poll for results
+            return jsonify({
+                "task_id":    task.id,
+                "status":     "pending",
+                "session_id": int(session_id),
+                "question_id": int(question_id),
+                "async":      True,
+                "message":    "Answer queued for processing. Poll /task-status/<task_id> for updates.",
+            }), 202
+
+        except Exception as dispatch_err:
+            # Redis ping failed or dispatch failed → fall through to sync path
+            log_step(f"[Async] Celery dispatch failed ({dispatch_err}), falling back to sync processing")
+            # Continue to the synchronous code below
+
+
     # Save audio file if provided
+
     audio_file = request.files.get("audio")
     audio_path = None
     wav_path = None
@@ -539,10 +659,9 @@ OUTPUT REQUIREMENTS:
         except Exception as adaptive_e:
             print(f"⚠️ [Adaptive] Question generation failed: {adaptive_e}")
 
-    # BUG-09 FIX: Clean up audio files from disk after all analysis is complete
-    for _path in [audio_path, wav_path]:
-        if _path and _path != audio_path or _path == audio_path:  # always try both
-            pass  # handled below
+    # BUG-03 FIX: Clean up audio files — deduplicate paths first so we never try to
+    # delete the same file twice (audio_path and wav_path can be identical when ffmpeg
+    # is unavailable and we fell back to the original .webm for Whisper).
     for _path in set(filter(None, [audio_path, wav_path])):
         try:
             if os.path.exists(_path):
@@ -579,6 +698,70 @@ OUTPUT REQUIREMENTS:
         },
     })
 
+# ══════════════════════════════════════════════════════════════════
+#  ROUTE 2b: GET /api/mock/task-status/<task_id> — Async Poll
+# ══════════════════════════════════════════════════════════════════
+
+@mock_bp.route("/task-status/<task_id>", methods=["GET"])
+@jwt_required()
+def get_task_status(task_id):
+    """
+    Poll the Celery task state.
+    Returns: {status, stage, progress}  (frontend uses for progress UI)
+    state values: PENDING | STARTED | SUCCESS | FAILURE | RETRY
+    """
+    from flask import current_app
+    celery_app = current_app.extensions.get("celery")
+    if celery_app is None:
+        return jsonify({"error": "Async pipeline not available"}), 503
+
+    from celery.result import AsyncResult
+    result = AsyncResult(task_id, app=celery_app)
+
+    meta = result.info or {}
+    if isinstance(meta, Exception):
+        meta = {"error": str(meta)}
+
+    return jsonify({
+        "task_id":  task_id,
+        "status":   result.state,             # PENDING|STARTED|SUCCESS|FAILURE
+        "stage":    meta.get("stage", ""),    # Human-readable progress label
+        "progress": meta.get("progress", 0),  # 0-100
+        "ready":    result.ready(),
+        "successful": result.successful() if result.ready() else False,
+    })
+
+
+# ══════════════════════════════════════════════════════════════════
+#  ROUTE 2c: GET /api/mock/task-result/<task_id> — Fetch Result
+# ══════════════════════════════════════════════════════════════════
+
+@mock_bp.route("/task-result/<task_id>", methods=["GET"])
+@jwt_required()
+def get_task_result(task_id):
+    """
+    Retrieve the completed task result once status == SUCCESS.
+    Returns the identical payload shape as the old sync /submit-answer.
+    """
+    from flask import current_app
+    celery_app = current_app.extensions.get("celery")
+    if celery_app is None:
+        return jsonify({"error": "Async pipeline not available"}), 503
+
+    from celery.result import AsyncResult
+    result = AsyncResult(task_id, app=celery_app)
+
+    if not result.ready():
+        return jsonify({"error": "Task not complete yet", "status": result.state}), 425
+
+    if result.failed():
+        return jsonify({"error": "Task failed", "detail": str(result.result)}), 500
+
+    payload = result.get()
+    # Mark task result consumed (free Redis memory immediately)
+    result.forget()
+    return jsonify(payload)
+
 
 # ══════════════════════════════════════════════════════════════════
 #  ROUTE 3: POST /api/mock/end-session — Finalize & compute scores
@@ -600,96 +783,186 @@ def end_session():
     if session.status == "completed":
         return jsonify({"error": "Session already completed"}), 400
 
-    # ── Aggregate scores ──────────────────────────────────────
+    # ── Aggregate raw scores (BUG-11 FIX: safe_avg guards ZeroDivisionError) ─────
     answer_analyses = AnswerAnalysis.query.filter_by(session_id=int(session_id)).all()
     voice_analyses  = VoiceAnalysis.query.filter_by(session_id=int(session_id)).all()
     facial_analyses = FacialAnalysis.query.filter_by(session_id=int(session_id)).all()
 
-    avg_answer_score = (
-        sum(a.overall_answer_score or 0 for a in answer_analyses) / len(answer_analyses)
-        if answer_analyses else 0
+    def safe_avg(items, fn):
+        valid = [fn(x) for x in items if fn(x) is not None]
+        return sum(valid) / len(valid) if valid else 0.0
+
+    avg_relevance   = safe_avg(answer_analyses, lambda a: a.relevance_score)
+    avg_depth       = safe_avg(answer_analyses, lambda a: a.depth_score)
+    avg_comm        = safe_avg(answer_analyses, lambda a: a.communication_score)
+    avg_ans_overall = safe_avg(answer_analyses, lambda a: a.overall_answer_score)
+
+    avg_pace        = safe_avg(voice_analyses,  lambda v: v.pace_wpm)
+    avg_clarity     = safe_avg(voice_analyses,  lambda v: v.clarity_score)
+    total_fillers   = sum(v.filler_word_count or 0 for v in voice_analyses)
+    n_voice         = len(voice_analyses) or 1
+    avg_fillers_per_q = total_fillers / n_voice
+
+    avg_confidence  = safe_avg(facial_analyses, lambda f: f.confidence_score)
+    avg_eye_contact = safe_avg(facial_analyses, lambda f: f.eye_contact_score)
+    avg_posture     = safe_avg(facial_analyses, lambda f: f.posture_score)
+
+    # ─────────────────────────────────────────────────────────────
+    #  5-PILLAR SCORING SYSTEM
+    # ─────────────────────────────────────────────────────────────
+    # Pillar 1 — Content Quality  (45%)
+    pillar_content = round(avg_relevance * 0.60 + avg_depth * 0.40, 1)
+
+    # Pillar 2 — Communication    (25%)
+    filler_penalty = min(20.0, max(0.0, (avg_fillers_per_q - 3) * 2))
+    comm_from_voice  = max(0.0, avg_clarity - filler_penalty)
+    pillar_comm    = round(comm_from_voice * 0.60 + avg_comm * 0.40, 1) if (comm_from_voice or avg_comm) else 0.0
+
+    # Pillar 3 — Presence         (15%)
+    pillar_presence = round(avg_confidence * 0.50 + avg_eye_contact * 0.30 + avg_posture * 0.20, 1)
+
+    # Pillar 4 — Consistency      (10%)
+    if len(answer_analyses) >= 2:
+        import statistics as _stats
+        scores = [a.overall_answer_score or 0 for a in answer_analyses]
+        pillar_consistency = round(max(0.0, 100.0 - _stats.stdev(scores) * 1.5), 1)
+    else:
+        pillar_consistency = 75.0
+
+    # Pillar 5 — Improvement Trend (5%)
+    if len(answer_analyses) >= 3:
+        half = len(answer_analyses) // 2
+        avg_first  = safe_avg(answer_analyses[:half],  lambda a: a.overall_answer_score)
+        avg_second = safe_avg(answer_analyses[half:],  lambda a: a.overall_answer_score)
+        pillar_trend = round(min(100.0, max(0.0, 60.0 + (avg_second - avg_first) * 2)), 1)
+    else:
+        pillar_trend = 65.0
+
+    pillar_values = {
+        "content_quality":    pillar_content,
+        "communication":      pillar_comm,
+        "presence":           pillar_presence,
+        "consistency":        pillar_consistency,
+        "improvement_trend":  pillar_trend,
+    }
+    total_score = round(
+        pillar_content      * 0.45 +
+        pillar_comm         * 0.25 +
+        pillar_presence     * 0.15 +
+        pillar_consistency  * 0.10 +
+        pillar_trend        * 0.05,
+        1
     )
 
-    if voice_analyses:
-        avg_clarity    = sum(v.clarity_score or 0 for v in voice_analyses) / len(voice_analyses)
-        avg_pace       = sum(v.pace_wpm or 0 for v in voice_analyses) / len(voice_analyses)
-        total_fillers  = sum(v.filler_word_count or 0 for v in voice_analyses)
-    else:
-        avg_clarity = avg_pace = total_fillers = 0
+    # ── Letter Grade ──────────────────────────────────────────
+    def to_grade(s):
+        s = s or 0
+        if s >= 90: return "A+"
+        if s >= 80: return "A"
+        if s >= 70: return "B+"
+        if s >= 65: return "B"
+        if s >= 50: return "C"
+        return "D"
 
-    if facial_analyses:
-        avg_confidence  = sum(f.confidence_score or 0 for f in facial_analyses) / len(facial_analyses)
-        avg_eye_contact = sum(f.eye_contact_score or 0 for f in facial_analyses) / len(facial_analyses)
-    else:
-        avg_confidence = avg_eye_contact = 0
+    overall_grade = to_grade(total_score)
 
-    # Dynamic Weighting based on tool availability (graceful fallback if ffmpeg/librosa fails)
-    if avg_clarity > 0:
-        total_score = round(
-            avg_answer_score * 0.50 +
-            avg_clarity      * 0.20 +
-            avg_confidence   * 0.15 +
-            avg_eye_contact  * 0.15,
-            1
-        )
-    else:
-        # Re-distribute the 20% clarity weight across Answer (10%), Confidence (5%), Eye Contact (5%)
-        print("[EndSession] ⚠️ No voice clarity data. Adjusting scoring weights.")
-        total_score = round(
-            avg_answer_score * 0.60 +
-            avg_confidence   * 0.20 +
-            avg_eye_contact  * 0.20,
-            1
-        )
+    # ── Smart roadmap from real scores ────────────────────────
+    strengths, areas, actions = [], [], []
 
-    # ── Improvement roadmap (Claude generates in Phase 5) ─────
+    if pillar_content >= 75:
+        strengths.append(f"Strong answer content — {round(avg_relevance)}% relevance, {round(avg_depth)}% depth")
+    else:
+        areas.append(f"Answer depth needs work ({round(avg_depth)}%). Use more concrete examples.")
+        actions.append("Prepare 3 STAR stories specific to your target role before every session")
+
+    if pillar_comm >= 70:
+        strengths.append("Clear and articulate communication throughout the session")
+    else:
+        if avg_fillers_per_q > 3:
+            areas.append(f"High filler usage ({round(avg_fillers_per_q, 1)}/answer). Pause instead of saying 'um'/'uh'.")
+            actions.append("Record yourself and count fillers — awareness alone reduces them by ~40%")
+        if avg_clarity < 60:
+            areas.append("Speech clarity is low — enunciate key terms more deliberately")
+            actions.append("Practise slow, deliberate speech: key terms at 20% slower pace than casual conversation")
+
+    if pillar_presence >= 70:
+        strengths.append(f"Good on-camera presence — {round(avg_eye_contact)}% eye contact")
+    else:
+        if avg_eye_contact < 65:
+            areas.append(f"Low eye contact ({round(avg_eye_contact)}%). Look directly at the camera lens.")
+            actions.append("Stick a small arrow/sticker above your camera lens as a visual reminder")
+        if avg_confidence < 60:
+            areas.append(f"Low confidence signals ({round(avg_confidence)}%) — sit upright and pause before answering")
+
+    if pillar_consistency >= 75:
+        strengths.append("Consistent performance across all questions — steady energy throughout")
+    else:
+        areas.append("Score variance was high — some questions much stronger than others")
+        actions.append("Before each question, take a 2-second breath and reset your posture")
+
+    if pillar_trend > 65:
+        strengths.append("Performance improved as the session progressed — great adaptability")
+
+    if len(actions) < 2:
+        actions += [
+            "Research company-specific interview patterns before the real interview",
+            "Do one timed mock session per day for the next 2 weeks",
+        ]
+
     roadmap = {
         "overall_verdict": (
-            "Strong" if total_score >= 80
-            else "Good" if total_score >= 65
-            else "Needs Improvement"
+            "Excellent"         if total_score >= 80 else
+            "Strong"            if total_score >= 70 else
+            "Good"              if total_score >= 60 else
+            "Needs Improvement"
         ),
-        "strengths": [
-            "Good answer structure and communication",
-            "Maintained eye contact throughout",
-        ],
-        "areas_to_improve": [
-            f"Reduce filler words — detected {total_fillers} total",
-            "Provide more specific technical examples",
-            "Work on maintaining consistent speech pace",
-        ],
-        "action_items": [
-            "Practice the STAR method for behavioral questions",
-            "Record yourself answering questions and review for filler words",
-            "Research company-specific details before interviews",
-        ],
+        "letter_grade":      overall_grade,
+        "strengths":         strengths[:4],
+        "areas_to_improve":  areas[:4],
+        "action_items":      actions[:4],
+        "pillars":           pillar_values,
+        "score_breakdown": {
+            "avg_relevance":   round(avg_relevance, 1),
+            "avg_depth":       round(avg_depth, 1),
+            "avg_comm":        round(avg_comm, 1),
+            "avg_clarity":     round(avg_clarity, 1),
+            "avg_confidence":  round(avg_confidence, 1),
+            "avg_eye_contact": round(avg_eye_contact, 1),
+            "avg_posture":     round(avg_posture, 1),
+            "total_fillers":   total_fillers,
+            "avg_pace_wpm":    round(avg_pace, 1),
+        },
     }
 
     # ── Update session ────────────────────────────────────────
     session.total_score = total_score
-    session.status = "completed"
+    session.status      = "completed"
     session.improvement_roadmap = roadmap
     session.feedback = [
         {
-            "question_id":  a.question_id,
+            "question_id":   a.question_id,
             "overall_score": a.overall_answer_score,
-            "feedback":     a.ai_feedback,
+            "feedback":      a.ai_feedback,
+            "grade":         to_grade(a.overall_answer_score),
         }
         for a in answer_analyses
     ]
     db.session.commit()
 
     return jsonify({
-        "session_id":  session.id,
-        "total_score": total_score,
-        "status":      "completed",
+        "session_id":   session.id,
+        "total_score":  total_score,
+        "letter_grade": overall_grade,
+        "status":       "completed",
+        "pillars":      pillar_values,
         "summary": {
-            "avg_answer_score":  round(avg_answer_score, 1),
-            "avg_clarity":       round(avg_clarity, 1),
-            "avg_pace_wpm":      round(avg_pace, 1),
+            "avg_answer_score":   round(avg_ans_overall, 1),
+            "avg_clarity":        round(avg_clarity, 1),
+            "avg_pace_wpm":       round(avg_pace, 1),
             "total_filler_words": total_fillers,
-            "avg_confidence":    round(avg_confidence, 1),
-            "avg_eye_contact":   round(avg_eye_contact, 1),
+            "avg_confidence":     round(avg_confidence, 1),
+            "avg_eye_contact":    round(avg_eye_contact, 1),
+            "avg_posture":        round(avg_posture, 1),
         },
         "roadmap": roadmap,
     })
@@ -765,14 +1038,19 @@ def get_report(session_id):
             "job_role":            session.job_role,
             "difficulty":          session.difficulty,
             "total_score":         session.total_score,
+            "letter_grade":        (session.improvement_roadmap or {}).get("letter_grade", "N/A"),
             "status":              session.status,
             "feedback_style":      session.feedback_style,
             "num_questions":       session.num_questions,
             "created_at":          session.created_at.isoformat() if session.created_at else None,
             "improvement_roadmap": session.improvement_roadmap,
+            # Convenience flat fields for frontend (pulled from stored roadmap)
+            "pillars":        (session.improvement_roadmap or {}).get("pillars", {}),
+            "score_breakdown": (session.improvement_roadmap or {}).get("score_breakdown", {}),
         },
         "questions": per_question,
     })
+
 
 
 # ══════════════════════════════════════════════════════════════════

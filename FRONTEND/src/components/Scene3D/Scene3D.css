@@ -255,11 +255,11 @@
     left: 50%;
     transform: translateX(-50%) translateZ(0);
     background: radial-gradient(circle,
-            rgba(124, 58, 237, 0.07) 0%,
-            rgba(139, 92, 246, 0.04) 30%,
+            rgba(124, 58, 237, 0.05) 0%,
+            rgba(139, 92, 246, 0.03) 30%,
             transparent 65%);
     border-radius: 50%;
-    filter: blur(50px);
+    filter: blur(20px);
     will-change: transform, opacity;
     animation: blobBreath 8s ease-in-out infinite;
 }

@@ -1,19 +1,18 @@
 import os
 import json
 import re
+import time
 import requests
 from json import JSONDecoder
 from dotenv import load_dotenv
-from tenacity import retry, wait_exponential, stop_after_attempt
 
 load_dotenv()
 
 # Models to try in order of preference — confirmed available via API list probe.
-# gemini-1.5-flash-latest was removed from this API key; updated list:
 GEMINI_MODELS = [
-    ("v1beta", "gemini-2.5-flash"),   # newest, highest quality
-    ("v1beta", "gemini-2.0-flash"),   # stable, fast
-    ("v1beta", "gemini-2.0-flash-lite"),  # lightweight fallback
+    ("v1beta", "gemini-2.5-flash"),      # newest, highest quality
+    ("v1beta", "gemini-2.0-flash"),      # stable, fast
+    ("v1beta", "gemini-2.0-flash-lite"), # lightweight fallback
 ]
 
 REQUIRED_KEYS = ("relevance", "depth", "communication", "feedback", "tips", "hint")
@@ -48,18 +47,19 @@ class GeminiService:
     def __init__(self):
         self.api_key = os.getenv("GEMINI_API_KEY_MOCK", os.getenv("GEMINI_API_KEY"))
 
-    @retry(wait=wait_exponential(multiplier=2, min=2, max=10), stop=stop_after_attempt(4))
-    def _execute_request(self, url, payload):
-        """Execute request with tenacity exponential backoff for 429 limits."""
+    @staticmethod
+    def _execute_request(url, payload):
+        """
+        BUG-08 FIX: Removed @retry decorator — it caused Tenacity to endlessly
+        retry the SAME 429-failed model before the outer model-loop could move on.
+        Now we do a single attempt; 429-handling and model cycling lives in callers.
+        """
         response = requests.post(
             url,
             headers={"Content-Type": "application/json"},
             json=payload,
             timeout=90,
         )
-        if response.status_code == 429:
-            print("  ⛔ HTTP 429 Rate limit hit! Tenacity backing off and retrying...")
-            raise Exception("429 Too Many Requests")
         return response
 
     def _post_to_model(
@@ -68,6 +68,9 @@ class GeminiService:
         """
         Call Gemini REST API.
         Returns (response_json, None) on success, (None, http_status) on failure.
+        BUG-08 FIX: 429 is now detected from response.status_code directly (no exception
+        needed) so the caller's model-loop can break out immediately and try the next model
+        or abort, rather than being stuck in Tenacity retry on the same dead model.
         """
         url = (
             f"https://generativelanguage.googleapis.com/{version}"
@@ -84,23 +87,36 @@ class GeminiService:
             "contents": [{"parts": [{"text": full_prompt}]}],
             "generationConfig": gen_cfg,
         }
-        try:
-            response = self._execute_request(url, payload)
-            if response.status_code == 200:
-                return response.json(), None
-            if json_mode and response.status_code == 400:
-                print(f"  ⚠️  [{version}/{model}] JSON mode not accepted, retrying without.")
-                return self._post_to_model(version, model, full_prompt, json_mode=False)
-            print(
-                f"  ⚠️  [{version}/{model}] HTTP {response.status_code}: "
-                f"{response.text[:200]}"
-            )
-            return None, response.status_code
-        except Exception as e:
-            print(f"  ⚠️  [{version}/{model}] Request exception: {e}")
-            if "429" in str(e):
-                return None, 429
-            return None, None
+        # One lightweight retry for transient network errors only
+        for attempt in range(2):
+            try:
+                response = self._execute_request(url, payload)
+
+                # 429 → surface immediately so callers can break the model loop
+                if response.status_code == 429:
+                    print(f"  ⛔ [{version}/{model}] HTTP 429 — quota exceeded.")
+                    return None, 429
+
+                if response.status_code == 200:
+                    return response.json(), None
+
+                if json_mode and response.status_code == 400:
+                    print(f"  ⚠️  [{version}/{model}] JSON mode not accepted, retrying without.")
+                    return self._post_to_model(version, model, full_prompt, json_mode=False)
+
+                print(
+                    f"  ⚠️  [{version}/{model}] HTTP {response.status_code}: "
+                    f"{response.text[:200]}"
+                )
+                return None, response.status_code
+
+            except Exception as e:
+                print(f"  ⚠️  [{version}/{model}] Request exception (attempt {attempt+1}): {e}")
+                if attempt == 0:
+                    time.sleep(2)  # brief pause before single retry
+                else:
+                    return None, None
+        return None, None
 
     def analyze_answer(self, prompt: str) -> dict:
         """
@@ -273,6 +289,75 @@ class GeminiService:
         # Fallback
         return [f"Based on your resume, what has been your most challenging project as a {role}?"]
 
+    def generate_mode_question(
+        self,
+        role: str,
+        difficulty: str,
+        mode: str,
+        experience_level: str = "mid",
+        company_target: str = "FAANG",
+    ) -> str:
+        """
+        Phase 2 — Generate a single mode-specific interview question.
+        Modes: behavioral | hr | technical_hr
+        Falls back to a sensible default if the API fails.
+        """
+        if not self.api_key:
+            return self._mode_fallback(role, mode)
+
+        exp_map = {"fresher": "entry-level (0-1 years)", "mid": "mid-level (2-4 years)", "senior": "senior-level (5+ years)"}
+        exp_str = exp_map.get(experience_level, "mid-level")
+
+        if mode == "behavioral":
+            prompt = (
+                f"You are a {company_target} interviewer conducting a behavioral interview for a {exp_str} {role}.\n"
+                f"Generate ONE behavioral interview question using the STAR method (Situation, Task, Action, Result).\n"
+                f"The question should be {difficulty} difficulty and require a structured, specific answer about a real past experience.\n"
+                f"Focus on: teamwork, leadership, conflict resolution, handling failure, or cross-functional collaboration.\n"
+                f"Return ONLY raw question text. No preamble, no JSON, no labels."
+            )
+        elif mode == "hr":
+            prompt = (
+                f"You are an HR interviewer at a {company_target} company interviewing a {exp_str} {role} candidate.\n"
+                f"Generate ONE HR interview question focused on: motivation, culture fit, career goals, salary expectations, or work-life preferences.\n"
+                f"The question should feel natural and conversational, like a real HR screen.\n"
+                f"Return ONLY raw question text. No preamble, no JSON, no labels."
+            )
+        elif mode == "technical_hr":
+            prompt = (
+                f"You are a {company_target} Technical HR interviewer evaluating a {exp_str} {role}.\n"
+                f"Generate ONE question that blends technical knowledge with behavioral/soft skills — "
+                f"for example: 'How did you handle technical debt in a past project?' or 'Describe a time your technical decision impacted the business.'\n"
+                f"Difficulty: {difficulty}. The question must require BOTH domain knowledge AND soft skills to answer well.\n"
+                f"Return ONLY raw question text. No preamble, no JSON, no labels."
+            )
+        else:
+            return self._mode_fallback(role, mode)
+
+        for version, model in GEMINI_MODELS:
+            data, http_err = self._post_to_model(version, model, prompt, json_mode=False)
+            if http_err == 429:
+                break
+            if data is None:
+                continue
+            try:
+                text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+                if len(text) > 20:
+                    return text
+            except Exception:
+                continue
+
+        return self._mode_fallback(role, mode)
+
+    def _mode_fallback(self, role: str, mode: str) -> str:
+        """Return a sensible fallback question when Gemini is unavailable."""
+        fallbacks = {
+            "behavioral":   f"Describe a situation where you had to work under pressure as a {role}. What was the outcome?",
+            "hr":           f"What motivated you to pursue a career as a {role}, and where do you see yourself in 5 years?",
+            "technical_hr": f"Tell me about a time when a technical decision you made as a {role} directly impacted your team or business.",
+        }
+        return fallbacks.get(mode, f"Tell me about your experience as a {role}.")
+
     def _get_default_analysis(self) -> dict:
         return {
             "relevance": 70,
@@ -295,3 +380,4 @@ class GeminiService:
 
 
 gemini_service = GeminiService()
+

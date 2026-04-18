@@ -11,7 +11,7 @@ import {
     Target, Activity, TrendingUp, Zap, MessageSquare,
     Lightbulb, Volume2
 } from "lucide-react";
-import { startSession, submitAnswer, endSession } from "../../services/interviewApi";
+import { startSession, submitAnswerAsync, endSession } from "../../services/interviewApi";
 import Navbar from "../../components/Navbar/Navbar";
 import BackgroundDecorations from "../../components/BackgroundDecorations/BackgroundDecorations";
 import Scene3D from "../../components/Scene3D/Scene3D";
@@ -26,7 +26,19 @@ const InterviewRoom = () => {
     const navigate = useNavigate();
     const { isAuthenticated } = useAuth();
     const { isLightMode } = useTheme();
-    const { role, difficulty, numQuestions, feedbackStyle, resumeFile, jobDescription } = location.state || {};
+    const {
+        role,
+        difficulty,
+        numQuestions,
+        feedbackStyle,
+        resumeFile,
+        jobDescription,
+        // Phase 2 — New fields from MockInterviewSetup
+        interviewMode    = "domain",
+        experienceLevel  = "mid",
+        interviewRound   = "technical",
+        companyTarget    = "FAANG",
+    } = location.state || {};
 
     // Refs
     const webcamRef = useRef(null);
@@ -40,6 +52,12 @@ const InterviewRoom = () => {
     const animationFrameRef = useRef(null);
     const waveformSmoothRef = useRef(null);
     const isInitializedRef = useRef(false);
+    // BUG-01 FIX: keep a stable ref to handleStopRecording so the timer interval
+    // always calls the current version and never captures a stale closure.
+    const stopRecordingRef = useRef(null);
+    // BUG-09 FIX: track which question index was last spoken to avoid re-speaking
+    // the same question when unrelated state (answering, answerSubmitted) changes.
+    const lastSpokenIdxRef = useRef(-1);
 
     const VIS_BAR_COUNT = 12;
 
@@ -121,9 +139,9 @@ const InterviewRoom = () => {
         // Handle emotion results from backend
         socket.on("emotion_result", (data) => {
             setLiveEmotion(data.emotion || "neutral");
-            setLiveConfidence(Math.round(data.confidence || 50));
-            setLiveEyeContact(Math.round(data.eye_contact || 70));
-            setLivePosture(Math.round(data.posture_score || 70));
+            setLiveConfidence(Math.round(data.confidence ?? 50));
+            setLiveEyeContact(Math.round(data.eye_contact ?? 70));
+            setLivePosture(Math.round(data.posture_score ?? 70));
             setLookingAtCamera(data.looking_at_camera !== false);
             setAnalysisType(data.analysis_type || "simulated");
 
@@ -164,13 +182,23 @@ const InterviewRoom = () => {
             isInitializedRef.current = true;
 
             try {
-                const data = await startSession(role, difficulty, numQuestions, feedbackStyle, resumeFile, jobDescription);
-                setSessionId(data.session_id);
-                setQuestions(data.questions);
-                setTimeLeft(data.questions[0]?.time_limit || 120);
+                const data = await startSession(
+                    role, difficulty, numQuestions, feedbackStyle,
+                    resumeFile, jobDescription,
+                    interviewMode, experienceLevel, interviewRound, companyTarget
+                );
+                
+                if (data && data.questions && data.questions.length > 0) {
+                    setSessionId(data.session_id);
+                    setQuestions(data.questions);
+                    setTimeLeft(data.questions[0]?.time_limit || 120);
+                } else {
+                    throw new Error("No questions received from server");
+                }
                 setLoading(false);
-            } catch {
-                setError("Failed to start session. Make sure the Flask server is running.");
+            } catch (err) {
+                console.error("Session Init Error:", err);
+                setError(`Failed to start session: ${err.response?.data?.error || err.message}`);
                 setLoading(false);
             }
         };
@@ -202,15 +230,24 @@ const InterviewRoom = () => {
         window.speechSynthesis.speak(utterance);
     }, []);
 
-    // Auto-speak the question when it appears
+    // BUG-09 FIX: Auto-speak the question only when currentIdx changes (a genuinely
+    // new question), not on every re-render triggered by answering/answerSubmitted.
+    // Also skip if we've already spoken this index.
     useEffect(() => {
-        if (questions.length > 0 && questions[currentIdx] && !answering && !answerSubmitted) {
+        if (
+            questions.length > 0 &&
+            questions[currentIdx] &&
+            currentIdx !== lastSpokenIdxRef.current
+        ) {
+            lastSpokenIdxRef.current = currentIdx;
             speakText(questions[currentIdx].text);
         }
         return () => {
             if ("speechSynthesis" in window) window.speechSynthesis.cancel();
         };
-    }, [currentIdx, questions, answering, answerSubmitted, speakText]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [currentIdx, questions]);
+
 
     // ─── Webcam Frame Capture (every 3 seconds) ───
     const startFrameCapture = useCallback(() => {
@@ -238,13 +275,15 @@ const InterviewRoom = () => {
 
     // Start/stop frame capture when recording state changes
     useEffect(() => {
-        if (isRecording && webcamReady) {
+        if (webcamReady) {
             startFrameCapture();
         } else {
             stopFrameCapture();
         }
         return () => stopFrameCapture();
-    }, [isRecording, webcamReady, startFrameCapture, stopFrameCapture]);
+    }, [webcamReady, startFrameCapture, stopFrameCapture]);
+
+    // (stopRecordingRef sync effect moved below handleStopRecording declaration — see BUG-01 FIX)
 
     // ─── Timer Logic ───
     useEffect(() => {
@@ -254,7 +293,8 @@ const InterviewRoom = () => {
                 setTimeLeft((prev) => {
                     if (prev <= 1) {
                         clearInterval(timer);
-                        handleStopRecording();
+                        // Always call the latest version via ref — BUG-01 fix
+                        stopRecordingRef.current?.();
                         return 0;
                     }
                     return prev - 1;
@@ -262,7 +302,10 @@ const InterviewRoom = () => {
             }, 1000);
         }
         return () => clearInterval(timer);
-    }, [isRecording, timeLeft]);
+    // Only re-subscribe when isRecording toggles, NOT on every timeLeft tick
+    // (timeLeft ticks are handled inside setTimeLeft updater above)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isRecording]);
 
     // Sequence analysis messages while submitting (Interactive Feedback)
     useEffect(() => {
@@ -401,11 +444,22 @@ const InterviewRoom = () => {
 
     const submitAudio = async (audioBlob) => {
         setSubmitting(true);
+        setAnalysisMessage("Uploading audio…");
         try {
             const q = questions[currentIdx];
-            const result = await submitAnswer(sessionId, q.id, audioBlob);
+
+            const result = await submitAnswerAsync(
+                sessionId,
+                q.id,
+                audioBlob,
+                "",                          // transcript fallback
+                (stage, pct) => {            // onProgress — Phase 3 live stages
+                    setAnalysisMessage(stage || "Processing…");
+                },
+            );
+
             setCurrentFeedback(result);
-            
+
             // If the backend generated a dynamic next question, add it to our list
             if (result.next_question) {
                 setQuestions(prev => {
@@ -414,18 +468,19 @@ const InterviewRoom = () => {
                     return [...prev, result.next_question];
                 });
             }
-            
+
             setAnswerSubmitted(true);
-            
+
             // Speak the AI feedback automatically
             if (result.answer?.ai_feedback) {
                 speakText(result.answer.ai_feedback);
             }
         } catch (err) {
             console.error("Submit Error:", err);
-            setError("Failed to analyze your audio answer.");
+            setError(err.message || "Failed to analyze your audio answer.");
         }
         setSubmitting(false);
+        setAnalysisMessage("");
     };
 
     const handleStopRecording = useCallback(() => {
@@ -436,19 +491,30 @@ const InterviewRoom = () => {
         }
     }, [isRecording]);
 
+    // BUG-01 FIX: Keep stopRecordingRef in sync so the timer setInterval always
+    // calls the latest version of handleStopRecording without stale closures.
+    // MUST be declared AFTER handleStopRecording to avoid ReferenceError.
+    useEffect(() => {
+        stopRecordingRef.current = handleStopRecording;
+    }, [handleStopRecording]);
+
     const handleNextQuestion = () => {
         if (currentIdx + 1 >= questions.length) {
             handleEndSession();
             return;
         }
-        setCurrentIdx((prev) => prev + 1);
+        // BUG-02 FIX: Compute the next index first, THEN read the next question's
+        // time limit. Previously we read questions[currentIdx + 1] and then
+        // incremented currentIdx, so the timer was always set from the wrong question.
+        const nextIdx = currentIdx + 1;
+        const nextQ = questions[nextIdx];
+        setCurrentIdx(nextIdx);
         setAnswerSubmitted(false);
         setCurrentFeedback(null);
         setIsRecording(false);
         setAnswering(false);
         setLiveFillers(0);
         setEmotionHistory([]);
-        const nextQ = questions[currentIdx + 1];
         setTimeLeft(nextQ?.time_limit || 120);
     };
 
@@ -481,8 +547,9 @@ const InterviewRoom = () => {
     };
 
     const currentEmotionConfig = emotionConfig[liveEmotion] || emotionConfig.neutral;
-    const timerPercent = questions[currentIdx]
-        ? (timeLeft / (questions[currentIdx].time_limit || 120)) * 100
+    const currentQuestion = questions[currentIdx];
+    const timerPercent = currentQuestion
+        ? (timeLeft / (currentQuestion.time_limit || 120)) * 100
         : 100;
 
     // ─── Loading Screen ───
@@ -687,7 +754,6 @@ const InterviewRoom = () => {
                         {/* Progress bar */}
                         <div className="ir-progress-bar">
                             <div className="progress-info">
-                            <div className="progress-info">
                                 <div className="progress-left-group">
                                     <span className="progress-text">
                                         Question {currentIdx + 1} of {numQuestions || questions.length}
@@ -700,7 +766,6 @@ const InterviewRoom = () => {
                                         End Session Early
                                     </button>
                                 )}
-                            </div>
                             </div>
                             <div className="progress-track">
                                 <motion.div

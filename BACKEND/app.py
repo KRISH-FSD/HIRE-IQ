@@ -57,6 +57,7 @@ from routes.auth import auth_bp
 from routes.mock_interview import mock_bp
 from routes.fake_job import fake_job_bp
 from routes.roadmap import roadmap_bp
+from celery_app import make_celery
 
 # ══════════════════════════════════════════════════════════════════
 #  APP FACTORY
@@ -67,7 +68,15 @@ app = Flask(__name__)
 app.config.from_object(Config)
 
 # ── CORS ────────────────────────────────────────────────────────
-CORS(app, supports_credentials=True, origins=["http://localhost:5173", "http://127.0.0.1:5173"])
+# ── CORS ────────────────────────────────────────────────
+# BUG-05 FIX: Read allowed origins from env var ALLOWED_ORIGINS (comma-separated)
+# so the app works in staging/production without code changes.
+_raw_origins = os.environ.get(
+    "ALLOWED_ORIGINS",
+    "http://localhost:5173,http://127.0.0.1:5173"
+)
+_allowed_origins = [o.strip() for o in _raw_origins.split(",") if o.strip()]
+CORS(app, supports_credentials=True, origins=_allowed_origins)
 
 @app.errorhandler(Exception)
 def handle_exception(e):
@@ -106,6 +115,17 @@ app.register_blueprint(auth_bp, url_prefix="/api/auth")
 app.register_blueprint(mock_bp, url_prefix="/api/mock")
 app.register_blueprint(fake_job_bp)
 app.register_blueprint(roadmap_bp, url_prefix="/api/roadmap")
+
+# ── Celery — bind to Flask app context ──────────────────────────
+# Phase 3: celery instance used by tasks/interview_tasks.py
+# If Redis is not running, this is a no-op (tasks fall back to sync route)
+try:
+    celery = make_celery(app)
+    app.extensions["celery"] = celery
+    print("[app.py] ✅ Celery bound to Flask app")
+except Exception as _ce:
+    celery = None
+    print(f"[app.py] ⚠️  Celery init failed (Redis not running?): {_ce}")
 
 
 # ── FFMPEG Diagnostic Check ────────────────────────────────────
@@ -375,6 +395,7 @@ def handle_disconnect():
 @socketio.on("send_frame")
 def handle_frame(data):
     """Analyze webcam frame → return emotion, confidence, eye contact, posture."""
+    print(f"[Socket.IO] 📸 Frame received (Session: {data.get('session_id')})")
     session_id = data.get("session_id")
     frame_base64 = data.get("frame_base64", "")
 
@@ -388,7 +409,13 @@ def handle_frame(data):
 
     # Use tpool.execute to run heavy CV tasks in a native OS thread
     # This prevents blocking the Eventlet async loop and dropping WS connections.
-    analysis = tpool.execute(facial_analyzer.analyze_frame, frame_base64)
+    try:
+        analysis = tpool.execute(facial_analyzer.analyze_frame, frame_base64)
+    except Exception as e:
+        print(f"[Socket.IO] 🚨 tpool.execute FAILED: {e}")
+        import traceback
+        traceback.print_exc()
+        analysis = {}
 
     # BUG-03 FIX: Normalize to int so the key matches submit_answer which uses int(session_id)
     session_key = int(session_id) if session_id is not None else None

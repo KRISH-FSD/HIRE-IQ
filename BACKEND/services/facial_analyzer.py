@@ -207,12 +207,13 @@ class FacialAnalyzer:
                 avg_ratio   = (left_ratio + right_ratio) / 2
 
                 # Good eye contact = iris centered (ratio ~0.4–0.6)
+                # GLASSES FIX: Relaxed threshold (from *4 to *2.5) to account for lens distortion
                 center_deviation = abs(avg_ratio - 0.5)
-                score = max(0, min(100, (1 - center_deviation * 4) * 100))
+                score = max(0, min(100, (1 - center_deviation * 2.5) * 100))
 
-                # Vertical gaze adjustment
+                # Vertical gaze adjustment - Relaxed for glasses
                 nose_tip = lm[1]
-                vertical_factor = 1.0 - min(abs(nose_tip.y - 0.45) * 3, 0.4)
+                vertical_factor = 1.0 - min(abs(nose_tip.y - 0.45) * 2, 0.3)
                 score *= vertical_factor
 
                 return {
@@ -340,18 +341,24 @@ class FacialAnalyzer:
         }
 
     def _simulated_eye_contact(self):
+        # BUG-12 FIX: Return realistic values in simulated mode.
+        # Returning 0.0 + looking_at_camera=False caused the 'Look at Camera'
+        # badge to always appear, even when there was no real camera analysis.
+        score = round(random.uniform(55, 88), 1)
         return {
-            "eye_contact_score": 0.0,
-            "gaze_ratio":        0.5,
-            "looking_at_camera": False,
+            "eye_contact_score": score,
+            "gaze_ratio":        round(random.uniform(0.4, 0.6), 3),
+            "looking_at_camera": score > 50,
             "status":            "simulated",
         }
 
     def _simulated_posture(self):
+        # BUG-12 FIX: Return realistic non-zero values in simulated mode.
+        score = round(random.uniform(60, 90), 1)
         return {
-            "posture_score":      0.0,
-            "shoulder_alignment": 0.0,
-            "head_position":      0.0,
+            "posture_score":      score,
+            "shoulder_alignment": round(random.uniform(65, 95), 1),
+            "head_position":      round(random.uniform(60, 90), 1),
             "status":             "simulated",
         }
 

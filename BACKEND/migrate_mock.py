@@ -16,6 +16,8 @@ MIGRATIONS = [
     "ALTER TABLE mock_interviews ADD COLUMN num_questions INT DEFAULT 5;",
     "ALTER TABLE mock_interviews ADD COLUMN feedback_style VARCHAR(50) DEFAULT 'FAANG';",
     "ALTER TABLE mock_interviews ADD COLUMN status VARCHAR(20) DEFAULT 'in_progress';",
+    "ALTER TABLE mock_interviews ADD COLUMN resume_text TEXT;",
+    "ALTER TABLE mock_interviews ADD COLUMN job_description TEXT;",
     "ALTER TABLE mock_interviews ADD COLUMN improvement_roadmap JSON;",
 
     # ─── 2. Create interview_questions table ───
@@ -24,14 +26,14 @@ MIGRATIONS = [
         session_id INT NOT NULL,
         question_text TEXT NOT NULL,
         difficulty VARCHAR(50),
-        question_order INT DEFAULT 0,
+        order_num INT DEFAULT 0,
         time_limit INT DEFAULT 120,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (session_id) REFERENCES mock_interviews(id) ON DELETE CASCADE
     );""",
 
-    # ─── 3. Create facial_analyses table ───
-    """CREATE TABLE IF NOT EXISTS facial_analyses (
+    # ─── 3. Create facial_analysis table ───
+    """CREATE TABLE IF NOT EXISTS facial_analysis (
         id INT AUTO_INCREMENT PRIMARY KEY,
         session_id INT NOT NULL,
         question_id INT,
@@ -45,15 +47,15 @@ MIGRATIONS = [
         FOREIGN KEY (question_id) REFERENCES interview_questions(id) ON DELETE SET NULL
     );""",
 
-    # ─── 4. Create voice_analyses table ───
-    """CREATE TABLE IF NOT EXISTS voice_analyses (
+    # ─── 4. Create voice_analysis table ───
+    """CREATE TABLE IF NOT EXISTS voice_analysis (
         id INT AUTO_INCREMENT PRIMARY KEY,
         session_id INT NOT NULL,
         question_id INT,
         transcript TEXT,
         pace_wpm FLOAT DEFAULT 0,
         pitch_avg FLOAT DEFAULT 0,
-        energy_level FLOAT DEFAULT 0,
+        energy_score FLOAT DEFAULT 0,
         filler_word_count INT DEFAULT 0,
         filler_words JSON,
         clarity_score FLOAT DEFAULT 0,
@@ -62,15 +64,15 @@ MIGRATIONS = [
         FOREIGN KEY (question_id) REFERENCES interview_questions(id) ON DELETE SET NULL
     );""",
 
-    # ─── 5. Create answer_analyses table ───
-    """CREATE TABLE IF NOT EXISTS answer_analyses (
+    # ─── 5. Create answer_analysis table ───
+    """CREATE TABLE IF NOT EXISTS answer_analysis (
         id INT AUTO_INCREMENT PRIMARY KEY,
         session_id INT NOT NULL,
         question_id INT,
         relevance_score FLOAT DEFAULT 0,
         depth_score FLOAT DEFAULT 0,
         communication_score FLOAT DEFAULT 0,
-        overall_score FLOAT DEFAULT 0,
+        overall_answer_score FLOAT DEFAULT 0,
         ai_feedback TEXT,
         improvement_tips JSON,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
