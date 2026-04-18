@@ -19,7 +19,6 @@ function App() {
     <ThemeProvider>
       <AuthProvider>
         <Router>
-          <ScrollIndicator dotsCount={5} />
           <Routes>
             <Route path="/" element={<Home />} />
             

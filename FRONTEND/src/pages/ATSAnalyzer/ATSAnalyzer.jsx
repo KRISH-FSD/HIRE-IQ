@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Target, Search, BarChart3, Lightbulb,
@@ -6,7 +7,7 @@ import {
   Sparkles, Bot, ArrowRight, FileText, Paperclip,
   UploadCloud, User, Calendar, GraduationCap,
   Layout, MousePointer2, X, Rocket, ChevronDown,
-  Info, ShieldCheck, Zap, Briefcase
+  Info, ShieldCheck, Zap, Briefcase, Map
 } from "lucide-react";
 import Navbar from "../../components/Navbar/Navbar";
 import Footer from "../../components/Footer/Footer";
@@ -16,6 +17,7 @@ import { useTheme } from "../../context/ThemeContext";
 import ResumeGenerator from "./ResumeGenerator";
 import "./ATSAnalyzer.css";
 import "./ResumeGenerator.css";
+import "./ZenithHero.css";
 
 const ATS_FEATURES = [
   { icon: <ShieldCheck size={22} />, title: "ATS Validation", desc: "Enterprise-grade resume parsing" },
@@ -25,6 +27,7 @@ const ATS_FEATURES = [
 ];
 
 const ATSAnalyzer = () => {
+  const navigate = useNavigate();
   const [resume, setResume] = useState(null);
   const [jobDescription, setJobDescription] = useState("");
   const [results, setResults] = useState(null);
@@ -33,7 +36,11 @@ const ATSAnalyzer = () => {
   const [dragActive, setDragActive] = useState(false);
   const [loadingStep, setLoadingStep] = useState(0);
   const [activeTab, setActiveTab] = useState("analyzer"); // 'analyzer' or 'generator'
+  const [showToggle, setShowToggle] = useState(true);
+  const [lastScrollY, setLastScrollY] = useState(0);
   const { isLightMode } = useTheme();
+
+
   const fileInputRef = useRef(null);
 
   const loadingSteps = [
@@ -56,12 +63,40 @@ const ATSAnalyzer = () => {
     return () => clearInterval(interval);
   }, [loading]);
 
+  // Handle scroll for toggle visibility
+  useEffect(() => {
+    const handleScroll = () => {
+      const currentScrollY = window.scrollY;
+      
+      // Show toggle if at the very top
+      if (currentScrollY < 10) {
+        setShowToggle(true);
+        setLastScrollY(currentScrollY);
+        return;
+      }
+
+      // Hide if scrolling down, show if scrolling up
+      if (currentScrollY > lastScrollY && currentScrollY > 100) {
+        setShowToggle(false);
+      } else {
+        setShowToggle(true);
+      }
+      
+      setLastScrollY(currentScrollY);
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, [lastScrollY]);
+
   // Smooth scroll to results
   useEffect(() => {
     if (results) {
       document.getElementById("results")?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   }, [results]);
+
+
 
   // ------- FILE HANDLING -------
   const handleDrag = (e) => {
@@ -151,22 +186,37 @@ const ATSAnalyzer = () => {
     <>
       <Navbar />
 
-      <div className={`mode-toggle-container ${isLightMode ? 'light-mode' : 'dark-mode'}`}>
+      <div className={`mode-toggle-container ${isLightMode ? 'light-mode' : 'dark-mode'} ${!showToggle ? 'toggle-hidden' : ''}`}>
         <div className="mode-toggle">
-          <button
-            className={`mode-btn ${activeTab === "analyzer" ? "active" : ""}`}
-            onClick={() => setActiveTab("analyzer")}
-          >
-            <ShieldCheck size={18} /> ATS Analyzer
-          </button>
-          <button
-            className={`mode-btn ${activeTab === "generator" ? "active" : ""}`}
-            onClick={() => setActiveTab("generator")}
-          >
-            <Sparkles size={18} /> Resume Generator
-          </button>
+          <motion.div
+            className="active-indicator-bg"
+            initial={false}
+            animate={{
+              x: activeTab === "analyzer" ? "0%" : "100%"
+            }}
+            transition={{ type: "spring", stiffness: 400, damping: 35 }}
+          />
+            <button
+              className={`mode-btn ${activeTab === "analyzer" ? "active" : ""}`}
+              onClick={() => setActiveTab("analyzer")}
+              style={{ color: activeTab === "analyzer" && isLightMode ? "var(--primary)" : "" }}
+            >
+              <ShieldCheck size={18} />
+              <span>ATS Analyzer</span>
+            </button>
+            <button
+              className={`mode-btn ${activeTab === "generator" ? "active" : ""}`}
+              onClick={() => setActiveTab("generator")}
+              style={{ color: activeTab === "generator" && isLightMode ? "var(--primary)" : "" }}
+            >
+              <Sparkles size={18} />
+              <span>Resume Generator</span>
+            </button>
         </div>
       </div>
+
+
+
 
       {activeTab === "generator" ? (
         <div className={isLightMode ? "ats-page light-mode" : "ats-modern-container dark-mode"}>
@@ -177,71 +227,119 @@ const ATSAnalyzer = () => {
         <div className="ats-page">
           <Scene3D />
           {/* ═══════ ORIGINAL HERO ═══════ */}
-          <header className="ats-hero">
-            <motion.div
-              className="ats-hero-content"
-              initial={{ opacity: 0, x: -30 }}
-              animate={{ opacity: 1, x: 0 }}
-            >
-              <div className="ats-badges">
-                <span className="badge badge-purple">ATS Optimized</span>
-                <span className="badge badge-blue">AI Powered</span>
-              </div>
-              <h1 className="ats-hero-title">
-                Perfect Your Resume <span className="space" />
-                <span className="gradient-text">For Every Job.</span>
-              </h1>
-              <p className="ats-hero-subtitle">
-                Beat the bots and land more interviews with our enterprise-grade ATS scanner.
-                Get precise keyword analysis and structure validation in seconds.
-              </p>
-              <button
-                className="ats-hero-cta-btn"
-                onClick={() => document.getElementById('upload').scrollIntoView({ behavior: 'smooth' })}
-              >
-                Scan Now <ArrowRight size={18} className="cta-arrow" />
-              </button>
-            </motion.div>
+          {/* ═══════ ZENITH HERO (LIGHT MODE) ═══════ */}
+          <header className="ats-hero-zenith">
+            <div className="hero-background-elements">
+              <div className="zenith-orb orb-indigo" />
+              <div className="zenith-orb orb-blue" />
+            </div>
 
-            <motion.div
-              className="ats-hero-visual"
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-            >
-              <div className="ats-mockup-card">
-                <div className="ats-mockup-header">
-                  <div className="ats-mockup-dots"><span /><span /><span /></div>
-                  <span className="ats-mockup-title">Analysis Preview</span>
+            <div className="zenith-container">
+              <motion.div
+                className="zenith-content"
+                initial={{ opacity: 0, x: -40 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.8, ease: "easeOut" }}
+              >
+                <div className="zenith-badge-row">
+                  <span className="zenith-pill pill-primary">
+                    <Sparkles size={14} style={{ marginRight: '6px' }} /> AI Powered
+                  </span>
+                  <span className="zenith-pill pill-outline">ATS Optimized</span>
                 </div>
-                <div className="ats-mockup-body">
-                  <div className="ats-mockup-score">
-                    <svg viewBox="0 0 100 100" className="ats-mockup-ring">
-                      <circle cx="50" cy="50" r="45" fill="none" stroke="#f3f4f6" strokeWidth="8" />
-                      <circle cx="50" cy="50" r="45" fill="none" stroke="#7c3aed" strokeWidth="8" strokeDasharray="210 283" strokeLinecap="round" />
-                    </svg>
-                    <span className="ats-mockup-num">85</span>
+
+                <h1 className="zenith-title">
+                  Perfect Your Resume <br />
+                  <span className="title-highlight">For Every Job</span>
+                </h1>
+
+                <p className="zenith-description">
+                  Beat the bots and land more interviews with our enterprise-grade ATS scanner.
+                  Get precise keyword analysis and structure validation in seconds.
+                </p>
+
+                <div className="zenith-actions">
+                  <button
+                    className="btn-zenith-primary"
+                    onClick={() => document.getElementById('upload').scrollIntoView({ behavior: 'smooth' })}
+                  >
+                    Scan Now <ArrowRight size={20} />
+                  </button>
+                  <button className="btn-zenith-secondary">
+                    View Sample Report
+                  </button>
+                </div>
+                
+                <div className="ats-hero-stats" style={{ marginTop: '20px' }}>
+                  <div className="hero-stat">
+                    <span className="hero-stat-val">98%</span>
+                    <span className="hero-stat-lbl">Accuracy</span>
                   </div>
-                  <div className="ats-mockup-tags">
-                    <span className="ats-tag-matched">React</span>
-                    <span className="ats-tag-matched">Python</span>
-                    <span className="ats-tag-missing">Docker</span>
+                  <div className="hero-stat">
+                    <span className="hero-stat-val">2s</span>
+                    <span className="hero-stat-lbl">Scan Time</span>
                   </div>
                 </div>
-              </div>
-            </motion.div>
+              </motion.div>
+
+              <motion.div
+                className="zenith-visual"
+                initial={{ opacity: 0, scale: 0.9 }}
+                whileInView={{ opacity: 1, scale: 1 }}
+                viewport={{ once: true }}
+                transition={{ duration: 1, delay: 0.2 }}
+              >
+                <motion.div className="mockup-stack"
+                  animate={{ y: [0, -10, 0] }}
+                  transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
+                >
+                  <div className="mockup-card-main">
+                    <div className="mockup-header-row">
+                      <div className="mockup-dots">
+                        <div className="mockup-dot mockup-dot-red" />
+                        <div className="mockup-dot mockup-dot-yellow" />
+                        <div className="mockup-dot mockup-dot-green" />
+                      </div>
+                      <span className="preview-title">Real-time Analysis</span>
+                    </div>
+
+                    <div className="mockup-score-section">
+                      <div className="circular-score">
+                        <svg viewBox="0 0 100 100" className="score-svg">
+                          <circle cx="50" cy="50" r="45" className="score-circle-bg" />
+                          <motion.circle
+                            cx="50" cy="50" r="45"
+                            className="score-circle-fill"
+                            initial={{ strokeDashoffset: 283 }}
+                            whileInView={{ strokeDashoffset: 283 - (283 * 85) / 100 }}
+                            viewport={{ once: true }}
+                            transition={{ duration: 2, delay: 0.5 }}
+                            strokeDasharray="283"
+                          />
+                        </svg>
+                        <div className="score-text">
+                          <span className="score-num">85</span>
+                          <span className="score-label">Match %</span>
+                        </div>
+                      </div>
+                      <div className="preview-status" style={{ color: '#10b981', fontWeight: '700', fontSize: '13px' }}>Optimized for ATS</div>
+                    </div>
+
+                    <div className="preview-keyword-strip">
+                      <div className="keyword-chip match">React</div>
+                      <div className="keyword-chip match">Python</div>
+                      <div className="keyword-chip missing">Docker</div>
+                      <div className="keyword-chip match">Node.js</div>
+                    </div>
+                  </div>
+
+                  {/* Hero mockup visual */}
+                </motion.div>
+              </motion.div>
+            </div>
           </header>
 
-          <div className="ats-features-strip">
-            {ATS_FEATURES.map((f, i) => (
-              <div key={i} className="ats-feature-chip">
-                <div className="ats-feat-icon">{f.icon}</div>
-                <div>
-                  <h4 className="ats-feat-title">{f.title}</h4>
-                  <p className="ats-feat-desc">{f.desc}</p>
-                </div>
-              </div>
-            ))}
-          </div>
+
 
           <section className="ats-upload-section" id="upload">
             <div className="ats-section-header">
@@ -400,42 +498,88 @@ const ATSAnalyzer = () => {
                         ))
                       )}
                     </div>
+                    {/* NEW: Bridge the Gap CTA */}
+                    {(results.priority_gaps?.length > 0 || results.missing_skills?.length > 0) && (
+                      <button 
+                        className="generate-roadmap-btn"
+                        onClick={() => {
+                          const topSkills = results.priority_gaps 
+                            ? results.priority_gaps.slice(0, 3).map(g => g.skill).join(", ")
+                            : results.missing_skills.slice(0, 3).join(", ");
+                          navigate(`/roadmap?skills=${encodeURIComponent(topSkills)}`);
+                        }}
+                      >
+                        <Map size={16} />
+                        Generate Roadmap for Missing Skills
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
             )}
           </section>
+
+          <div className="ats-features-strip">
+            {ATS_FEATURES.map((f, i) => (
+              <div key={i} className="ats-feature-chip">
+                <div className="ats-feat-icon">{f.icon}</div>
+                <div>
+                  <h4 className="ats-feat-title">{f.title}</h4>
+                  <p className="ats-feat-desc">{f.desc}</p>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       ) : (
         <div className="ats-modern-container">
           <BackgroundDecorations />
           {/* ... keeping existing V2 structure for dark mode ... */}
           {/* ─── Hero Section ─── */}
-          <header className="ats-hero-v2">
-            <motion.div
-              className="ats-hero-v2-main"
-              initial={{ opacity: 0, y: 30 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.8 }}
-            >
-              <div className="ats-hero-tag">
-                <Sparkles size={14} className="sparkle-icon" /> <span>Next-Gen Analytics</span>
-              </div>
-              <h1 className="ats-hero-h1">
-                Perfect Your Resume For <span className="text-gradient">Every Job.</span>
-              </h1>
-              <p className="ats-hero-p">
-                Beat the bots and land more interviews with our enterprise-grade ATS scanner.
-                Get precise keyword analysis and structure validation in seconds.
-              </p>
-              <div className="ats-hero-actions">
-                <button
-                  className="btn-primary-v2"
-                  onClick={() => document.getElementById('upload').scrollIntoView({ behavior: 'smooth' })}
-                >
-                  Scan Now <ArrowRight size={18} />
-                </button>
-                <div className="ats-hero-stats">
+          <header className="ats-hero-zenith">
+            <div className="hero-background-elements">
+              <div className="zenith-orb orb-indigo" />
+              <div className="zenith-orb orb-blue" />
+            </div>
+
+            <div className="zenith-container">
+              <motion.div
+                className="zenith-content"
+                initial={{ opacity: 0, x: -40 }}
+                whileInView={{ opacity: 1, x: 0 }}
+                viewport={{ once: true }}
+                transition={{ duration: 0.8 }}
+              >
+                <div className="zenith-badge-row">
+                  <span className="zenith-pill pill-primary">
+                    <Sparkles size={14} style={{ marginRight: '6px' }} /> AI Powered
+                  </span>
+                  <span className="zenith-pill pill-outline">ATS Optimized</span>
+                </div>
+
+                <h1 className="zenith-title">
+                  Perfect Your Resume <br />
+                  <span className="title-highlight">For Every Job</span>
+                </h1>
+
+                <p className="zenith-description">
+                  Beat the bots and land more interviews with our enterprise-grade ATS scanner.
+                  Get precise keyword analysis and structure validation in seconds.
+                </p>
+
+                <div className="zenith-actions">
+                  <button
+                    className="btn-zenith-primary"
+                    onClick={() => document.getElementById('upload').scrollIntoView({ behavior: 'smooth' })}
+                  >
+                    Scan Now <ArrowRight size={20} />
+                  </button>
+                  <button className="btn-zenith-secondary">
+                    View Sample Report
+                  </button>
+                </div>
+                
+                <div className="ats-hero-stats" style={{ marginTop: '20px' }}>
                   <div className="hero-stat">
                     <span className="hero-stat-val">98%</span>
                     <span className="hero-stat-lbl">Accuracy</span>
@@ -445,54 +589,66 @@ const ATSAnalyzer = () => {
                     <span className="hero-stat-lbl">Scan Time</span>
                   </div>
                 </div>
-              </div>
-            </motion.div>
+              </motion.div>
 
-            <motion.div
-              className="ats-hero-preview"
-              initial={{ opacity: 0, scale: 0.9, rotateX: 5 }}
-              animate={{ opacity: 1, scale: 1, rotateX: 0 }}
-              transition={{ delay: 0.3, duration: 1 }}
-            >
-              <div className="glass-preview-card">
-                <div className="preview-header">
-                  <div className="preview-dots"><span></span><span></span><span></span></div>
-                  <span className="preview-title">Real-time Analysis</span>
-                </div>
-                <div className="preview-content">
-                  <div className="preview-score-box">
-                    <div className="preview-score-circle">
-                      <span className="preview-score-num">85</span>
-                      <span className="preview-score-denom">/100</span>
+              <motion.div
+                className="zenith-visual"
+                initial={{ opacity: 0, scale: 0.9 }}
+                whileInView={{ opacity: 1, scale: 1 }}
+                viewport={{ once: true }}
+                transition={{ duration: 1, delay: 0.2 }}
+              >
+                <motion.div className="mockup-stack"
+                   animate={{ y: [0, -10, 0] }}
+                   transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
+                >
+                  <div className="mockup-card-main">
+                    <div className="mockup-header-row">
+                      <div className="mockup-dots">
+                        <div className="mockup-dot mockup-dot-red" />
+                        <div className="mockup-dot mockup-dot-yellow" />
+                        <div className="mockup-dot mockup-dot-green" />
+                      </div>
+                      <span className="preview-title">Real-time Analysis</span>
                     </div>
-                    <div className="preview-status">Optimized</div>
+
+                    <div className="mockup-score-section">
+                      <div className="circular-score">
+                        <svg viewBox="0 0 100 100" className="score-svg">
+                          <circle cx="50" cy="50" r="45" className="score-circle-bg" />
+                          <motion.circle
+                            cx="50" cy="50" r="45"
+                            className="score-circle-fill"
+                            initial={{ strokeDashoffset: 283 }}
+                            whileInView={{ strokeDashoffset: 283 - (283 * 85) / 100 }}
+                            viewport={{ once: true }}
+                            transition={{ duration: 2, delay: 0.5 }}
+                            strokeDasharray="283"
+                          />
+                        </svg>
+                        <div className="score-text">
+                          <span className="score-num">85</span>
+                          <span className="score-label">Match %</span>
+                        </div>
+                      </div>
+                      <div className="preview-status" style={{ color: '#10b981', fontWeight: '700', fontSize: '13px' }}>Optimized for ATS</div>
+                    </div>
+
+                    <div className="preview-keyword-strip">
+                      <div className="keyword-chip match">React</div>
+                      <div className="keyword-chip match">Python</div>
+                      <div className="keyword-chip missing">Docker</div>
+                      <div className="keyword-chip match">Node.js</div>
+                    </div>
                   </div>
-                  <div className="preview-keyword-strip">
-                    <div className="keyword-chip match">React</div>
-                    <div className="keyword-chip match">Python</div>
-                    <div className="keyword-chip missing">Docker</div>
-                    <div className="keyword-chip match">API</div>
-                  </div>
-                </div>
-              </div>
-            </motion.div>
+
+                  {/* Hero mockup visual */}
+                </motion.div>
+              </motion.div>
+            </div>
           </header>
 
-          {/* ─── Feature Grid ─── */}
-          <div className="ats-feature-v2">
-            {ATS_FEATURES.map((f, i) => (
-              <motion.div key={i} className="feature-v2-card"
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: i * 0.1 }}
-              >
-                <div className="feature-v2-icon">{f.icon}</div>
-                <h4 className="feature-v2-title">{f.title}</h4>
-                <p className="feature-v2-desc">{f.desc}</p>
-              </motion.div>
-            ))}
-          </div>
+
 
           {/* ─── Input Hub ─── */}
           <section className="ats-input-hub" id="upload">
@@ -727,6 +883,21 @@ const ATSAnalyzer = () => {
                               ))
                             )}
                           </div>
+                          {/* NEW: Bridge the Gap CTA for V2/Dark mode */}
+                          {(results.priority_gaps?.length > 0 || results.missing_skills?.length > 0) && (
+                            <button 
+                              className="generate-roadmap-btn v2-roadmap-btn"
+                              onClick={() => {
+                                const topSkills = results.priority_gaps 
+                                  ? results.priority_gaps.slice(0, 3).map(g => g.skill).join(", ")
+                                  : results.missing_skills.slice(0, 3).join(", ");
+                                navigate(`/roadmap?skills=${encodeURIComponent(topSkills)}`);
+                              }}
+                            >
+                              <Map size={15} />
+                              Bridge Gap with AI Roadmap
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -768,6 +939,22 @@ const ATSAnalyzer = () => {
               </motion.section>
             )}
           </AnimatePresence>
+
+          {/* ─── Feature Grid ─── */}
+          <div className="ats-feature-v2">
+            {ATS_FEATURES.map((f, i) => (
+              <motion.div key={i} className="feature-v2-card"
+                initial={{ opacity: 0, y: 20 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ delay: i * 0.1 }}
+              >
+                <div className="feature-v2-icon">{f.icon}</div>
+                <h4 className="feature-v2-title">{f.title}</h4>
+                <p className="feature-v2-desc">{f.desc}</p>
+              </motion.div>
+            ))}
+          </div>
         </div>
       )}
       <Footer />

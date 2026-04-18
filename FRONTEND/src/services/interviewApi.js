@@ -5,13 +5,25 @@ import api from './api';
 /**
  * Start a new interview session.
  */
-export const startSession = async (role, difficulty, numQuestions = 5, feedbackStyle = 'FAANG') => {
-    const res = await api.post('/api/mock/start', {
-        role,
-        difficulty,
-        num_questions: numQuestions,
-        feedback_style: feedbackStyle,
-    });
+export const startSession = async (role, difficulty, numQuestions = 5, feedbackStyle = 'FAANG', resumeFile = null, jobDescription = '') => {
+    let res;
+    if (resumeFile || jobDescription) {
+        const formData = new FormData();
+        formData.append('role', role);
+        formData.append('difficulty', difficulty);
+        formData.append('num_questions', numQuestions);
+        formData.append('feedback_style', feedbackStyle);
+        if (resumeFile) formData.append('resume', resumeFile);
+        if (jobDescription) formData.append('job_description', jobDescription);
+        res = await api.post('/api/mock/start', formData);
+    } else {
+        res = await api.post('/api/mock/start', {
+            role,
+            difficulty,
+            num_questions: numQuestions,
+            feedback_style: feedbackStyle,
+        });
+    }
     return res.data;
 };
 

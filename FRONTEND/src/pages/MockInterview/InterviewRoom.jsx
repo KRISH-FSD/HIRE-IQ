@@ -26,7 +26,7 @@ const InterviewRoom = () => {
     const navigate = useNavigate();
     const { isAuthenticated } = useAuth();
     const { isLightMode } = useTheme();
-    const { role, difficulty, numQuestions, feedbackStyle } = location.state || {};
+    const { role, difficulty, numQuestions, feedbackStyle, resumeFile, jobDescription } = location.state || {};
 
     // Refs
     const webcamRef = useRef(null);
@@ -56,6 +56,7 @@ const InterviewRoom = () => {
     const [answerSubmitted, setAnswerSubmitted] = useState(false);
     const [currentFeedback, setCurrentFeedback] = useState(null);
     const [submitting, setSubmitting] = useState(false);
+    const [isAiSpeaking, setIsAiSpeaking] = useState(false);
 
     // Timer
     const [timeLeft, setTimeLeft] = useState(120);
@@ -163,7 +164,7 @@ const InterviewRoom = () => {
             isInitializedRef.current = true;
 
             try {
-                const data = await startSession(role, difficulty, numQuestions, feedbackStyle);
+                const data = await startSession(role, difficulty, numQuestions, feedbackStyle, resumeFile, jobDescription);
                 setSessionId(data.session_id);
                 setQuestions(data.questions);
                 setTimeLeft(data.questions[0]?.time_limit || 120);
@@ -175,6 +176,41 @@ const InterviewRoom = () => {
         };
         init();
     }, [role, difficulty, numQuestions, feedbackStyle, isAuthenticated, navigate]);
+
+    // ─── Text-to-Speech (AI Voice Simulation) ───
+    const speakText = useCallback((text) => {
+        if (!("speechSynthesis" in window)) return;
+        window.speechSynthesis.cancel(); // Stop current speech
+        if (!text) {
+            setIsAiSpeaking(false);
+            return;
+        }
+
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.rate = 1.05;
+        utterance.pitch = 1.0;
+        
+        // Try to pick a natural English voice
+        const voices = window.speechSynthesis.getVoices();
+        const preferredVoice = voices.find(v => v.lang.includes('en') && (v.name.includes('Google') || v.name.includes('Premium') || v.name.includes('Natural')));
+        if (preferredVoice) utterance.voice = preferredVoice;
+
+        utterance.onstart = () => setIsAiSpeaking(true);
+        utterance.onend = () => setIsAiSpeaking(false);
+        utterance.onerror = () => setIsAiSpeaking(false);
+
+        window.speechSynthesis.speak(utterance);
+    }, []);
+
+    // Auto-speak the question when it appears
+    useEffect(() => {
+        if (questions.length > 0 && questions[currentIdx] && !answering && !answerSubmitted) {
+            speakText(questions[currentIdx].text);
+        }
+        return () => {
+            if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+        };
+    }, [currentIdx, questions, answering, answerSubmitted, speakText]);
 
     // ─── Webcam Frame Capture (every 3 seconds) ───
     const startFrameCapture = useCallback(() => {
@@ -294,6 +330,10 @@ const InterviewRoom = () => {
     };
 
     const handleStartRecording = async () => {
+        if ("speechSynthesis" in window) {
+            window.speechSynthesis.cancel();
+            setIsAiSpeaking(false);
+        }
         console.log("[InterviewRoom] 🎙️ Attempting to start recording...");
         try {
             const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -376,6 +416,11 @@ const InterviewRoom = () => {
             }
             
             setAnswerSubmitted(true);
+            
+            // Speak the AI feedback automatically
+            if (result.answer?.ai_feedback) {
+                speakText(result.answer.ai_feedback);
+            }
         } catch (err) {
             console.error("Submit Error:", err);
             setError("Failed to analyze your audio answer.");
@@ -408,6 +453,7 @@ const InterviewRoom = () => {
     };
 
     const handleEndSession = async () => {
+        if ("speechSynthesis" in window) window.speechSynthesis.cancel();
         setEnding(true);
         stopFrameCapture();
         try {
@@ -484,9 +530,35 @@ const InterviewRoom = () => {
                             <div className={`ir-connection-badge ${socketConnected ? "connected" : "disconnected"}`}>
                                 <span className="conn-dot"></span>
                                 <span className="conn-text">
-                                    {socketConnected ? analysisType === "real" ? "AI Live" : "Connected" : "Offline"}
+                                    {socketConnected ? analysisType === "real" ? "AI Connected" : "Connected" : "Offline"}
                                 </span>
                             </div>
+
+                            {/* AI Voice Activity Indicator */}
+                            <AnimatePresence>
+                                {isAiSpeaking && (
+                                    <motion.div 
+                                        className="ir-ai-speaking-badge"
+                                        initial={{ opacity: 0, scale: 0.8 }}
+                                        animate={{ opacity: 1, scale: 1 }}
+                                        exit={{ opacity: 0, scale: 0.8 }}
+                                        style={{ position: 'absolute', top: '15px', right: '15px', display: 'flex', alignItems: 'center', gap: '8px', background: 'rgba(139, 92, 246, 0.9)', padding: '6px 12px', borderRadius: '20px', color: 'white', fontSize: '0.8rem', fontWeight: 600, zIndex: 10, backdropFilter: 'blur(4px)' }}
+                                    >
+                                        <Volume2 size={14} />
+                                        <span>AI Speaking...</span>
+                                        <div style={{ display: 'flex', gap: '3px', alignItems: 'center' }}>
+                                            {[1, 2, 3].map(i => (
+                                                <motion.div 
+                                                    key={i}
+                                                    animate={{ height: ['4px', '12px', '4px'] }}
+                                                    transition={{ repeat: Infinity, duration: 0.8, delay: i * 0.15 }}
+                                                    style={{ width: '3px', background: 'white', borderRadius: '2px' }}
+                                                />
+                                            ))}
+                                        </div>
+                                    </motion.div>
+                                )}
+                            </AnimatePresence>
 
                             {/* Emotion badge overlay */}
                             <AnimatePresence mode="wait">

@@ -7,7 +7,7 @@ import {
     Settings, Rocket, Building2, Library, TrendingUp, 
     ListOrdered, MessageSquare, Lock, CheckCircle2, Camera, 
     Mic, Search, ArrowRight, Code, Circle, Smile, Eye, ChevronDown,
-    Server, Cloud, Shield, Smartphone, Bug
+    Server, Cloud, Shield, Smartphone, Bug, FileUp, FileText
 } from "lucide-react";
 import Navbar from "../../components/Navbar/Navbar";
 import Footer from "../../components/Footer/Footer";
@@ -63,6 +63,9 @@ const MockInterviewSetup = () => {
     const [difficulty, setDifficulty] = useState("Medium");
     const [numQuestions, setNumQuestions] = useState(5);
     const [feedbackStyle, setFeedbackStyle] = useState("FAANG");
+    const [interviewMode, setInterviewMode] = useState("domain"); // 'domain' or 'resume'
+    const [resumeFile, setResumeFile] = useState(null);
+    const [jobDescription, setJobDescription] = useState("");
     const [cameraReady, setCameraReady] = useState(false);
     const [micReady, setMicReady] = useState(false);
     const [checking, setChecking] = useState(false);
@@ -95,8 +98,12 @@ const MockInterviewSetup = () => {
             alert("Please log in to start a mock interview.");
             return;
         }
+        if (interviewMode === "resume" && !resumeFile) {
+            alert("Please upload your resume to start a Resume Interview.");
+            return;
+        }
         navigate("/interview/room", {
-            state: { role, difficulty, numQuestions, feedbackStyle },
+            state: { role, difficulty, numQuestions, feedbackStyle, resumeFile, jobDescription, interviewMode },
         });
     };
 
@@ -269,12 +276,40 @@ const MockInterviewSetup = () => {
                         <p className="mi-section-desc">
                             Customize your interview experience to match your goals
                         </p>
+
+                        {/* ── MODE SWITCHER ── */}
+                        <div className="mi-mode-tabs">
+                            <button 
+                                className={`mi-mode-tab ${interviewMode === "domain" ? "active" : ""}`}
+                                onClick={() => setInterviewMode("domain")}
+                            >
+                                <div className="mode-tab-content">
+                                    <Target size={20} />
+                                    <div className="mode-tab-text">
+                                        <span className="mode-title">Domain Practice</span>
+                                        <span className="mode-subtitle">Pick a role & start</span>
+                                    </div>
+                                </div>
+                            </button>
+                            <button 
+                                className={`mi-mode-tab ${interviewMode === "resume" ? "active" : ""}`}
+                                onClick={() => setInterviewMode("resume")}
+                            >
+                                <div className="mode-tab-content">
+                                    <FileText size={20} />
+                                    <div className="mode-tab-text">
+                                        <span className="mode-title">Resume Interview</span>
+                                        <span className="mode-subtitle">Context-aware Q&A</span>
+                                    </div>
+                                </div>
+                            </button>
+                        </div>
                     </motion.div>
 
                     <div className="mi-setup-grid">
                         {/* ── ROLE SELECTOR ── */}
                         <motion.div
-                            className="mi-card"
+                            className={`mi-card ${interviewMode === "resume" ? "disabled-card" : ""}`}
                             initial={{ opacity: 0, y: 20 }}
                             whileInView={{ opacity: 1, y: 0 }}
                             viewport={{ once: true }}
@@ -291,6 +326,11 @@ const MockInterviewSetup = () => {
                                     placeholder="Choose your target role"
                                 />
                             </div>
+                            {interviewMode === "resume" && (
+                                <div className="card-overlay">
+                                    <Lock size={16} /> Auto-detected from Resume
+                                </div>
+                            )}
                         </motion.div>
 
                         {/* ── DIFFICULTY ── */}
@@ -369,6 +409,55 @@ const MockInterviewSetup = () => {
                                     </button>
                                 ))}
                             </div>
+                        </motion.div>
+
+                        {/* ── CONTEXT (RESUME FOCUS) ── */}
+                        <motion.div
+                            className={`mi-card mi-card-full ${interviewMode === "domain" ? "disabled-card" : ""}`}
+                            style={{ gridColumn: "1 / -1" }}
+                            initial={{ opacity: 0, y: 20 }}
+                            whileInView={{ opacity: 1, y: 0 }}
+                            viewport={{ once: true }}
+                            transition={{ delay: 0.3 }}
+                        >
+                            <h3 className="mi-card-title"><FileText size={20} className="mi-card-icon" /> Upload Context (Required for Resume Mode)</h3>
+                            <p className="context-desc" style={{ fontSize: "0.85rem", color: "var(--light-text)", marginBottom: "1rem" }}>
+                                Upload your resume and job description to get hyper-personalized questions.
+                            </p>
+                            <div className="mi-context-row" style={{ display: "flex", gap: "1.5rem", flexWrap: "wrap", alignItems: "flex-start" }}>
+                                <div className="mi-context-file" style={{ flex: "1 1 300px" }}>
+                                    <label htmlFor="mi-resume-upload" className="mi-file-upload-label" style={{ display: "flex", alignItems: "center", gap: "0.5rem", padding: "1rem", border: "1px dashed var(--border-color)", borderRadius: "8px", cursor: "pointer", background: "var(--bg-card)", transition: "all 0.2s" }}>
+                                        <FileUp size={24} color="var(--primary-color)" />
+                                        <div style={{ display: "flex", flexDirection: "column" }}>
+                                            <span style={{ fontWeight: 600, fontSize: "0.95rem", color: "var(--text-main)" }}>Upload Resume</span>
+                                            <span style={{ fontSize: "0.8rem", color: "var(--light-text)" }}>{resumeFile ? resumeFile.name : "PDF, DOCX, TXT"}</span>
+                                        </div>
+                                    </label>
+                                    <input 
+                                        type="file" 
+                                        id="mi-resume-upload" 
+                                        accept=".pdf,.docx,.txt" 
+                                        style={{ display: "none" }} 
+                                        onChange={(e) => setResumeFile(e.target.files[0])}
+                                        disabled={interviewMode === "domain"}
+                                    />
+                                </div>
+                                <div className="mi-context-jd" style={{ flex: "2 1 400px" }}>
+                                    <textarea 
+                                        className="mi-textarea" 
+                                        placeholder="Paste Target Job Description here..."
+                                        value={jobDescription}
+                                        onChange={(e) => setJobDescription(e.target.value)}
+                                        style={{ width: "100%", minHeight: "80px", padding: "0.75rem", borderRadius: "8px", border: "1px solid var(--border-color)", background: "var(--bg-card)", color: "var(--text-main)", resize: "vertical", fontFamily: "inherit" }}
+                                        disabled={interviewMode === "domain"}
+                                    />
+                                </div>
+                            </div>
+                            {interviewMode === "domain" && (
+                                <div className="card-overlay">
+                                    <Lock size={16} /> Included only in Resume Mode
+                                </div>
+                            )}
                         </motion.div>
                     </div>
 

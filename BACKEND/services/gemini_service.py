@@ -236,6 +236,43 @@ class GeminiService:
 
         return {"text": f"How do you handle complex challenges in a {role} role?", "topic": "Behavioral"}
 
+    def generate_contextual_questions(self, role: str, difficulty: str, num_questions: int, resume_text: str, jd_text: str) -> list[str]:
+        """
+        Generate hyper-personalized questions based on candidate resume and target JD.
+        """
+        if not self.api_key or (not resume_text and not jd_text):
+            return [f"Tell me about your background and why you are a fit for {role}."]
+
+        prompt = (
+            f"You are a Senior Technical Recruiter hiring a {difficulty} level {role}.\n"
+            f"Generate {num_questions} highly targeted mock interview questions based on the candidate's resume and the job description.\n\n"
+        )
+        if jd_text:
+            prompt += f"JOB DESCRIPTION:\n```\n{jd_text[:1500]}\n```\n\n"
+        if resume_text:
+            prompt += f"CANDIDATE RESUME:\n```\n{resume_text[:2000]}\n```\n\n"
+        
+        prompt += (
+            "Focus on skill gaps, specific projects mentioned in their resume, and core requirements from the JD.\n"
+            "Return ONLY a JSON object with this exact structure:\n"
+            '{"questions": ["question 1", "question 2"]}'
+        )
+
+        for version, model in GEMINI_MODELS:
+            data, http_err = self._post_to_model(version, model, prompt, json_mode=True)
+            if data is None:
+                continue
+            try:
+                text = data["candidates"][0]["content"]["parts"][0]["text"]
+                result = _extract_json_object(text)
+                if result and isinstance(result.get("questions"), list) and len(result["questions"]) > 0:
+                    return result["questions"]
+            except Exception:
+                continue
+
+        # Fallback
+        return [f"Based on your resume, what has been your most challenging project as a {role}?"]
+
     def _get_default_analysis(self) -> dict:
         return {
             "relevance": 70,

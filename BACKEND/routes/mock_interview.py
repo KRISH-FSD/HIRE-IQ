@@ -86,17 +86,39 @@ def get_questions_for_session(job_role, difficulty, num_questions):
 @jwt_required()
 def start_session():
     user_id = get_jwt_identity()
-    data = request.json
+    
+    if request.is_json:
+        data = request.json
+    else:
+        data = request.form
 
     job_role       = data.get("role", "Software Engineer")
     difficulty     = data.get("difficulty", "Medium")
-    num_questions  = data.get("num_questions", 5)
+    num_questions  = int(data.get("num_questions", 5))
     feedback_style = data.get("feedback_style", "FAANG")
+    job_description = data.get("job_description", "")
+    
+    resume_file = request.files.get("resume")
+    resume_text = ""
+    if resume_file:
+        from ats_system.resume_parser import extract_resume_text
+        resume_raw, _ = extract_resume_text(resume_file)
+        if resume_raw:
+            resume_text = resume_raw
 
     try:
-        # Generate the FIRST question dynamically from the static bank (Save LLM Quota!)
-        q_list = get_questions_for_session(job_role, difficulty, 1)
-        first_q_text = q_list[0] if q_list else f"Tell me about your experience as a {job_role}."
+        if resume_text or job_description:
+            log_step("Generating contextual first question from Resume/JD")
+            questions = gemini_service.generate_contextual_questions(
+                job_role, difficulty, 1, resume_text, job_description
+            )
+            first_q_text = questions[0] if questions else f"Tell me about your experience as a {job_role}."
+            # Note: We're only taking the first generated question to fit the current flow.
+            # The rest will adapt based on answer performance.
+        else:
+            # Generate the FIRST question dynamically from the static bank (Save LLM Quota!)
+            q_list = get_questions_for_session(job_role, difficulty, 1)
+            first_q_text = q_list[0] if q_list else f"Tell me about your experience as a {job_role}."
         
         session = MockInterview(
             user_id=int(user_id),
@@ -109,6 +131,8 @@ def start_session():
             answers=[],
             feedback=[],
             status="in_progress",
+            resume_text=resume_text,
+            job_description=job_description,
             created_at=datetime.utcnow()
         )
         db.session.add(session)
@@ -331,7 +355,9 @@ QUESTION (this is what they must address):
 CONTEXT:
 - Role: {session.job_role}
 - Difficulty: {session.difficulty}
-- Transcript is from speech-to-text and may contain errors; judge intent and substance, but do not invent facts the candidate did not say.
+- Candidate Resume: {session.resume_text[:1000] if session.resume_text else "None"}
+- Target Job Description: {session.job_description[:1000] if session.job_description else "None"}
+- Transcript is from speech-to-text; judge intent and substance.
 
 SPOKEN ANSWER (transcript):
 \"\"\"{final_transcript}\"\"\"
@@ -447,7 +473,7 @@ OUTPUT REQUIREMENTS:
             # session.difficulty stores the ORIGINAL difficulty chosen by the user — never mutate it.
             diff_levels = ["Easy", "Medium", "Hard"]
             try:
-                curr_diff_idx = diff_levels.index(session.difficulty)
+                curr_diff_idx = diff_levels.index(session.difficulty.capitalize())
             except ValueError:
                 curr_diff_idx = 1  # Default to Medium
 
@@ -460,21 +486,32 @@ OUTPUT REQUIREMENTS:
                 next_diff = diff_levels[curr_diff_idx - 1]
                 print(f"📉 [Adaptive] Performance low ({overall}). Scaling down to {next_diff}.")
 
-            # Do NOT write next_diff back to session.difficulty — preserve original difficulty
-
-            # Rotating topics for variety
-            topics = ["Technical", "Behavioral", "Situational", "Problem Solving", "Collaboration"]
-            topic = topics[len(session.questions) % len(topics)]
-
-            # Generate next question via static bank (Save LLM Quota!)
-            new_q_list = get_questions_for_session(session.job_role, next_diff, 10)
-
-            # Find a question we haven't asked yet in this session
-            next_q_text = "Describe a time you solved a complex technical problem."
-            for candidate_q in new_q_list:
-                if candidate_q not in session.questions:
-                    next_q_text = candidate_q
-                    break
+            # Dynamic question generation logic
+            next_q_text = "Could you elaborate more on how you'd apply your skills to a similar challenge in this role?" # Absolute fallback
+            
+            if session.resume_text or session.job_description:
+                # Flow A: Hyper-Personalized Contextual Question
+                print(f"🧬 [Flow] Generating contextual next question (Resume/JD)")
+                try:
+                    # Request 3 questions so we have backups if one is a duplicate
+                    gen_qs = gemini_service.generate_contextual_questions(
+                        session.job_role, next_diff, 3, session.resume_text, session.job_description
+                    )
+                    for q_candidate in gen_qs:
+                        if q_candidate not in session.questions:
+                            next_q_text = q_candidate
+                            break
+                except Exception as ctx_e:
+                    print(f"⚠️ [Flow] Contextual generation failed: {ctx_e}. Falling back to bank.")
+            
+            # If no contextual question was picked, use static bank (Save LLM Quota!)
+            if next_q_text == "Could you elaborate more on how you'd apply your skills to a similar challenge in this role?":
+                print(f"🏦 [Flow] Generating next question from static bank")
+                new_q_list = get_questions_for_session(session.job_role, next_diff, 10)
+                for candidate_q in new_q_list:
+                    if candidate_q not in session.questions:
+                        next_q_text = candidate_q
+                        break
 
             # Update session questions list (JSON field)
             new_list = list(session.questions)
@@ -586,14 +623,24 @@ def end_session():
     else:
         avg_confidence = avg_eye_contact = 0
 
-    # Weighted total score
-    total_score = round(
-        avg_answer_score * 0.50 +
-        avg_clarity      * 0.20 +
-        avg_confidence   * 0.15 +
-        avg_eye_contact  * 0.15,
-        1
-    )
+    # Dynamic Weighting based on tool availability (graceful fallback if ffmpeg/librosa fails)
+    if avg_clarity > 0:
+        total_score = round(
+            avg_answer_score * 0.50 +
+            avg_clarity      * 0.20 +
+            avg_confidence   * 0.15 +
+            avg_eye_contact  * 0.15,
+            1
+        )
+    else:
+        # Re-distribute the 20% clarity weight across Answer (10%), Confidence (5%), Eye Contact (5%)
+        print("[EndSession] ⚠️ No voice clarity data. Adjusting scoring weights.")
+        total_score = round(
+            avg_answer_score * 0.60 +
+            avg_confidence   * 0.20 +
+            avg_eye_contact  * 0.20,
+            1
+        )
 
     # ── Improvement roadmap (Claude generates in Phase 5) ─────
     roadmap = {

@@ -4,6 +4,7 @@ import os
 os.environ['EVENTLET_NO_GREENDNS'] = 'yes'
 
 import eventlet
+from eventlet import tpool
 eventlet.monkey_patch()
 
 from dotenv import load_dotenv
@@ -385,7 +386,9 @@ def handle_frame(data):
         })
         return
 
-    analysis = facial_analyzer.analyze_frame(frame_base64)
+    # Use tpool.execute to run heavy CV tasks in a native OS thread
+    # This prevents blocking the Eventlet async loop and dropping WS connections.
+    analysis = tpool.execute(facial_analyzer.analyze_frame, frame_base64)
 
     # BUG-03 FIX: Normalize to int so the key matches submit_answer which uses int(session_id)
     session_key = int(session_id) if session_id is not None else None
