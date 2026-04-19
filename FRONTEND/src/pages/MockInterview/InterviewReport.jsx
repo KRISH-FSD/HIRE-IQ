@@ -17,7 +17,7 @@ import {
     BarChart3, Users, Eye, Volume2, Sparkles,
     TrendingDown, Minus,
 } from "lucide-react";
-import { getReport, getHint, downloadPdf } from "../../services/interviewApi";
+import { getReport, getHint, downloadPdf, pollSessionStatus } from "../../services/interviewApi";
 import Navbar from "../../components/Navbar/Navbar";
 import Footer from "../../components/Footer/Footer";
 import BackgroundDecorations from "../../components/BackgroundDecorations/BackgroundDecorations";
@@ -391,6 +391,7 @@ const InterviewReport = () => {
     const [report, setReport] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+    const [pollStatus, setPollStatus] = useState({ state: "processing", progress: 0 });
     const [openIdx, setOpenIdx] = useState(null);
     const [idealAnswers, setIdealAnswers] = useState({});
     const [loadingIdeal, setLoadingIdeal] = useState({});
@@ -407,15 +408,31 @@ const InterviewReport = () => {
     }, []);
 
     useEffect(() => {
-        (async () => {
+        let isMounted = true;
+        let timer;
+        const fetchReport = async () => {
+            if (!isMounted) return;
             try {
+                const status = await pollSessionStatus(id);
+                if (status.status !== "completed") {
+                    setPollStatus({ state: "processing", progress: status.progress });
+                    timer = setTimeout(fetchReport, 2000);
+                    return;
+                }
+                
+                setPollStatus({ state: "completed", progress: 100 });
                 const data = await getReport(id);
-                setReport(data);
-            } catch {
-                setError("Failed to load report. Please try again.");
+                if (isMounted) setReport(data);
+            } catch (err) {
+                if (isMounted) setError("Failed to load report. Please try again.");
             }
-            setLoading(false);
-        })();
+            if (isMounted) setLoading(false);
+        };
+        fetchReport();
+        return () => {
+            isMounted = false;
+            clearTimeout(timer);
+        };
     }, [id]);
 
     useEffect(() => {
@@ -472,15 +489,23 @@ const InterviewReport = () => {
     const toggleQ = (i) => setOpenIdx((prev) => (prev === i ? null : i));
 
     /* ══ LOADING ══ */
-    if (loading) return (
+    if (loading || pollStatus.state === "processing") return (
         <>
             <Navbar />
             <div className={`rp-page ${isLightMode ? "light-mode" : ""}`}>
                 {isLightMode ? <Scene3D /> : <BackgroundDecorations />}
                 <div className="rp-loading">
-                    <div className="rp-spinner" />
-                    <h2>Loading Report…</h2>
-                    <p>Analyzing your performance</p>
+                    <div className="rp-spinner" style={pollStatus.state === "processing" ? {borderLeftColor: "#a78bfa"} : {}} />
+                    <h2>{pollStatus.state === "processing" ? "Generating Final Report..." : "Loading Report…"}</h2>
+                    <p>{pollStatus.state === "processing" 
+                         ? "Background AI model is running deep semantic analysis of your answers." 
+                         : "Analyzing your performance"}
+                    </p>
+                    {pollStatus.state === "processing" && (
+                        <div style={{ marginTop: '20px', width: '300px', background: 'rgba(255,255,255,0.1)', borderRadius: '10px', overflow: 'hidden' }}>
+                            <div style={{ width: `${pollStatus.progress}%`, height: '6px', background: '#8b5cf6', transition: 'width 0.5s ease' }} />
+                        </div>
+                    )}
                 </div>
             </div>
         </>

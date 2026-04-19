@@ -25,7 +25,8 @@ eventlet
 # Mock Interview — AI & Analysis
 deepface>=0.0.93
 opencv-python>=4.9
-openai-whisper
+faster-whisper
+groq
 librosa>=0.10
 anthropic
 pydub>=0.25.1

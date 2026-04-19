@@ -1457,3 +1457,184 @@
         font-size: 11px;
     }
 }
+
+/* ──────────────────────────────────────────
+   NEW: Student Feedback Box Style
+   ────────────────────────────────────────── */
+.student-feedback-box.main-hero {
+    background: linear-gradient(135deg, rgba(124, 58, 237, 0.08), rgba(139, 92, 246, 0.04));
+    border-left: 6px solid #8b5cf6;
+    margin-bottom: 24px;
+}
+
+.sparkle-icon {
+    color: #facc15;
+    filter: drop-shadow(0 0 5px rgba(250, 204, 21, 0.4));
+}
+
+.compact-metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+    margin-bottom: 10px;
+}
+
+.c-metric {
+    background: rgba(124, 58, 237, 0.03);
+    border: 1px solid rgba(124, 58, 237, 0.06);
+    border-radius: 12px;
+    padding: 10px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.c-label {
+    font-size: 9px;
+    font-weight: 800;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.c-value {
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--text-main);
+}
+
+.light-mode .c-metric {
+    background: #f8fafc;
+    border-color: #e2e8f0;
+}
+
+.light-mode .c-value {
+    color: #0f172a;
+}
+
+.light-mode .c-label {
+    color: #64748b;
+}
+
+.student-feedback-box {
+    display: flex;
+    gap: 16px;
+    background: rgba(124, 58, 237, 0.05);
+    border-radius: 16px;
+    padding: 20px;
+    margin: 12px 0 20px;
+    border-left: 5px solid #8b5cf6;
+    box-shadow: 0 4px 15px rgba(124, 58, 237, 0.08);
+    position: relative;
+    overflow: hidden;
+    text-align: left;
+}
+
+.student-feedback-box::after {
+    content: '';
+    position: absolute;
+    top: -50%;
+    right: -10%;
+    width: 120px;
+    height: 120px;
+    background: radial-gradient(circle, rgba(139, 92, 246, 0.08) 0%, transparent 70%);
+    border-radius: 50%;
+    pointer-events: none;
+}
+
+.feedback-icon-wrapper {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    background: white !important;
+    border-radius: 12px;
+    box-shadow: 0 4px 10px rgba(124, 58, 237, 0.15);
+    flex-shrink: 0;
+}
+
+.lightbulb-icon {
+    color: #8b5cf6;
+}
+
+.feedback-content {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.feedback-label {
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: #a78bfa;
+}
+
+.feedback-text-main {
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.5;
+    color: white;
+    margin: 0;
+}
+
+.light-mode .student-feedback-box {
+    background: #fdfaff;
+    border-left-color: #8b5cf6;
+    box-shadow: 0 4px 12px rgba(124, 58, 237, 0.05);
+}
+
+.light-mode .feedback-icon-wrapper {
+    background: white !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.light-mode .feedback-text-main {
+    color: #1e293b;
+}
+.light-mode .feedback-label {
+    color: #6d28d9;
+}
+
+.fast-analysis-pending {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 30px;
+    background: rgba(124, 58, 237, 0.03);
+    border-radius: 16px;
+    border: 1.5px dashed rgba(124, 58, 237, 0.2);
+    margin: 12px 0 20px;
+}
+
+.fast-analysis-pending span {
+    font-size: 13px;
+    font-weight: 600;
+    color: #8b5cf6;
+    letter-spacing: 0.3px;
+    animation: pulseText 1.5s ease infinite;
+}
+
+@keyframes pulseText {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.6; }
+}
+
+.loader-ring.small {
+    width: 24px;
+    height: 24px;
+    border-width: 2.5px;
+}
+
+.light-mode .fast-analysis-pending {
+    background: #fdfaff;
+    border-color: rgba(124, 58, 237, 0.15);
+}
+
+.light-mode .fast-analysis-pending span {
+    color: #6d28d9;
+}

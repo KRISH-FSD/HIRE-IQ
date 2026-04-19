@@ -1,6 +1,6 @@
 cd BACKEND
 venv\Scripts\activate
-celery -A celery_app.celery worker --loglevel=info --pool=solo
+celery -A celery_worker.celery worker --pool=solo -l info
 
 E:
 cd E:\redis

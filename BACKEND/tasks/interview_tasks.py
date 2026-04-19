@@ -1,86 +1,72 @@
 # tasks/interview_tasks.py
 # ════════════════════════════════════════════════════════════════
-#  Phase 3 — Async Answer Processing Pipeline
+#  Phase 3 — Async Answer Processing Pipeline (DEEP PASS)
 #
-#  Task: process_answer
-#  ┌─ [1] Whisper STT  (heaviest — ~3-8s on CPU)
-#  ├─ [2] Librosa Prosody  (requires WAV, ~1-2s)
-#  ├─ [3] Filler Analysis  (in-process, ~0.1s)
-#  ├─ [4] Gemini Semantic Eval  (network-bound, ~2-5s)
-#  └─ [5] DB Write + Generate Next Question
+#  Task: process_answer_deep_pass
+#  └─ [1] Gemini Semantic Eval  (network-bound, ~2-10s)
+#  └─ [2] DB Write 
 #
-#  Returns: full answer payload identical to old sync route
 # ════════════════════════════════════════════════════════════════
 import os
 import traceback
-from datetime import datetime
 from celery_app import celery
 from celery.utils.log import get_task_logger
 
 logger = get_task_logger(__name__)
 
-# ── Lazy imports (safe inside worker context) ─────────────────
 def _get_services():
-    """Import services after Flask app context is active."""
-    from services.whisper_service import whisper_service
-    from services.voice_processor import voice_processor
     from services.gemini_service import gemini_service
-    return whisper_service, voice_processor, gemini_service
+    from services.evaluator_service import evaluator_service
+    return gemini_service, evaluator_service
 
 def _get_models():
     from extensions import db
     from models.mock_interview import (
         MockInterview, InterviewQuestion,
-        VoiceAnalysis, FacialAnalysis, AnswerAnalysis, InterviewQuestion as IQ,
+        VoiceAnalysis, FacialAnalysis, AnswerAnalysis
     )
     return db, MockInterview, InterviewQuestion, VoiceAnalysis, FacialAnalysis, AnswerAnalysis
 
-def _convert_to_wav(audio_path: str) -> str | None:
-    """Attempt ffmpeg conversion, return wav path or None."""
-    try:
-        import subprocess, shutil
-        if not shutil.which("ffmpeg"):
-            return None
-        wav_path = audio_path.rsplit(".", 1)[0] + ".wav"
-        result = subprocess.run(
-            ["ffmpeg", "-y", "-i", audio_path, "-ac", "1", "-ar", "16000", wav_path],
-            capture_output=True, timeout=30
-        )
-        return wav_path if result.returncode == 0 and os.path.exists(wav_path) else None
-    except Exception as e:
-        logger.warning(f"WAV conversion failed: {e}")
-        return None
-
-
-@celery.task(bind=True, name="tasks.process_answer", max_retries=2, default_retry_delay=5)
-def process_answer(
+@celery.task(bind=True, name="tasks.process_answer_deep_pass", max_retries=2, default_retry_delay=5)
+def process_answer_deep_pass(
     self,
     session_id: int,
     question_id: int,
-    audio_path: str | None,
-    provided_transcript: str,
+    audio_path: str,
+    final_transcript: str,
+    voice_stats_json: dict,
+    filler_stats_json: dict,
+    fast_score: int,
     cached_facial_data: dict,
 ):
-    """
-    Async task: full answer evaluation pipeline.
-
-    Args:
-        session_id: MockInterview.id
-        question_id: InterviewQuestion.id
-        audio_path: absolute path to saved .webm file (or None if no audio)
-        provided_transcript: browser-side fallback transcript (may be empty)
-        cached_facial_data: dict with avg_conf, avg_eye, avg_post, dominant_emotion
-
-    Returns:
-        dict matching the old sync /submit-answer response payload
-    """
-    # ── Update task state so frontend can show progress stages ──
-    self.update_state(state="STARTED", meta={"stage": "Initialising pipeline…", "progress": 5})
+    self.update_state(state="STARTED", meta={"stage": "Deep evaluating your answer...", "progress": 20})
 
     db, MockInterview, InterviewQuestion, VoiceAnalysis, FacialAnalysis, AnswerAnalysis = _get_models()
-    whisper_service, voice_processor, gemini_service = _get_services()
+    gemini_service, evaluator_service = _get_services()
 
     try:
+        from services.whisper_service import whisper_service
+        # ─────────────────────────────────────────────────────────
+        #  STAGE -1 — ASYNC TRANSCRIPTION (For 250+ Users)
+        # ─────────────────────────────────────────────────────────
+        if (not final_transcript or final_transcript == "[Processing...]") and audio_path and os.path.exists(audio_path):
+            self.update_state(state="STARTED", meta={"stage": "Converting audio to text...", "progress": 15})
+            try:
+                final_transcript = whisper_service.transcribe(audio_path)
+                print(f"[Async Task] Transcription complete: {len(final_transcript.split())} words.")
+                
+                # Recalculate voice stats (Pace) now that we have a real transcript
+                if voice_stats_json and voice_stats_json.get("duration", 0) > 0:
+                    words = len(final_transcript.split())
+                    voice_stats_json["pace_wpm"] = round((words / voice_stats_json["duration"]) * 60, 1)
+                
+                # Also update filler stats from the real transcript
+                from services.voice_processor import voice_processor
+                filler_stats_json = voice_processor.analyze_fillers(final_transcript)
+            except Exception as e:
+                print(f"[Async Task] Transcription error: {e}")
+                final_transcript = "Audio processing error."
+
         session  = MockInterview.query.get(session_id)
         question = InterviewQuestion.query.get(question_id)
 
@@ -88,269 +74,171 @@ def process_answer(
             raise ValueError(f"Session {session_id} or Question {question_id} not found in DB")
 
         # ─────────────────────────────────────────────────────────
-        #  STAGE 1 — WAV Conversion
+        #  STAGE 0 — FAST PASS (Parallelized for Speed)
         # ─────────────────────────────────────────────────────────
-        wav_path = None
-        if audio_path and os.path.exists(audio_path):
-            self.update_state(state="STARTED", meta={"stage": "Converting audio…", "progress": 10})
-            wav_converted = _convert_to_wav(audio_path)
-            wav_path = wav_converted or audio_path   # fallback to .webm
+        self.update_state(state="STARTED", meta={"stage": "Crunching numbers and coaching insight...", "progress": 35})
+        
+        from concurrent.futures import ThreadPoolExecutor
+        
+        current_metrics = {
+            "confidence": cached_facial_data.get("avg_conf", 70),
+            "eye_contact": cached_facial_data.get("avg_eye", 75),
+            "pace": voice_stats_json.get("pace_wpm", 0) if voice_stats_json else 0,
+            "fillers": filler_stats_json.get("count", 0) if filler_stats_json else 0
+        }
 
-        # ─────────────────────────────────────────────────────────
-        #  STAGE 2 — Whisper STT
-        # ─────────────────────────────────────────────────────────
-        transcript = ""
-        audio_for_whisper = wav_path or audio_path
-        if audio_for_whisper and os.path.exists(audio_for_whisper):
-            self.update_state(state="STARTED", meta={"stage": "Transcribing audio with Whisper…", "progress": 20})
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            print("[Async Task] 🚀 Launching Parallel AI Evaluators...")
+            future_score    = executor.submit(gemini_service.fast_evaluate, question.question_text, final_transcript)
+            future_feedback = executor.submit(gemini_service.generate_fast_feedback, question.question_text, final_transcript, current_metrics)
+            
             try:
-                transcript = whisper_service.transcribe(audio_for_whisper) or ""
-                logger.info(f"[Task] Whisper: {len(transcript.split())} words")
+                fast_score = future_score.result(timeout=12)
+                print(f"[Async Task] ✅ Fast Score received: {fast_score}")
             except Exception as e:
-                logger.warning(f"[Task] Whisper failed: {e}")
-
-        final_transcript = transcript or provided_transcript or "No audio detected."
-
-        # ─────────────────────────────────────────────────────────
-        #  STAGE 3 — Librosa Prosody
-        # ─────────────────────────────────────────────────────────
-        voice_stats  = None
-        filler_stats = {"count": 0, "details": []}
-        wav_for_librosa = wav_path if wav_path and str(wav_path).endswith(".wav") else None
-
-        if wav_for_librosa and os.path.exists(wav_for_librosa):
-            self.update_state(state="STARTED", meta={"stage": "Analysing voice prosody…", "progress": 35})
+                print(f"[Async Task] ⚠️ Fast Score timed out or failed: {e}")
+                fast_score = 70
+                
             try:
-                voice_stats = voice_processor.analyze_audio(wav_for_librosa, final_transcript)
+                fast_feedback_text = future_feedback.result(timeout=12)
+                print(f"[Async Task] ✅ Fast Feedback received: {len(fast_feedback_text)} chars")
             except Exception as e:
-                logger.warning(f"[Task] Librosa failed: {e}")
-
-        if final_transcript and final_transcript != "No audio detected.":
-            try:
-                filler_stats = voice_processor.analyze_fillers(final_transcript)
-            except Exception as e:
-                logger.warning(f"[Task] Filler analysis failed: {e}")
+                print(f"[Async Task] ⚠️ Fast Feedback timed out or failed: {e}")
+                fast_feedback_text = "Analysis complete! Focus on clarity and maintaining a steady pace for your next response."
 
         # ─────────────────────────────────────────────────────────
-        #  STAGE 4 — Gemini Semantic Evaluation
+        #  FINISH FAST PASS — Return to UI immediately!!
         # ─────────────────────────────────────────────────────────
-        no_audio = final_transcript in ("No audio detected.", "") or len(final_transcript.split()) < 3
-        if no_audio:
-            ai_analysis = {
-                "relevance":      0,
-                "depth":          0,
-                "communication":  0,
-                "feedback":       "⚠️ No significant speech detected. Please check your microphone and try again.",
-                "tips":           ["Speak louder or check mic input", "Ensure you address the question fully", "Try recording again"],
-                "hint":           "A good answer should be at least 2-3 sentences long.",
-            }
-        else:
-            self.update_state(state="STARTED", meta={"stage": "Gemini evaluating your answer…", "progress": 55})
-            prompt = f"""
-You are a strict mock interview evaluator. Score the candidate's answer **only** against the QUESTION below.
-
-QUESTION:
-\"\"\"{question.question_text}\"\"\"
-
-CONTEXT:
-- Role: {session.job_role}
-- Difficulty: {session.difficulty}
-- Resume: {(session.resume_text or "")[:800]}
-- JD: {(session.job_description or "")[:800]}
-
-SPOKEN ANSWER (transcript):
-\"\"\"{final_transcript}\"\"\"
-
-SCORING RUBRIC:
-1) relevance (0-100): Did they answer this exact question?
-2) depth (0-100): Specificity — examples, tradeoffs, steps, structured reasoning.
-3) communication (0-100): Clarity and logical flow of the transcript.
-
-OUTPUT (JSON only):
-{{
-  "relevance": <int>,
-  "depth": <int>,
-  "communication": <int>,
-  "feedback": "<2-4 sentences>",
-  "tips": ["<tip1>", "<tip2>", "<tip3>"],
-  "hint": "<one sentence: what a strong answer would include>"
-}}"""
-            ai_analysis = gemini_service.analyze_answer(prompt)
-
-        ai_analysis.pop("_evaluation_source", None)
-
-        # Scores
-        _def = 0 if no_audio else 70
-        relevance_score  = ai_analysis.get("relevance",     _def)
-        depth_score      = ai_analysis.get("depth",         _def)
-        comm_score       = ai_analysis.get("communication", _def)
-        if relevance_score is None: relevance_score = _def
-        if depth_score     is None: depth_score     = _def
-        if comm_score      is None: comm_score      = _def
-
-        overall_score = round(
-            relevance_score * 0.40 +
-            depth_score     * 0.35 +
-            comm_score      * 0.25,
-            1,
+        print("[Async Task] ✅ Fast Pass Complete. Returning to UI.")
+        
+        # Trigger the HEAVY evaluation as a SEPARATE task so we can finish this one NOW
+        process_answer_ultra_deep_pass.delay(
+            session_id=session_id,
+            question_id=question_id,
+            final_transcript=final_transcript,
+            fast_score=fast_score,
+            voice_stats_json=voice_stats_json,
+            filler_stats_json=filler_stats_json,
+            cached_facial_data=cached_facial_data,
+            audio_path=audio_path
         )
 
-        # ─────────────────────────────────────────────────────────
-        #  STAGE 5 — DB Write
-        # ─────────────────────────────────────────────────────────
-        self.update_state(state="STARTED", meta={"stage": "Saving results…", "progress": 80})
-
-        # Voice record
-        voice_data = VoiceAnalysis(
-            session_id       = session_id,
-            question_id      = question_id,
-            transcript_text  = final_transcript,
-            pace_wpm         = voice_stats.get("pace_wpm", 0)      if voice_stats else 0,
-            pitch_avg        = voice_stats.get("avg_pitch", 0)     if voice_stats else 0,
-            energy_score     = voice_stats.get("energy_score", 0)  if voice_stats else 0,
-            filler_word_count= filler_stats["count"],
-            filler_words_detail=filler_stats["details"],
-            clarity_score    = voice_stats.get("clarity_score", 0) if voice_stats else 0,
-            audio_file_path  = wav_path or audio_path,
-        )
-        db.session.add(voice_data)
-
-        # Facial record (from cached data passed by the route)
-        facial_data = FacialAnalysis(
-            session_id       = session_id,
-            question_id      = question_id,
-            dominant_emotion = cached_facial_data.get("dominant_emotion", "neutral"),
-            confidence_score = cached_facial_data.get("avg_conf",  70.0),
-            eye_contact_score= cached_facial_data.get("avg_eye",   75.0),
-            posture_score    = cached_facial_data.get("avg_post",  80.0),
-            emotion_timeline = [],
-        )
-        db.session.add(facial_data)
-
-        # Answer record
-        answer_data = AnswerAnalysis(
-            session_id           = session_id,
-            question_id          = question_id,
-            relevance_score      = relevance_score,
-            depth_score          = depth_score,
-            communication_score  = comm_score,
-            overall_answer_score = overall_score,
-            ai_feedback          = ai_analysis.get("feedback", "Analysis unavailable."),
-            improvement_tips     = ai_analysis.get("tips", []),
-            ideal_answer_hint    = ai_analysis.get("hint", ""),
-        )
-        db.session.add(answer_data)
-
-        # ─────────────────────────────────────────────────────────
-        #  STAGE 6 — Generate Next Question
-        # ─────────────────────────────────────────────────────────
-        self.update_state(state="STARTED", meta={"stage": "Generating next question…", "progress": 90})
-        next_question_obj = None
-
-        # Pull mode metadata stored during session start
-        stored_meta   = session.improvement_roadmap or {}
-        interview_mode   = stored_meta.get("interview_mode",   "domain")
-        experience_level = stored_meta.get("experience_level", "mid")
-        company_target   = stored_meta.get("company_target",   "FAANG")
-
-        total_qs = session.num_questions
-        answered_count = AnswerAnalysis.query.filter_by(session_id=session_id).count()
-
-        if answered_count < total_qs:
-            from routes.mock_interview import get_questions_for_session
-            difficulty = session.difficulty
-
-            if interview_mode in ("behavioral", "hr", "technical_hr"):
-                next_q_text = gemini_service.generate_mode_question(
-                    session.job_role, difficulty, interview_mode, experience_level, company_target
-                )
-            elif interview_mode == "resume" and (session.resume_text or session.job_description):
-                qs = gemini_service.generate_contextual_questions(
-                    session.job_role, difficulty, 1, session.resume_text or "", session.job_description or ""
-                )
-                next_q_text = qs[0] if qs else f"What other relevant experience do you bring to the {session.job_role} role?"
-            else:
-                q_list = get_questions_for_session(session.job_role, difficulty, 1)
-                next_q_text = q_list[0] if q_list else f"Describe a challenging project you worked on as a {session.job_role}."
-
-            time_limit = (
-                90  if interview_mode == "hr"
-                else 120 if difficulty.lower() == "easy"
-                else 150 if difficulty.lower() == "medium"
-                else 180
-            )
-            next_q = InterviewQuestion(
-                session_id      = session_id,
-                question_text   = next_q_text,
-                difficulty      = difficulty,
-                order_num       = answered_count + 2,
-                time_limit_secs = time_limit,
-            )
-            db.session.add(next_q)
-            db.session.flush()
-            next_question_obj = {
-                "id":         next_q.id,
-                "text":       next_q.question_text,
-                "order":      next_q.order_num,
-                "time_limit": next_q.time_limit_secs,
-            }
-
-        db.session.commit()
-
-        # Cleanup audio files
-        for _path in set(filter(None, [audio_path, wav_path])):
-            try:
-                if _path and os.path.exists(_path):
-                    os.remove(_path)
-            except Exception:
-                pass
-
-        self.update_state(state="STARTED", meta={"stage": "Done!", "progress": 100})
-
-        # ─────────────────────────────────────────────────────────
-        #  RETURN — identical shape to old sync route
-        # ─────────────────────────────────────────────────────────
         return {
-            "question_id":   question_id,
-            "next_question": next_question_obj,
-            "voice": {
-                "transcript":        voice_data.transcript_text,
-                "pace_wpm":          voice_data.pace_wpm,
-                "pitch_avg":         voice_data.pitch_avg,
-                "energy_score":      voice_data.energy_score,
-                "filler_word_count": voice_data.filler_word_count,
-                "clarity_score":     voice_data.clarity_score,
-            },
-            "facial": {
-                "dominant_emotion":  facial_data.dominant_emotion,
-                "confidence_score":  facial_data.confidence_score,
-                "eye_contact_score": facial_data.eye_contact_score,
-                "posture_score":     facial_data.posture_score,
-            },
-            "answer": {
-                "relevance_score":      answer_data.relevance_score,
-                "depth_score":          answer_data.depth_score,
-                "communication_score":  answer_data.communication_score,
-                "overall_answer_score": answer_data.overall_answer_score,
-                "ai_feedback":          answer_data.ai_feedback,
-                "improvement_tips":     answer_data.improvement_tips,
-                "ideal_answer_hint":    answer_data.ideal_answer_hint,
-            },
+            "status": "success",
+            "question_id": question_id,
+            "fast_analysis": {
+                "transcript": final_transcript,
+                "fast_score": fast_score,
+                "fast_feedback": fast_feedback_text,
+                "pace_wpm": voice_stats_json.get("pace_wpm", 0) if voice_stats_json else 0,
+                "fillers": filler_stats_json.get("count", 0) if filler_stats_json else 0,
+                "dominant_emotion": cached_facial_data.get("dominant_emotion", "neutral"),
+                "facial": {
+                    "confidence_score": cached_facial_data.get("avg_conf", 0),
+                    "eye_contact_score": cached_facial_data.get("avg_eye", 0),
+                    "posture_score": cached_facial_data.get("avg_post", 0)
+                }
+            }
         }
 
     except Exception as exc:
-        logger.error(f"[process_answer] FAILED: {exc}\n{traceback.format_exc()}")
-        # Celery retry (up to max_retries=2)
+        print(f"[Async Task] ❌ CRITICAL ERROR: {exc}")
+        traceback.print_exc()
         try:
             raise self.retry(exc=exc, countdown=5)
         except self.MaxRetriesExceededError:
-            # Return a safe error payload so frontend doesn't hang
-            return {
-                "error": str(exc),
-                "question_id": question_id,
-                "next_question": None,
-                "voice":   {"transcript": "Processing failed.", "pace_wpm": 0, "pitch_avg": 0, "energy_score": 0, "filler_word_count": 0, "clarity_score": 0},
-                "facial":  {"dominant_emotion": "neutral", "confidence_score": 0, "eye_contact_score": 0, "posture_score": 0},
-                "answer":  {"relevance_score": 0, "depth_score": 0, "communication_score": 0, "overall_answer_score": 0,
-                            "ai_feedback": f"⚠️ Evaluation failed after retries: {str(exc)}", "improvement_tips": [], "ideal_answer_hint": ""},
-            }
+            return {"error": str(exc)}
+
+@celery.task(name="tasks.process_answer_ultra_deep_pass")
+def process_answer_ultra_deep_pass(session_id, question_id, final_transcript, fast_score, voice_stats_json, filler_stats_json, cached_facial_data, audio_path):
+    """
+    HEAVY LIFTING: Runs the deep Gemini evaluation in the far background.
+    Does not block the user's 'Fast' coaching feedback.
+    """
+    db, MockInterview, InterviewQuestion, VoiceAnalysis, FacialAnalysis, AnswerAnalysis = _get_models()
+    gemini_service, evaluator_service = _get_services()
+    
+    try:
+        session = MockInterview.query.get(session_id)
+        question = InterviewQuestion.query.get(question_id)
+        
+        # [STAGE 1 — AI Evaluation (Deep Gemini)]
+        prompt = f"""
+        Role: {session.job_role}
+        Question: {question.question_text}
+        Transcript: {final_transcript}
+        Score this professionally including relevance, depth, and communication.
+        """
+        ai_analysis = gemini_service.analyze_answer(prompt)
+        
+        relevance_score  = ai_analysis.get("relevance", fast_score)
+        depth_score      = ai_analysis.get("depth",     fast_score)
+        comm_score       = ai_analysis.get("communication", fast_score)
+        
+        overall_score = round(relevance_score * 0.4 + depth_score * 0.4 + comm_score * 0.2, 1)
+
+        # [STAGE 2 — DB Persistence]
+        voice_stats = voice_stats_json or {}
+        filler_stats = filler_stats_json or {"count": 0}
+
+        # [Voice Analysis] - UPSERT
+        v = VoiceAnalysis.query.filter_by(session_id=session_id, question_id=question_id).first()
+        if not v:
+            v = VoiceAnalysis(session_id=session_id, question_id=question_id)
+            db.session.add(v)
+        
+        v.transcript_text=final_transcript
+        v.pace_wpm=voice_stats.get("pace_wpm", 0)
+        v.filler_word_count=filler_stats.get("count", 0)
+        v.audio_file_path=audio_path
+
+        # [Facial Analysis] - UPSERT
+        f = FacialAnalysis.query.filter_by(session_id=session_id, question_id=question_id).first()
+        if not f:
+            f = FacialAnalysis(session_id=session_id, question_id=question_id)
+            db.session.add(f)
+            
+        f.dominant_emotion=cached_facial_data.get("dominant_emotion", "neutral")
+        f.confidence_score=cached_facial_data.get("avg_conf", 70)
+        f.eye_contact_score=cached_facial_data.get("avg_eye", 75)
+        f.posture_score=cached_facial_data.get("avg_post", 80)
+
+        # [Answer Analysis] - UPSERT
+        ans = AnswerAnalysis.query.filter_by(session_id=session_id, question_id=question_id).first()
+        if not ans:
+            ans = AnswerAnalysis(session_id=session_id, question_id=question_id)
+            db.session.add(ans)
+            
+        ans.relevance_score=relevance_score
+        ans.depth_score=depth_score
+        ans.communication_score=comm_score
+        ans.overall_answer_score=overall_score
+        ans.ai_feedback=ai_analysis.get("feedback", "")
+        ans.ideal_answer_hint=ai_analysis.get("hint", "")
+        
+        db.session.commit()
+        print(f"[Ultra Deep] ✅ Background analysis saved for Q:{question_id}")
+    except Exception as e:
+        print(f"[Ultra Deep] ❌ Failed: {e}")
+
+    except Exception as exc:
+        logger.error(f"[process_answer] FAILED: {exc}\n{traceback.format_exc()}")
+        try:
+            raise self.retry(exc=exc, countdown=5)
+        except self.MaxRetriesExceededError:
+            return {"error": str(exc)}
+
+def _sync_deep_pass(session_id, question_id, audio_path, final_transcript, voice_stats_json, filler_stats_json, fast_score, cached_facial_data):
+    """Fallback runner when celery is offline"""
+    # Simply call the worker method directly in python
+    # We must push an empty context if necessary, but app.py routes usually have context.
+    # Celery tasks bind 'self' to first argument, so we pass None
+    try:
+        class DummyTask:
+            def update_state(self, **kwargs): pass
+            def retry(self, **kwargs): raise Exception("Retry not supported in sync mode")
+            class MaxRetriesExceededError(Exception): pass
+        
+        process_answer_deep_pass(DummyTask(), session_id, question_id, audio_path, final_transcript, voice_stats_json, filler_stats_json, fast_score, cached_facial_data)
+    except Exception as e:
+        print(f"[Sync Deep Pass Error]: {e}")

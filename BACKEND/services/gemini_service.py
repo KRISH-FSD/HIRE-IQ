@@ -181,6 +181,67 @@ class GeminiService:
         print("❌ [GeminiService] All Gemini models failed — using defaults.")
         return self._get_default_analysis()
 
+    def fast_evaluate(self, question_text: str, transcript: str) -> int:
+        """
+        Fast-Pass evaluation returning ONLY a score from 0-100.
+        Designed for < 2 second response for adaptive difficulty.
+        """
+        if not self.api_key or not transcript or len(transcript.strip()) < 5:
+            return 50
+
+        # We use a very short prompt to minimize Time-To-First-Token
+        full_prompt = (
+            f"As an AI Interview Scorer, evaluate this transcript against the question.\n"
+            f"QUESTION: '{question_text}'\n"
+            f"TRANSCRIPT: '{transcript}'\n\n"
+            "Return ONLY a raw integer between 0 and 100 representing the overall quality, relevance, and communication. No text, no JSON, just the number."
+        )
+
+        for version, model in GEMINI_MODELS:
+            data, http_err = self._post_to_model(version, model, full_prompt, json_mode=False)
+            if data is None:
+                continue
+            try:
+                text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+                # Extract first number found
+                import re
+                match = re.search(r'\d+', text)
+                if match:
+                    score = int(match.group())
+                    return min(100, max(0, score))
+            except Exception:
+                continue
+                
+        return 70 # Default fallback score
+
+
+    def generate_fast_feedback(self, question: str, transcript: str, metrics: dict) -> str:
+        """
+        Generate a short, 2-sentence actionable feedback for the student
+        based on their specific answer and performance metrics.
+        """
+        if not self.api_key or not transcript or len(transcript.strip()) < 10:
+            return "Good start! Try to provide more specific examples in your next answer to show your expertise."
+
+        prompt = (
+            f"As an expert interview coach, give a student SHORT, ACTIONABLE feedback (max 25 words).\n"
+            f"QUESTION: {question}\n"
+            f"ANSWER: {transcript}\n"
+            f"METRICS: {json.dumps(metrics)}\n\n"
+            "Focus on one thing they did well and one 'Pro-Tip' for the next question. Use an encouraging, student-friendly tone."
+        )
+
+        for version, model in GEMINI_MODELS:
+            data, http_err = self._post_to_model(version, model, prompt, json_mode=False)
+            if data:
+                try:
+                    text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+                    if text: return text
+                except Exception: continue
+        
+        return "Great effort! Focus on maintaining consistent eye contact and structured delivery using the STAR method for your next response."
+
+
     def generate_hint(self, question_text: str, role: str, difficulty: str) -> dict:
         """
         Generate a detailed model answer (hint) for a specific interview question.

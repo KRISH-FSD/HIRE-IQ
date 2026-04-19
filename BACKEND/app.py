@@ -8,6 +8,7 @@ eventlet.monkey_patch()
 
 from dotenv import load_dotenv
 load_dotenv()
+from celery_app import make_celery
 
 # ── Pre-import MediaPipe ────
 try:
@@ -92,6 +93,10 @@ Bcrypt(app)
 jwt = JWTManager(app)
 limiter.init_app(app)
 socketio.init_app(app, cors_allowed_origins="*", async_mode="eventlet")
+
+# ── Celery (Async Tasks) ──────────────────────────────────────────
+celery = make_celery(app)
+app.extensions['celery'] = celery
 
 # ── JWT Token Blocklist ──────────────────────────────────────────
 @jwt.token_in_blocklist_loader

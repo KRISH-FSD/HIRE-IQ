@@ -9,9 +9,12 @@ import {
     Eye, Timer, FileText, Check, AlertTriangle,
     ArrowRight, Trophy, Mic, Square, BarChart3,
     Target, Activity, TrendingUp, Zap, MessageSquare,
-    Lightbulb, Volume2
+    Lightbulb, Volume2, Sparkles
 } from "lucide-react";
-import { startSession, submitAnswerAsync, endSession } from "../../services/interviewApi";
+import { 
+    startSession, submitAnswerFastPass, endSession, 
+    pollTaskStatus, getTaskResult 
+} from "../../services/interviewApi";
 import { API_BASE } from "../../services/api";
 import Navbar from "../../components/Navbar/Navbar";
 import BackgroundDecorations from "../../components/BackgroundDecorations/BackgroundDecorations";
@@ -84,6 +87,7 @@ const InterviewRoom = () => {
     const [emotionHistory, setEmotionHistory] = useState([]);
     const [analysisType, setAnalysisType] = useState("connecting...");
     const [analysisMessage, setAnalysisMessage] = useState("Analyzing your answer...");
+    const [pollStage, setPollStage] = useState("Starting AI analysis...");
 
     // Staged loading messages for better interactivity
     const analysisStages = [
@@ -139,10 +143,10 @@ const InterviewRoom = () => {
             }
 
             setLiveEmotion(data.emotion || "neutral");
-            setLiveConfidence(Math.round(data.confidence || 50));
-            setLiveEyeContact(Math.round(data.eye_contact || 70));
-            setLivePosture(Math.round(data.posture_score || 70));
-            setLookingAtCamera(data.looking_at_camera !== false);
+            setLiveConfidence(Math.round(data.confidence ?? 50));
+            setLiveEyeContact(Math.round(data.eye_contact ?? 70));
+            setLivePosture(Math.round(data.posture_score ?? 70));
+            setLookingAtCamera(data.looking_at_camera ?? true);
             setAnalysisType(data.analysis_type || "simulated");
 
             // Add to emotion history timeline
@@ -337,6 +341,50 @@ const InterviewRoom = () => {
         };
     }, [submitting, analysisStages]);
 
+    // ─── Polling for Async Fast Feedback (Scalability Optimization) ───
+    useEffect(() => {
+        let isMounted = true;
+        let pollTimer;
+
+        if (currentFeedback?.task_id && currentFeedback?.fast_analysis?.pending) {
+            const taskId = currentFeedback.task_id;
+            
+            const poll = async () => {
+                if (!isMounted) return;
+                try {
+                    const status = await pollTaskStatus(taskId);
+                    if (status.stage) {
+                        setPollStage(status.stage);
+                    }
+                    if (status.ready && status.successful) {
+                        const result = await getTaskResult(taskId);
+                        if (isMounted) {
+                            setCurrentFeedback(prev => ({
+                                ...prev,
+                                fast_analysis: {
+                                    ...prev.fast_analysis,
+                                    ...result.fast_analysis,
+                                    pending: false
+                                }
+                            }));
+                        }
+                    } else {
+                        // Poll again in 1 second (faster for snappy UX)
+                        pollTimer = setTimeout(poll, 1000);
+                    }
+                } catch (err) {
+                    console.error("[Polling] Async Fast Feedback Error:", err);
+                }
+            };
+            poll();
+        }
+
+        return () => {
+            isMounted = false;
+            clearTimeout(pollTimer);
+        };
+    }, [currentFeedback?.task_id, currentFeedback?.fast_analysis?.pending]);
+
     // ─── Record Controls ───
     const startVisualizer = (stream) => {
         if (!audioContextRef.current) {
@@ -460,25 +508,12 @@ const InterviewRoom = () => {
 
     const submitAudio = async (audioBlob) => {
         setSubmitting(true);
+        setAnalysisMessage("Running Fast Pass Analysis...");
         try {
             const q = questions[currentIdx];
-            const result = await submitAnswerAsync(
-                sessionId,
-                q.id,
-                audioBlob,
-                "",
-                (stage, progress) => {
-                    if (stage) {
-                        setAnalysisMessage(stage);
-                    }
-                    if (typeof progress === "number" && progress >= 85) {
-                        setAnalysisType("finalizing");
-                    }
-                }
-            );
+            const result = await submitAnswerFastPass(sessionId, q.id, audioBlob, "");
             setCurrentFeedback(result);
             
-            // If the backend generated a dynamic next question, add it to our list
             if (result.next_question) {
                 setQuestions(prev => {
                     const exists = prev.some(existing => existing.id === result.next_question.id);
@@ -488,11 +523,6 @@ const InterviewRoom = () => {
             }
             
             setAnswerSubmitted(true);
-            
-            // Speak the AI feedback automatically
-            if (result.answer?.ai_feedback) {
-                speakText(result.answer.ai_feedback);
-            }
         } catch (err) {
             console.error("Submit Error:", err);
             setError("Failed to analyze your audio answer.");
@@ -903,134 +933,80 @@ const InterviewRoom = () => {
                                     exit={{ opacity: 0, y: -20 }}
                                 >
                                     <div className="feedback-header">
-                                        <h4 className="feedback-title"><BarChart3 size={20} /> Analysis Summary</h4>
+                                        <h4 className="feedback-title"><Zap size={20} /> Fast Analysis Complete</h4>
                                         <div className="overall-badge">
-                                            <span className="badge-text">MATCH SCORE</span>
+                                            <span className="badge-text">QUALITY SCORE</span>
                                             <motion.span 
                                                 className="badge-score" 
                                                 initial={{ scale: 0, rotate: -20 }} 
                                                 animate={{ scale: 1, rotate: 0 }} 
                                                 transition={{ type: "spring", stiffness: 260, damping: 20, delay: 0.3 }}
                                             >
-                                                {currentFeedback.answer?.overall_answer_score}
+                                                {currentFeedback.fast_analysis?.pending ? "..." : (currentFeedback.fast_analysis?.fast_score || 0)}
                                             </motion.span>
                                         </div>
                                     </div>
 
-                                    {/* AI Answer Quality */}
-                                    <div className="analysis-section-title"><MessageSquare size={16} /> Content Quality</div>
-                                    <div className="modern-scores-grid">
-                                        {[
-                                            { label: "Relevance", val: currentFeedback.answer?.relevance_score, color: "#8b5cf6" },
-                                            { label: "Depth", val: currentFeedback.answer?.depth_score, color: "#0ea5e9" },
-                                            { label: "Communication", val: currentFeedback.answer?.communication_score, color: "#ec4899" },
-                                        ].map((s) => (
-                                            <div key={s.label} className="modern-score-card">
-                                                <div className="score-ring" style={{ background: `conic-gradient(${s.color} ${(s.val || 0)*3.6}deg, rgba(255,255,255,0.1) 0deg)` }}>
-                                                    <span className="score-ring-val">{s.val}</span>
-                                                </div>
-                                                <span className="modern-score-label">{s.label}</span>
-                                            </div>
-                                        ))}
-                                    </div>
-
-                                    {/* AI Insights & Feedback */}
-                                    <div className="ai-feedback-box">
-                                        <p className="ai-feedback-text">{currentFeedback.answer?.ai_feedback}</p>
-                                        
-                                        {currentFeedback.answer?.ideal_answer_hint && (
-                                            <div className="ai-hint-box">
-                                                <Lightbulb size={16} className="hint-icon" />
-                                                <div className="hint-content">
-                                                    <strong>Ideal Approach:</strong> {currentFeedback.answer.ideal_answer_hint}
-                                                </div>
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    {/* Actionable Tips */}
-                                    {currentFeedback.answer?.improvement_tips?.length > 0 && (
-                                        <div className="improvement-tips-container">
-                                            <div className="analysis-section-title"><TrendingUp size={16} /> Actionable Tips</div>
-                                            <ul className="improvement-tips-list">
-                                                {currentFeedback.answer.improvement_tips.map((tip, idx) => (
-                                                    <motion.li key={idx} initial={{opacity:0, x:-10}} animate={{opacity:1, x:0}} transition={{delay: idx*0.1}}>
-                                                        <Zap size={14} className="tip-icon" /> {tip}
-                                                    </motion.li>
-                                                ))}
-                                            </ul>
+                                    {/* Student-Friendly Actionable Feedback — MAIN ATTRACTION */}
+                                    {currentFeedback.fast_analysis?.pending ? (
+                                        <div className="fast-analysis-pending">
+                                            <div className="loader-ring small"></div>
+                                            <span>{pollStage || "Preparing Coach's Insight..."}</span>
                                         </div>
+                                    ) : (
+                                        <motion.div 
+                                            className="student-feedback-box main-hero"
+                                            initial={{ opacity: 0, y: 10 }}
+                                            animate={{ opacity: 1, y: 0 }}
+                                            transition={{ delay: 0.3 }}
+                                        >
+                                            <div className="feedback-icon-wrapper">
+                                                <Sparkles size={24} className="sparkle-icon" />
+                                            </div>
+                                            <div className="feedback-content">
+                                                <span className="feedback-label">STUDENT COACH INSIGHT</span>
+                                                <p className="feedback-text-main">{currentFeedback.fast_analysis.fast_feedback}</p>
+                                            </div>
+                                        </motion.div>
                                     )}
 
-                                    {/* Deep Metrics Multi-column */}
-                                    <div className="deep-metrics-container">
-                                        {/* Voice Column */}
-                                        <div className="metrics-col">
-                                            <div className="analysis-section-title"><Volume2 size={16} /> Voice Analysis</div>
-                                            {currentFeedback.voice ? (
-                                                <div className="metrics-list">
-                                                    <div className="metric-row">
-                                                        <span className="metric-name">Pace (WPM)</span>
-                                                        <span className="metric-val text-blue">{currentFeedback.voice.pace_wpm}</span>
-                                                    </div>
-                                                    <div className="metric-row">
-                                                        <span className="metric-name">Avg Pitch</span>
-                                                        <span className="metric-val">{currentFeedback.voice.pitch_avg?.toFixed(1) || 0} Hz</span>
-                                                    </div>
-                                                    <div className="metric-row">
-                                                        <span className="metric-name">Fillers</span>
-                                                        <span className={`metric-val ${currentFeedback.voice.filler_word_count > 3 ? "text-warn" : "text-good"}`}>
-                                                            {currentFeedback.voice.filler_word_count}
-                                                        </span>
-                                                    </div>
-                                                    <div className="metric-row">
-                                                        <span className="metric-name">Clarity Score</span>
-                                                        <span className="metric-val">{currentFeedback.voice.clarity_score}/100</span>
-                                                    </div>
-                                                </div>
-                                            ) : (
-                                                <div className="no-data">No voice data captured</div>
-                                            )}
+                                    {/* Compact Metrics Row */}
+                                    <div className="compact-metrics-grid">
+                                        <div className="c-metric">
+                                            <span className="c-label">VOICE PACE</span>
+                                            <span className="c-value">{(currentFeedback.fast_analysis?.pace_wpm || 0)} WPM</span>
                                         </div>
-
-                                        {/* Body Language Column */}
-                                        <div className="metrics-col">
-                                            <div className="analysis-section-title"><Target size={16} /> Body Language</div>
-                                            {currentFeedback.facial ? (
-                                                <div className="metrics-list">
-                                                    <div className="metric-row">
-                                                        <span className="metric-name">Emotion</span>
-                                                        <span className="metric-val capitalize">{currentFeedback.facial.dominant_emotion}</span>
-                                                    </div>
-                                                    <div className="metric-row">
-                                                        <span className="metric-name">Confidence</span>
-                                                        <span className="metric-val text-green">{currentFeedback.facial.confidence_score}%</span>
-                                                    </div>
-                                                    <div className="metric-row">
-                                                        <span className="metric-name">Eye Contact</span>
-                                                        <span className="metric-val">{currentFeedback.facial.eye_contact_score}%</span>
-                                                    </div>
-                                                    <div className="metric-row">
-                                                        <span className="metric-name">Posture</span>
-                                                        <span className="metric-val">{currentFeedback.facial.posture_score}%</span>
-                                                    </div>
-                                                </div>
-                                            ) : (
-                                                <div className="no-data">No camera data captured</div>
-                                            )}
+                                        <div className="c-metric">
+                                            <span className="c-label">CONFIDENCE</span>
+                                            <span className="c-value">{currentFeedback.fast_analysis?.facial?.confidence_score || 0}%</span>
+                                        </div>
+                                        <div className="c-metric">
+                                            <span className="c-label">EYE CONTACT</span>
+                                            <span className="c-value">{currentFeedback.fast_analysis?.facial?.eye_contact_score || 0}%</span>
+                                        </div>
+                                        <div className="c-metric">
+                                            <span className="c-label">FILLERS</span>
+                                            <span className={`c-value ${(currentFeedback.fast_analysis?.fillers || 0) > 3 ? "text-warn" : "text-good"}`}>
+                                                {currentFeedback.fast_analysis?.fillers || 0}
+                                            </span>
                                         </div>
                                     </div>
 
                                     <div className="ir-next-actions">
                                         {currentIdx + 1 < questions.length ? (
-                                            <button className="ir-next-btn" onClick={handleNextQuestion} id="next-question-btn">
+                                            <button 
+                                                className="ir-next-btn" 
+                                                onClick={handleNextQuestion} 
+                                                id="next-question-btn"
+                                                disabled={submitting || ending || currentFeedback?.fast_analysis?.pending}
+                                            >
                                                 Next Question <ArrowRight size={18} />
                                             </button>
                                         ) : (
                                             <button
                                                 className="ir-finish-btn"
                                                 onClick={handleEndSession}
-                                                disabled={ending}
+                                                disabled={ending || submitting || currentFeedback?.fast_analysis?.pending}
                                                 id="finish-interview-btn"
                                             >
                                                 {ending ? "Generating Report..." : <><Check size={20} /> Finish Interview</>}
