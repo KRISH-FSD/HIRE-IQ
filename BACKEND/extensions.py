@@ -59,6 +59,12 @@ class TTLSessionCache:
             self._timestamps.pop(key, None)
             return self._store.pop(key, default)
 
+    def append(self, key, value):
+        with self._lock:
+            bucket = self._store.setdefault(key, [])
+            bucket.append(value)
+            self._timestamps[key] = time.time()
+
     # ── Internal pruning ──
     def _prune(self):
         """Remove entries that have not been touched within the TTL."""

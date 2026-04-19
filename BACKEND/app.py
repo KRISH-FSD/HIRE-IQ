@@ -4,7 +4,6 @@ import os
 os.environ['EVENTLET_NO_GREENDNS'] = 'yes'
 
 import eventlet
-from eventlet import tpool
 eventlet.monkey_patch()
 
 from dotenv import load_dotenv
@@ -57,7 +56,6 @@ from routes.auth import auth_bp
 from routes.mock_interview import mock_bp
 from routes.fake_job import fake_job_bp
 from routes.roadmap import roadmap_bp
-from celery_app import make_celery
 
 # ══════════════════════════════════════════════════════════════════
 #  APP FACTORY
@@ -68,15 +66,7 @@ app = Flask(__name__)
 app.config.from_object(Config)
 
 # ── CORS ────────────────────────────────────────────────────────
-# ── CORS ────────────────────────────────────────────────
-# BUG-05 FIX: Read allowed origins from env var ALLOWED_ORIGINS (comma-separated)
-# so the app works in staging/production without code changes.
-_raw_origins = os.environ.get(
-    "ALLOWED_ORIGINS",
-    "http://localhost:5173,http://127.0.0.1:5173"
-)
-_allowed_origins = [o.strip() for o in _raw_origins.split(",") if o.strip()]
-CORS(app, supports_credentials=True, origins=_allowed_origins)
+CORS(app, supports_credentials=True, origins=["http://localhost:5173", "http://127.0.0.1:5173"])
 
 @app.errorhandler(Exception)
 def handle_exception(e):
@@ -115,17 +105,6 @@ app.register_blueprint(auth_bp, url_prefix="/api/auth")
 app.register_blueprint(mock_bp, url_prefix="/api/mock")
 app.register_blueprint(fake_job_bp)
 app.register_blueprint(roadmap_bp, url_prefix="/api/roadmap")
-
-# ── Celery — bind to Flask app context ──────────────────────────
-# Phase 3: celery instance used by tasks/interview_tasks.py
-# If Redis is not running, this is a no-op (tasks fall back to sync route)
-try:
-    celery = make_celery(app)
-    app.extensions["celery"] = celery
-    print("[app.py] ✅ Celery bound to Flask app")
-except Exception as _ce:
-    celery = None
-    print(f"[app.py] ⚠️  Celery init failed (Redis not running?): {_ce}")
 
 
 # ── FFMPEG Diagnostic Check ────────────────────────────────────
@@ -395,7 +374,6 @@ def handle_disconnect():
 @socketio.on("send_frame")
 def handle_frame(data):
     """Analyze webcam frame → return emotion, confidence, eye contact, posture."""
-    print(f"[Socket.IO] 📸 Frame received (Session: {data.get('session_id')})")
     session_id = data.get("session_id")
     frame_base64 = data.get("frame_base64", "")
 
@@ -407,37 +385,63 @@ def handle_frame(data):
         })
         return
 
-    # Use tpool.execute to run heavy CV tasks in a native OS thread
-    # This prevents blocking the Eventlet async loop and dropping WS connections.
     try:
-        analysis = tpool.execute(facial_analyzer.analyze_frame, frame_base64)
+        analysis = facial_analyzer.analyze_frame(frame_base64)
     except Exception as e:
-        print(f"[Socket.IO] 🚨 tpool.execute FAILED: {e}")
+        print(f"[Socket.IO] Frame analysis failed for session {session_id}: {e}")
         import traceback
         traceback.print_exc()
-        analysis = {}
+        emit("emotion_result", {
+            "session_id": session_id,
+            "emotion": "neutral",
+            "raw_emotion": "error",
+            "confidence": 0.0,
+            "eye_contact": 0.0,
+            "looking_at_camera": False,
+            "posture_score": 0.0,
+            "emotion_scores": {},
+            "analysis_type": "error",
+            "error": "Frame analysis failed"
+        })
+        return
 
-    # BUG-03 FIX: Normalize to int so the key matches submit_answer which uses int(session_id)
-    session_key = int(session_id) if session_id is not None else None
+    try:
+        session_key = int(session_id) if session_id is not None else None
+    except (TypeError, ValueError):
+        session_key = None
+
+    smoothed_analysis = analysis.copy()
     if session_key is not None:
-        if session_key not in session_analytics_cache:
-            session_analytics_cache[session_key] = []
-
-        session_analytics_cache[session_key].append({
+        session_analytics_cache.append(session_key, {
             "confidence": analysis.get("confidence", 0.0),
             "eye_contact": analysis.get("eye_contact", 0.0),
             "posture": analysis.get("posture_score", 0.0),
             "emotion": analysis.get("emotion", "neutral")
         })
 
+        recent_frames = session_analytics_cache.get(session_key, [])[-5:]
+        if recent_frames:
+            smoothed_analysis["confidence"] = round(
+                sum(frame["confidence"] for frame in recent_frames) / len(recent_frames), 1
+            )
+            smoothed_analysis["eye_contact"] = round(
+                sum(frame["eye_contact"] for frame in recent_frames) / len(recent_frames), 1
+            )
+            smoothed_analysis["posture_score"] = round(
+                sum(frame["posture"] for frame in recent_frames) / len(recent_frames), 1
+            )
+            emotions = [frame["emotion"] for frame in recent_frames if frame.get("emotion")]
+            if emotions:
+                smoothed_analysis["emotion"] = max(set(emotions), key=emotions.count)
+
     emit("emotion_result", {
         "session_id":      session_id,
-        "emotion":         analysis.get("emotion", "neutral"),
-        "raw_emotion":     analysis.get("raw_emotion", "neutral"),
-        "confidence":      analysis.get("confidence", 0.0),
-        "eye_contact":     analysis.get("eye_contact", 0.0),
+        "emotion":         smoothed_analysis.get("emotion", "neutral"),
+        "raw_emotion":     analysis.get("raw_emotion", smoothed_analysis.get("emotion", "neutral")),
+        "confidence":      smoothed_analysis.get("confidence", 0.0),
+        "eye_contact":     smoothed_analysis.get("eye_contact", 0.0),
         "looking_at_camera": analysis.get("looking_at_camera", True),
-        "posture_score":   analysis.get("posture_score", 0.0),
+        "posture_score":   smoothed_analysis.get("posture_score", 0.0),
         "emotion_scores":  analysis.get("emotion_scores", {}),
         "analysis_type":   analysis.get("analysis_type", "simulated"),
     })

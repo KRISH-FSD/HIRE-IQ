@@ -12,6 +12,7 @@ import {
     Lightbulb, Volume2
 } from "lucide-react";
 import { startSession, submitAnswerAsync, endSession } from "../../services/interviewApi";
+import { API_BASE } from "../../services/api";
 import Navbar from "../../components/Navbar/Navbar";
 import BackgroundDecorations from "../../components/BackgroundDecorations/BackgroundDecorations";
 import Scene3D from "../../components/Scene3D/Scene3D";
@@ -19,7 +20,9 @@ import ModernAudioVisualizer from "../../components/ModernAudioVisualizer/Modern
 import { useTheme } from "../../context/ThemeContext";
 import "./InterviewRoom.css";
 
-const SOCKET_URL = "http://localhost:5000";
+const SOCKET_URL = API_BASE;
+const FRAME_CAPTURE_INTERVAL_MS = 1200;
+const MAX_EMOTION_HISTORY = 60;
 
 const InterviewRoom = () => {
     const location = useLocation();
@@ -33,11 +36,10 @@ const InterviewRoom = () => {
         feedbackStyle,
         resumeFile,
         jobDescription,
-        // Phase 2 — New fields from MockInterviewSetup
-        interviewMode    = "domain",
-        experienceLevel  = "mid",
-        interviewRound   = "technical",
-        companyTarget    = "FAANG",
+        interviewMode,
+        experienceLevel,
+        interviewRound,
+        companyTarget,
     } = location.state || {};
 
     // Refs
@@ -52,12 +54,6 @@ const InterviewRoom = () => {
     const animationFrameRef = useRef(null);
     const waveformSmoothRef = useRef(null);
     const isInitializedRef = useRef(false);
-    // BUG-01 FIX: keep a stable ref to handleStopRecording so the timer interval
-    // always calls the current version and never captures a stale closure.
-    const stopRecordingRef = useRef(null);
-    // BUG-09 FIX: track which question index was last spoken to avoid re-speaking
-    // the same question when unrelated state (answering, answerSubmitted) changes.
-    const lastSpokenIdxRef = useRef(-1);
 
     const VIS_BAR_COUNT = 12;
 
@@ -138,27 +134,38 @@ const InterviewRoom = () => {
 
         // Handle emotion results from backend
         socket.on("emotion_result", (data) => {
+            if (sessionId && data.session_id && Number(data.session_id) !== Number(sessionId)) {
+                return;
+            }
+
             setLiveEmotion(data.emotion || "neutral");
-            setLiveConfidence(Math.round(data.confidence ?? 50));
-            setLiveEyeContact(Math.round(data.eye_contact ?? 70));
-            setLivePosture(Math.round(data.posture_score ?? 70));
+            setLiveConfidence(Math.round(data.confidence || 50));
+            setLiveEyeContact(Math.round(data.eye_contact || 70));
+            setLivePosture(Math.round(data.posture_score || 70));
             setLookingAtCamera(data.looking_at_camera !== false);
             setAnalysisType(data.analysis_type || "simulated");
 
             // Add to emotion history timeline
-            setEmotionHistory((prev) => [
-                ...prev,
-                {
-                    time: new Date().toISOString(),
-                    emotion: data.emotion,
-                    confidence: data.confidence,
-                    eye_contact: data.eye_contact,
-                },
-            ]);
+            setEmotionHistory((prev) => {
+                const next = [
+                    ...prev,
+                    {
+                        time: new Date().toISOString(),
+                        emotion: data.emotion,
+                        confidence: data.confidence,
+                        eye_contact: data.eye_contact,
+                        posture_score: data.posture_score,
+                    },
+                ];
+                return next.slice(-MAX_EMOTION_HISTORY);
+            });
         });
 
         // Handle live voice feedback
         socket.on("live_feedback", (data) => {
+            if (sessionId && data.session_id && Number(data.session_id) !== Number(sessionId)) {
+                return;
+            }
             setLiveWpm(Math.round(data.pace || 0));
             setLiveFillers((prev) => prev + (data.filler_count || 0));
         });
@@ -168,7 +175,7 @@ const InterviewRoom = () => {
             if (audioContextRef.current) audioContextRef.current.close();
             if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
         };
-    }, []);
+    }, [sessionId]);
 
     // ─── Initialize Session ───
     useEffect(() => {
@@ -183,27 +190,41 @@ const InterviewRoom = () => {
 
             try {
                 const data = await startSession(
-                    role, difficulty, numQuestions, feedbackStyle,
-                    resumeFile, jobDescription,
-                    interviewMode, experienceLevel, interviewRound, companyTarget
+                    role,
+                    difficulty,
+                    numQuestions,
+                    feedbackStyle,
+                    resumeFile,
+                    jobDescription,
+                    interviewMode,
+                    experienceLevel,
+                    interviewRound,
+                    companyTarget,
                 );
-                
-                if (data && data.questions && data.questions.length > 0) {
-                    setSessionId(data.session_id);
-                    setQuestions(data.questions);
-                    setTimeLeft(data.questions[0]?.time_limit || 120);
-                } else {
-                    throw new Error("No questions received from server");
-                }
+                setSessionId(data.session_id);
+                setQuestions(data.questions);
+                setTimeLeft(data.questions[0]?.time_limit || 120);
                 setLoading(false);
-            } catch (err) {
-                console.error("Session Init Error:", err);
-                setError(`Failed to start session: ${err.response?.data?.error || err.message}`);
+            } catch {
+                setError("Failed to start session. Make sure the Flask server is running.");
                 setLoading(false);
             }
         };
         init();
-    }, [role, difficulty, numQuestions, feedbackStyle, isAuthenticated, navigate]);
+    }, [
+        role,
+        difficulty,
+        numQuestions,
+        feedbackStyle,
+        resumeFile,
+        jobDescription,
+        interviewMode,
+        experienceLevel,
+        interviewRound,
+        companyTarget,
+        isAuthenticated,
+        navigate,
+    ]);
 
     // ─── Text-to-Speech (AI Voice Simulation) ───
     const speakText = useCallback((text) => {
@@ -230,40 +251,38 @@ const InterviewRoom = () => {
         window.speechSynthesis.speak(utterance);
     }, []);
 
-    // BUG-09 FIX: Auto-speak the question only when currentIdx changes (a genuinely
-    // new question), not on every re-render triggered by answering/answerSubmitted.
-    // Also skip if we've already spoken this index.
+    // Auto-speak the question when it appears
     useEffect(() => {
-        if (
-            questions.length > 0 &&
-            questions[currentIdx] &&
-            currentIdx !== lastSpokenIdxRef.current
-        ) {
-            lastSpokenIdxRef.current = currentIdx;
+        if (questions.length > 0 && questions[currentIdx] && !answering && !answerSubmitted) {
             speakText(questions[currentIdx].text);
         }
         return () => {
             if ("speechSynthesis" in window) window.speechSynthesis.cancel();
         };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [currentIdx, questions]);
-
+    }, [currentIdx, questions, answering, answerSubmitted, speakText]);
 
     // ─── Webcam Frame Capture (every 3 seconds) ───
     const startFrameCapture = useCallback(() => {
         if (frameIntervalRef.current) clearInterval(frameIntervalRef.current);
 
-        frameIntervalRef.current = setInterval(() => {
-            if (webcamRef.current && socketRef.current?.connected) {
-                const imageSrc = webcamRef.current.getScreenshot();
-                if (imageSrc) {
-                    socketRef.current.emit("send_frame", {
-                        session_id: sessionId,
-                        frame_base64: imageSrc,
-                    });
-                }
+        const sendFrame = () => {
+            if (!sessionId || !webcamRef.current || !socketRef.current?.connected) {
+                return;
             }
-        }, 2000); // Every 2 seconds for better real-time updates
+
+            const imageSrc = webcamRef.current.getScreenshot();
+            if (!imageSrc) {
+                return;
+            }
+
+            socketRef.current.emit("send_frame", {
+                session_id: sessionId,
+                frame_base64: imageSrc,
+            });
+        };
+
+        sendFrame();
+        frameIntervalRef.current = setInterval(sendFrame, FRAME_CAPTURE_INTERVAL_MS);
     }, [sessionId]);
 
     const stopFrameCapture = useCallback(() => {
@@ -273,17 +292,16 @@ const InterviewRoom = () => {
         }
     }, []);
 
-    // Start/stop frame capture when recording state changes
+    // Keep body-language analysis running for the whole interview room,
+    // not only while audio recording is active.
     useEffect(() => {
-        if (webcamReady) {
+        if (sessionId && webcamReady && socketConnected) {
             startFrameCapture();
         } else {
             stopFrameCapture();
         }
         return () => stopFrameCapture();
-    }, [webcamReady, startFrameCapture, stopFrameCapture]);
-
-    // (stopRecordingRef sync effect moved below handleStopRecording declaration — see BUG-01 FIX)
+    }, [sessionId, webcamReady, socketConnected, startFrameCapture, stopFrameCapture]);
 
     // ─── Timer Logic ───
     useEffect(() => {
@@ -293,8 +311,7 @@ const InterviewRoom = () => {
                 setTimeLeft((prev) => {
                     if (prev <= 1) {
                         clearInterval(timer);
-                        // Always call the latest version via ref — BUG-01 fix
-                        stopRecordingRef.current?.();
+                        handleStopRecording();
                         return 0;
                     }
                     return prev - 1;
@@ -302,10 +319,7 @@ const InterviewRoom = () => {
             }, 1000);
         }
         return () => clearInterval(timer);
-    // Only re-subscribe when isRecording toggles, NOT on every timeLeft tick
-    // (timeLeft ticks are handled inside setTimeLeft updater above)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isRecording]);
+    }, [isRecording, timeLeft]);
 
     // Sequence analysis messages while submitting (Interactive Feedback)
     useEffect(() => {
@@ -426,6 +440,8 @@ const InterviewRoom = () => {
             waveformSmoothRef.current = Array(VIS_BAR_COUNT).fill(0.06);
             setAudioWaveform(Array(VIS_BAR_COUNT).fill(0.06));
 
+            setError("");
+            setAnalysisType(socketRef.current?.connected ? "live" : "connecting...");
             mediaRecorder.start(1000); // 1-second timeslices
             setIsRecording(true);
             setAnswering(true);
@@ -444,22 +460,24 @@ const InterviewRoom = () => {
 
     const submitAudio = async (audioBlob) => {
         setSubmitting(true);
-        setAnalysisMessage("Uploading audio…");
         try {
             const q = questions[currentIdx];
-
             const result = await submitAnswerAsync(
                 sessionId,
                 q.id,
                 audioBlob,
-                "",                          // transcript fallback
-                (stage, pct) => {            // onProgress — Phase 3 live stages
-                    setAnalysisMessage(stage || "Processing…");
-                },
+                "",
+                (stage, progress) => {
+                    if (stage) {
+                        setAnalysisMessage(stage);
+                    }
+                    if (typeof progress === "number" && progress >= 85) {
+                        setAnalysisType("finalizing");
+                    }
+                }
             );
-
             setCurrentFeedback(result);
-
+            
             // If the backend generated a dynamic next question, add it to our list
             if (result.next_question) {
                 setQuestions(prev => {
@@ -468,19 +486,18 @@ const InterviewRoom = () => {
                     return [...prev, result.next_question];
                 });
             }
-
+            
             setAnswerSubmitted(true);
-
+            
             // Speak the AI feedback automatically
             if (result.answer?.ai_feedback) {
                 speakText(result.answer.ai_feedback);
             }
         } catch (err) {
             console.error("Submit Error:", err);
-            setError(err.message || "Failed to analyze your audio answer.");
+            setError("Failed to analyze your audio answer.");
         }
         setSubmitting(false);
-        setAnalysisMessage("");
     };
 
     const handleStopRecording = useCallback(() => {
@@ -491,30 +508,19 @@ const InterviewRoom = () => {
         }
     }, [isRecording]);
 
-    // BUG-01 FIX: Keep stopRecordingRef in sync so the timer setInterval always
-    // calls the latest version of handleStopRecording without stale closures.
-    // MUST be declared AFTER handleStopRecording to avoid ReferenceError.
-    useEffect(() => {
-        stopRecordingRef.current = handleStopRecording;
-    }, [handleStopRecording]);
-
     const handleNextQuestion = () => {
         if (currentIdx + 1 >= questions.length) {
             handleEndSession();
             return;
         }
-        // BUG-02 FIX: Compute the next index first, THEN read the next question's
-        // time limit. Previously we read questions[currentIdx + 1] and then
-        // incremented currentIdx, so the timer was always set from the wrong question.
-        const nextIdx = currentIdx + 1;
-        const nextQ = questions[nextIdx];
-        setCurrentIdx(nextIdx);
+        setCurrentIdx((prev) => prev + 1);
         setAnswerSubmitted(false);
         setCurrentFeedback(null);
         setIsRecording(false);
         setAnswering(false);
         setLiveFillers(0);
         setEmotionHistory([]);
+        const nextQ = questions[currentIdx + 1];
         setTimeLeft(nextQ?.time_limit || 120);
     };
 
@@ -547,9 +553,8 @@ const InterviewRoom = () => {
     };
 
     const currentEmotionConfig = emotionConfig[liveEmotion] || emotionConfig.neutral;
-    const currentQuestion = questions[currentIdx];
-    const timerPercent = currentQuestion
-        ? (timeLeft / (currentQuestion.time_limit || 120)) * 100
+    const timerPercent = questions[currentIdx]
+        ? (timeLeft / (questions[currentIdx].time_limit || 120)) * 100
         : 100;
 
     // ─── Loading Screen ───
@@ -754,6 +759,7 @@ const InterviewRoom = () => {
                         {/* Progress bar */}
                         <div className="ir-progress-bar">
                             <div className="progress-info">
+                            <div className="progress-info">
                                 <div className="progress-left-group">
                                     <span className="progress-text">
                                         Question {currentIdx + 1} of {numQuestions || questions.length}
@@ -766,6 +772,7 @@ const InterviewRoom = () => {
                                         End Session Early
                                     </button>
                                 )}
+                            </div>
                             </div>
                             <div className="progress-track">
                                 <motion.div

@@ -8,6 +8,7 @@ import base64
 import os
 import traceback
 import random
+import math
 
 # ── Model file paths ──────────────────────────────────────────
 MODELS_DIR     = os.path.join(os.path.dirname(os.path.abspath(__file__)), "models")
@@ -38,6 +39,13 @@ class FacialAnalyzer:
     def __init__(self):
         self.face_landmarker = None
         self.pose_landmarker = None
+        self.last_good_analysis = {
+            "emotion": "neutral",
+            "confidence": 62.0,
+            "eye_contact": 58.0,
+            "looking_at_camera": True,
+            "posture_score": 64.0,
+        }
 
         if not MEDIAPIPE_AVAILABLE:
             print("[FacialAnalyzer] Running in simulated mode")
@@ -105,6 +113,113 @@ class FacialAnalyzer:
                 return bs.score
         return 0.0
 
+    def _landmark_bounds(self, landmarks):
+        xs = [lm.x for lm in landmarks]
+        ys = [lm.y for lm in landmarks]
+        return min(xs), max(xs), min(ys), max(ys)
+
+    def _clamp_score(self, score):
+        return round(max(0.0, min(100.0, score)), 1)
+
+    def _distance(self, a, b):
+        return math.hypot(a.x - b.x, a.y - b.y)
+
+    def _safe_ratio(self, num, den, default=0.0):
+        if abs(den) < 1e-6:
+            return default
+        return num / den
+
+    def _face_metrics(self, landmarks):
+        x_min, x_max, y_min, y_max = self._landmark_bounds(landmarks)
+        face_width = max(x_max - x_min, 1e-6)
+        face_height = max(y_max - y_min, 1e-6)
+        face_center_x = (x_min + x_max) / 2
+        face_center_y = (y_min + y_max) / 2
+
+        left_eye_outer = landmarks[33]
+        left_eye_inner = landmarks[133]
+        right_eye_inner = landmarks[362]
+        right_eye_outer = landmarks[263]
+        left_upper = landmarks[159]
+        left_lower = landmarks[145]
+        right_upper = landmarks[386]
+        right_lower = landmarks[374]
+        nose = landmarks[1]
+        mouth_left = landmarks[61]
+        mouth_right = landmarks[291]
+        upper_lip = landmarks[13]
+        lower_lip = landmarks[14]
+
+        left_eye_width = max(self._distance(left_eye_outer, left_eye_inner), 1e-6)
+        right_eye_width = max(self._distance(right_eye_outer, right_eye_inner), 1e-6)
+        left_ear = self._safe_ratio(self._distance(left_upper, left_lower), left_eye_width, 0.0)
+        right_ear = self._safe_ratio(self._distance(right_upper, right_lower), right_eye_width, 0.0)
+        eye_open_ratio = (left_ear + right_ear) / 2
+
+        eye_mid_y = (left_eye_outer.y + right_eye_outer.y) / 2
+        mouth_mid_y = (upper_lip.y + lower_lip.y) / 2
+        mouth_width = max(self._distance(mouth_left, mouth_right), 1e-6)
+
+        yaw = abs(nose.x - face_center_x) / face_width
+        roll = abs(left_eye_outer.y - right_eye_outer.y) / face_width
+        pitch = abs(self._safe_ratio(nose.y - eye_mid_y, mouth_mid_y - eye_mid_y, 0.48) - 0.48)
+        mouth_open_ratio = self._safe_ratio(self._distance(upper_lip, lower_lip), mouth_width, 0.0)
+        face_area = face_width * face_height
+        centeredness = 1.0 - min(
+            math.hypot(face_center_x - 0.5, face_center_y - 0.5) / 0.45,
+            1.0
+        )
+
+        return {
+            "face_width": face_width,
+            "face_height": face_height,
+            "face_area": face_area,
+            "face_center_x": face_center_x,
+            "face_center_y": face_center_y,
+            "eye_open_ratio": eye_open_ratio,
+            "yaw": yaw,
+            "roll": roll,
+            "pitch": pitch,
+            "mouth_open_ratio": mouth_open_ratio,
+            "centeredness": centeredness,
+        }
+
+    def _detection_quality_score(self, face_metrics):
+        area_score = min(face_metrics["face_area"] / 0.10, 1.0) * 100
+        centered_score = face_metrics["centeredness"] * 100
+        eye_open_score = min(max((face_metrics["eye_open_ratio"] - 0.12) / 0.08, 0.0), 1.0) * 100
+        return self._clamp_score(area_score * 0.35 + centered_score * 0.35 + eye_open_score * 0.30)
+
+    def _presentation_confidence_score(self, face_metrics, emotion_scores, eye_contact_score, posture_score):
+        head_pose_score = self._clamp_score(
+            100
+            - face_metrics["yaw"] * 240
+            - face_metrics["pitch"] * 220
+            - face_metrics["roll"] * 300
+        )
+        eye_open_score = self._clamp_score(
+            min(max((face_metrics["eye_open_ratio"] - 0.14) / 0.07, 0.0), 1.0) * 100
+        )
+        mouth_control_score = self._clamp_score(
+            100 - max(face_metrics["mouth_open_ratio"] - 0.10, 0.0) * 260
+        )
+        expression_score = self._clamp_score(
+            emotion_scores.get("confident", 0) * 0.55
+            + emotion_scores.get("happy", 0) * 0.20
+            + emotion_scores.get("neutral", 0) * 0.15
+            + mouth_control_score * 0.10
+        )
+        detection_quality = self._detection_quality_score(face_metrics)
+
+        return self._clamp_score(
+            eye_contact_score * 0.32
+            + posture_score * 0.22
+            + head_pose_score * 0.18
+            + eye_open_score * 0.10
+            + expression_score * 0.10
+            + detection_quality * 0.08
+        )
+
     def analyze_emotion(self, frame):
         """Analyze emotion using face blendshapes."""
         if self.face_landmarker is None or frame is None:
@@ -121,11 +236,12 @@ class FacialAnalyzer:
                     "raw_emotion": "no_face",
                     "confidence": 0.0,
                     "emotion_scores": {},
-                    "status": "real",
+                    "status": "no_face",
                 }
 
             bs = result.face_blendshapes[0]
             get = lambda name: self._get_blendshape(bs, name)
+            face_metrics = self._face_metrics(result.face_landmarks[0]) if result.face_landmarks else None
 
             # Extract blendshape values
             smile_avg       = (get("mouthSmileLeft") + get("mouthSmileRight")) / 2
@@ -171,6 +287,7 @@ class FacialAnalyzer:
                 "dominant_emotion": dominant,
                 "raw_emotion":     dominant,
                 "confidence":      round(confidence, 1),
+                "face_metrics":    face_metrics,
                 "emotion_scores":  scores,
                 "status":          "real",
             }
@@ -195,10 +312,15 @@ class FacialAnalyzer:
             result = self.face_landmarker.detect(mp_image)
 
             if not result.face_landmarks or len(result.face_landmarks) == 0:
-                return {"eye_contact_score": 0.0, "gaze_ratio": 0.5,
-                        "looking_at_camera": False, "status": "real"}
+                return {
+                    "eye_contact_score": 0.0,
+                    "gaze_ratio": 0.5,
+                    "looking_at_camera": False,
+                    "status": "no_face",
+                }
 
             lm = result.face_landmarks[0]
+            face_metrics = self._face_metrics(lm)
 
             # Iris landmarks: Left center ~468, Right center ~473
             if len(lm) > 473:
@@ -207,21 +329,54 @@ class FacialAnalyzer:
                 avg_ratio   = (left_ratio + right_ratio) / 2
 
                 # Good eye contact = iris centered (ratio ~0.4–0.6)
-                # GLASSES FIX: Relaxed threshold (from *4 to *2.5) to account for lens distortion
                 center_deviation = abs(avg_ratio - 0.5)
-                score = max(0, min(100, (1 - center_deviation * 2.5) * 100))
+                iris_score = max(0, min(100, (1 - center_deviation * 4.4) * 100))
 
-                # Vertical gaze adjustment - Relaxed for glasses
+                # Vertical gaze adjustment
                 nose_tip = lm[1]
-                vertical_factor = 1.0 - min(abs(nose_tip.y - 0.45) * 2, 0.3)
-                score *= vertical_factor
+                vertical_factor = 1.0 - min(abs(nose_tip.y - 0.45) * 2.8, 0.35)
+                head_pose_score = self._clamp_score(
+                    100
+                    - face_metrics["yaw"] * 240
+                    - face_metrics["pitch"] * 220
+                    - face_metrics["roll"] * 260
+                )
+                eye_open_score = self._clamp_score(
+                    min(max((face_metrics["eye_open_ratio"] - 0.13) / 0.07, 0.0), 1.0) * 100
+                )
+                detection_quality = self._detection_quality_score(face_metrics)
+                score = (
+                    iris_score * 0.52
+                    + head_pose_score * 0.23
+                    + eye_open_score * 0.15
+                    + detection_quality * 0.10
+                ) * vertical_factor
 
                 return {
-                    "eye_contact_score": round(max(0, min(100, score)), 1),
+                    "eye_contact_score": self._clamp_score(score),
                     "gaze_ratio":        round(avg_ratio, 3),
-                    "looking_at_camera": score > 60,
+                    "looking_at_camera": score >= 58,
                     "status":            "real",
                 }
+
+            x_min, x_max, _, _ = self._landmark_bounds(lm)
+            face_center_x = (x_min + x_max) / 2
+            nose_tip = lm[1]
+            face_width = max(x_max - x_min, 0.001)
+            center_offset = abs(nose_tip.x - face_center_x) / face_width
+            fallback_score = self._clamp_score(
+                100
+                - center_offset * 170
+                - face_metrics["roll"] * 220
+                - face_metrics["pitch"] * 180
+            )
+
+            return {
+                "eye_contact_score": fallback_score,
+                "gaze_ratio": round(center_offset, 3),
+                "looking_at_camera": fallback_score >= 58,
+                "status": "real",
+            }
 
         except Exception as e:
             print(f"[FacialAnalyzer] Eye contact error: {e}")
@@ -253,29 +408,33 @@ class FacialAnalyzer:
             result = self.pose_landmarker.detect(mp_image)
 
             if not result.pose_landmarks or len(result.pose_landmarks) == 0:
-                return {"posture_score": 0.0, "shoulder_alignment": 0.0,
-                        "head_position": 0.0, "status": "real"}
+                return self._face_based_posture(frame)
 
             lm = result.pose_landmarks[0]
             left_shoulder  = lm[11]
             right_shoulder = lm[12]
             nose           = lm[0]
+            left_vis = getattr(left_shoulder, "visibility", 1.0)
+            right_vis = getattr(right_shoulder, "visibility", 1.0)
+            visibility_score = self._clamp_score(((left_vis + right_vis) / 2) * 100)
 
             # Shoulder alignment (should be roughly horizontal)
             shoulder_diff  = abs(left_shoulder.y - right_shoulder.y)
-            shoulder_score = max(0, 100 - shoulder_diff * 500)
+            shoulder_score = self._clamp_score(100 - shoulder_diff * 460)
 
             # Head centered over shoulders
             shoulder_mid_x = (left_shoulder.x + right_shoulder.x) / 2
             head_offset    = abs(nose.x - shoulder_mid_x)
-            head_score     = max(0, 100 - head_offset * 300)
+            head_score     = self._clamp_score(100 - head_offset * 270)
 
-            posture_score = shoulder_score * 0.5 + head_score * 0.5
+            posture_score = self._clamp_score(
+                shoulder_score * 0.42 + head_score * 0.38 + visibility_score * 0.20
+            )
 
             return {
-                "posture_score":      round(max(0, min(100, posture_score)), 1),
-                "shoulder_alignment": round(max(0, min(100, shoulder_score)), 1),
-                "head_position":      round(max(0, min(100, head_score)), 1),
+                "posture_score":      posture_score,
+                "shoulder_alignment": shoulder_score,
+                "head_position":      head_score,
                 "status":             "real",
             }
 
@@ -283,6 +442,48 @@ class FacialAnalyzer:
             print(f"[FacialAnalyzer] Posture error: {e}")
 
         return self._simulated_posture()
+
+    def _face_based_posture(self, frame):
+        """Fallback posture estimation using face landmarks when pose fails."""
+        if self.face_landmarker is None or frame is None:
+            return self._simulated_posture()
+
+        try:
+            rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+            mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_frame)
+            result = self.face_landmarker.detect(mp_image)
+            if not result.face_landmarks or len(result.face_landmarks) == 0:
+                return {
+                    "posture_score": 0.0,
+                    "shoulder_alignment": 0.0,
+                    "head_position": 0.0,
+                    "status": "no_face",
+                }
+
+            lm = result.face_landmarks[0]
+            left_eye = lm[33]
+            right_eye = lm[263]
+            nose = lm[1]
+            x_min, x_max, _, _ = self._landmark_bounds(lm)
+
+            eye_tilt = abs(left_eye.y - right_eye.y)
+            tilt_score = self._clamp_score(100 - eye_tilt * 650)
+
+            face_center_x = (x_min + x_max) / 2
+            face_width = max(x_max - x_min, 0.001)
+            head_offset = abs(nose.x - face_center_x) / face_width
+            head_score = self._clamp_score(100 - head_offset * 180)
+
+            posture_score = self._clamp_score(tilt_score * 0.55 + head_score * 0.45)
+            return {
+                "posture_score": posture_score,
+                "shoulder_alignment": tilt_score,
+                "head_position": head_score,
+                "status": "real",
+            }
+        except Exception as e:
+            print(f"[FacialAnalyzer] Face-based posture fallback error: {e}")
+            return self._simulated_posture()
 
     # ══════════════════════════════════════════════════════════
     #  FULL ANALYSIS PIPELINE
@@ -304,19 +505,55 @@ class FacialAnalyzer:
         emotion     = self.analyze_emotion(frame)
         eye_contact = self.analyze_eye_contact(frame)
         posture     = self.analyze_posture(frame)
+        face_metrics = emotion.get("face_metrics")
 
-        analysis_type = "real" if emotion.get("status") == "real" else "simulated"
-
-        return {
-            "emotion":         emotion["dominant_emotion"],
-            "raw_emotion":     emotion.get("raw_emotion", emotion["dominant_emotion"]),
-            "confidence":      emotion["confidence"],
-            "emotion_scores":  emotion.get("emotion_scores", {}),
-            "eye_contact":     eye_contact["eye_contact_score"],
-            "looking_at_camera": eye_contact.get("looking_at_camera", True),
-            "posture_score":   posture["posture_score"],
-            "analysis_type":   analysis_type,
+        statuses = {
+            emotion.get("status", "simulated"),
+            eye_contact.get("status", "simulated"),
+            posture.get("status", "simulated"),
         }
+        if "real" in statuses:
+            analysis_type = "real"
+        elif "no_face" in statuses:
+            analysis_type = "no_face"
+        else:
+            analysis_type = "simulated"
+
+        presence_confidence = emotion["confidence"]
+        if face_metrics:
+            presence_confidence = self._presentation_confidence_score(
+                face_metrics,
+                emotion.get("emotion_scores", {}),
+                eye_contact["eye_contact_score"],
+                posture["posture_score"],
+            )
+
+        result = {
+            "emotion":           emotion["dominant_emotion"],
+            "raw_emotion":       emotion.get("raw_emotion", emotion["dominant_emotion"]),
+            "confidence":        presence_confidence,
+            "emotion_confidence": emotion["confidence"],
+            "emotion_scores":    emotion.get("emotion_scores", {}),
+            "eye_contact":       eye_contact["eye_contact_score"],
+            "looking_at_camera": eye_contact.get("looking_at_camera", True),
+            "posture_score":     posture["posture_score"],
+            "analysis_type":     analysis_type,
+        }
+
+        if analysis_type == "real":
+            self.last_good_analysis.update({
+                "emotion": result["emotion"],
+                "confidence": result["confidence"],
+                "eye_contact": result["eye_contact"],
+                "looking_at_camera": result["looking_at_camera"],
+                "posture_score": result["posture_score"],
+            })
+        elif analysis_type == "no_face":
+            result.update(self.last_good_analysis)
+            result["analysis_type"] = "recovering"
+            result["raw_emotion"] = "no_face"
+
+        return result
 
     # ══════════════════════════════════════════════════════════
     #  SIMULATED FALLBACKS (when MediaPipe unavailable)
@@ -341,24 +578,18 @@ class FacialAnalyzer:
         }
 
     def _simulated_eye_contact(self):
-        # BUG-12 FIX: Return realistic values in simulated mode.
-        # Returning 0.0 + looking_at_camera=False caused the 'Look at Camera'
-        # badge to always appear, even when there was no real camera analysis.
-        score = round(random.uniform(55, 88), 1)
         return {
-            "eye_contact_score": score,
-            "gaze_ratio":        round(random.uniform(0.4, 0.6), 3),
-            "looking_at_camera": score > 50,
+            "eye_contact_score": round(random.uniform(52, 74), 1),
+            "gaze_ratio":        0.5,
+            "looking_at_camera": True,
             "status":            "simulated",
         }
 
     def _simulated_posture(self):
-        # BUG-12 FIX: Return realistic non-zero values in simulated mode.
-        score = round(random.uniform(60, 90), 1)
         return {
-            "posture_score":      score,
-            "shoulder_alignment": round(random.uniform(65, 95), 1),
-            "head_position":      round(random.uniform(60, 90), 1),
+            "posture_score":      round(random.uniform(55, 76), 1),
+            "shoulder_alignment": round(random.uniform(55, 78), 1),
+            "head_position":      round(random.uniform(52, 74), 1),
             "status":             "simulated",
         }
 
