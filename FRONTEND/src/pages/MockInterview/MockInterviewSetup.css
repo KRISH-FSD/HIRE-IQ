@@ -1100,10 +1100,12 @@
 /* ── Mode Rail ── */
 .mi-mode-rail-wrapper {
   overflow-x: auto;
-  padding-bottom: 8px;
+  padding: 6px 14px 14px;
+  margin-inline: -14px;
   margin-bottom: 36px;
   -ms-overflow-style: none;
   scrollbar-width: none;
+  scroll-padding-inline: 14px;
 }
 .mi-mode-rail-wrapper::-webkit-scrollbar { display: none; }
 
@@ -1679,4 +1681,199 @@
   background: #f8fafc;
   border-color: #e2e8f0;
   color: #0f172a;
+}
+
+/* ════════════════════════════════════════════
+   DUAL SESSION MODE SELECTOR (Practice / Interview)
+   ════════════════════════════════════════════ */
+.mi-session-mode-section {
+  margin-bottom: 40px;
+}
+
+.mi-session-mode-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  color: var(--text-muted);
+  margin-bottom: 20px;
+}
+
+.mode-label-icon {
+  font-size: 16px;
+}
+
+.mode-label-sub {
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-left: auto;
+}
+
+.mi-session-mode-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+@media (max-width: 640px) {
+  .mi-session-mode-cards {
+    grid-template-columns: 1fr;
+  }
+}
+
+.mi-session-mode-card {
+  background: var(--glass);
+  border: 2px solid var(--glass-border);
+  border-radius: 24px;
+  padding: 28px;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  position: relative;
+  overflow: hidden;
+}
+
+.mi-session-mode-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse at top left,
+    rgba(var(--sm-rgb), 0.08) 0%,
+    transparent 60%
+  );
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  pointer-events: none;
+}
+
+.mi-session-mode-card:hover::before,
+.mi-session-mode-card.active::before {
+  opacity: 1;
+}
+
+.mi-session-mode-card.active {
+  border-color: var(--sm-color);
+  box-shadow:
+    0 0 0 1px var(--sm-color),
+    0 16px 40px var(--sm-glow),
+    inset 0 1px 0 rgba(255,255,255,0.06);
+  background: rgba(var(--sm-rgb), 0.06);
+}
+
+.mi-session-mode-card:hover:not(.active) {
+  border-color: rgba(var(--sm-rgb), 0.4);
+  box-shadow: 0 8px 24px rgba(var(--sm-rgb), 0.12);
+}
+
+/* Top row */
+.sm-card-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.sm-emoji {
+  font-size: 28px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.sm-card-titles {
+  flex: 1;
+}
+
+.sm-card-title {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--text-main);
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  margin-bottom: 3px;
+}
+
+.sm-card-tagline {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.sm-active-check {
+  flex-shrink: 0;
+  display: flex;
+}
+
+/* Points list */
+.sm-card-points {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.sm-card-points li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.sm-point-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* Best for footer */
+.sm-card-best {
+  font-size: 12px;
+  color: var(--text-muted);
+  padding-top: 16px;
+  border-top: 1px solid var(--glass-border);
+}
+
+.sm-best-label {
+  font-weight: 700;
+  color: var(--text-main);
+  margin-right: 4px;
+}
+
+/* Light mode */
+.light-mode .mi-session-mode-card {
+  background: #ffffff;
+  border-color: #e2e8f0;
+}
+
+.light-mode .mi-session-mode-card.active {
+  background: rgba(var(--sm-rgb), 0.04);
+}
+
+.light-mode .sm-card-title {
+  color: #0f172a;
+}
+
+.light-mode .sm-card-points li {
+  color: #475569;
+}
+
+.light-mode .sm-card-best {
+  color: #64748b;
+  border-top-color: #e2e8f0;
+}
+
+.light-mode .sm-best-label {
+  color: #1e293b;
 }

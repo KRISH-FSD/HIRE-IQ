@@ -785,20 +785,90 @@
 .ir-record-btn {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 12px 32px;
-    border-radius: 14px;
+    gap: 12px;
+    padding: 14px 34px;
+    border-radius: 16px;
     border: none;
     cursor: pointer;
     background: linear-gradient(135deg, #7c3aed, #8b5cf6);
     color: white;
-    font-size: 14px;
+    font-size: 15px;
     font-weight: 700;
-    box-shadow: 0 8px 26px rgba(124, 58, 237, 0.3);
+    box-shadow: 0 10px 28px rgba(124, 58, 237, 0.35);
     font-family: inherit;
-    transition: all 0.3s;
+    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
     position: relative;
     overflow: hidden;
+}
+
+.ir-record-btn .btn-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: 8px;
+    transition: all 0.3s;
+}
+
+.ir-record-btn:hover .btn-icon {
+    transform: scale(1.1) rotate(-5deg);
+    background: white;
+    color: #7c3aed;
+}
+
+.ir-stop-btn {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 34px;
+    border-radius: 16px;
+    border: 1.5px solid rgba(239, 68, 68, 0.4);
+    cursor: pointer;
+    background: rgba(239, 68, 68, 0.08);
+    color: #ef4444;
+    font-size: 15px;
+    font-weight: 700;
+    box-shadow: 0 8px 24px rgba(239, 68, 68, 0.15);
+    font-family: inherit;
+    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+    overflow: hidden;
+    backdrop-filter: blur(12px);
+}
+
+.ir-stop-btn:hover {
+    background: #ef4444;
+    color: white;
+    transform: translateY(-2px);
+    box-shadow: 0 12px 32px rgba(239, 68, 68, 0.4);
+    border-color: #ef4444;
+}
+
+.ir-stop-btn .stop-icon {
+    width: 28px;
+    height: 28px;
+    background: rgba(239, 68, 68, 0.2);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.3s;
+}
+
+.ir-stop-btn:hover .stop-icon {
+    background: rgba(255, 255, 255, 0.2);
+    transform: scale(1.1);
+}
+
+.light-mode .ir-stop-btn {
+    background: rgba(239, 68, 68, 0.03);
+    border-color: rgba(239, 68, 68, 0.2);
+}
+
+.light-mode .ir-stop-btn:hover {
+    background: #ef4444;
 }
 
 .ir-record-btn::before {
@@ -1637,4 +1707,235 @@
 
 .light-mode .fast-analysis-pending span {
     color: #6d28d9;
+}
+
+/* ═══════════════════════════════════════════
+   DUAL MODE — Session Mode Badge (header)
+   ═══════════════════════════════════════════ */
+.ir-session-mode-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 14px;
+    border-radius: 100px;
+    font-size: 11.5px;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    border: 1.5px solid;
+    transition: all 0.3s ease;
+}
+
+.ir-session-mode-badge.practice {
+    border-color: rgba(34, 197, 94, 0.4);
+    background: rgba(34, 197, 94, 0.08);
+    color: #22c55e;
+}
+
+.ir-session-mode-badge.interview {
+    border-color: rgba(239, 68, 68, 0.4);
+    background: rgba(239, 68, 68, 0.08);
+    color: #ef4444;
+}
+
+/* ═══════════════════════════════════════════
+   DUAL MODE — Interview Mode Confirm Banner
+   ═══════════════════════════════════════════ */
+.ir-interview-confirm {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    background: rgba(239, 68, 68, 0.06);
+    border: 1.5px solid rgba(239, 68, 68, 0.25);
+    border-radius: 20px;
+    padding: 24px 30px;
+    margin: 20px 0;
+    box-shadow: 0 4px 24px rgba(239, 68, 68, 0.08);
+}
+
+.irc-icon {
+    width: 54px;
+    height: 54px;
+    border-radius: 50%;
+    background: rgba(239, 68, 68, 0.12);
+    border: 2px solid rgba(239, 68, 68, 0.3);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #ef4444;
+    flex-shrink: 0;
+}
+
+.irc-text {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex: 1;
+}
+
+.irc-title {
+    font-size: 17px;
+    font-weight: 800;
+    color: var(--text-main);
+    letter-spacing: -0.01em;
+}
+
+.irc-sub {
+    font-size: 13px;
+    color: var(--text-muted);
+    font-weight: 500;
+}
+
+.irc-dots {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.irc-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #ef4444;
+}
+
+.light-mode .ir-interview-confirm {
+    background: rgba(239, 68, 68, 0.03);
+    border-color: rgba(239, 68, 68, 0.2);
+}
+
+.light-mode .irc-title {
+    color: #0f172a;
+}
+
+/* ═══════════════════════════════════════════
+   DUAL MODE — Loading screen mode badge
+   ═══════════════════════════════════════════ */
+.ir-mode-badge-loading {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 20px;
+    border-radius: 100px;
+    font-size: 13px;
+    font-weight: 700;
+    border: 1.5px solid;
+    margin-top: 12px;
+}
+
+.ir-mode-badge-loading.practice {
+    border-color: rgba(34, 197, 94, 0.5);
+    background: rgba(34, 197, 94, 0.1);
+    color: #22c55e;
+}
+
+.ir-mode-badge-loading.interview {
+    border-color: rgba(239, 68, 68, 0.5);
+    background: rgba(239, 68, 68, 0.1);
+    color: #ef4444;
+}
+/* ═══════════════════════════════════════════
+   REAL-TIME COACHING CARDS
+   ═══════════════════════════════════════════ */
+.ir-coaching-card {
+    background: var(--glass);
+    backdrop-filter: blur(28px);
+    border: 1px solid var(--glass-border);
+    border-radius: 16px;
+    padding: 16px;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.15);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    position: relative;
+    overflow: hidden;
+    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    margin-top: 15px;
+}
+
+.ir-coaching-card.urgent { border-left: 4px solid #ef4444; }
+.ir-coaching-card.info { border-left: 4px solid #3b82f6; }
+.ir-coaching-card.good { border-left: 4px solid #10b981; }
+
+.coaching-card-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.coaching-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(139, 92, 246, 0.1);
+    color: #8b5cf6;
+}
+
+.ir-coaching-card.urgent .coaching-icon { background: rgba(239, 68, 68, 0.1); color: #ef4444; }
+.ir-coaching-card.info .coaching-icon { background: rgba(59, 130, 246, 0.1); color: #3b82f6; }
+.ir-coaching-card.good .coaching-icon { background: rgba(16, 185, 129, 0.1); color: #10b981; }
+
+.coaching-label {
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--text-muted);
+    flex: 1;
+}
+
+.coaching-dot {
+    width: 8px;
+    height: 8px;
+    background: #8b5cf6;
+    border-radius: 50%;
+    box-shadow: 0 0 10px #8b5cf6;
+}
+
+.ir-coaching-card.urgent .coaching-dot { background: #ef4444; box-shadow: 0 0 10px #ef4444; }
+.ir-coaching-card.info .coaching-dot { background: #3b82f6; box-shadow: 0 0 10px #3b82f6; }
+.ir-coaching-card.good .coaching-dot { background: #10b981; box-shadow: 0 0 10px #10b981; }
+
+.coaching-text {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-main);
+    line-height: 1.5;
+    margin: 0;
+}
+
+.coaching-progress-track {
+    width: 100%;
+    height: 3px;
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 999px;
+    overflow: hidden;
+    margin-top: 4px;
+}
+
+.coaching-progress-fill {
+    height: 100%;
+    background: #8b5cf6;
+    border-radius: 999px;
+}
+
+.ir-coaching-card.urgent .coaching-progress-fill { background: #ef4444; }
+.ir-coaching-card.info .coaching-progress-fill { background: #3b82f6; }
+.ir-coaching-card.good .coaching-progress-fill { background: #10b981; }
+
+/* Light Mode Overrides */
+.light-mode .ir-coaching-card {
+    background: #ffffff;
+    border-color: #f1f5f9;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.05);
+}
+
+.light-mode .coaching-text {
+    color: #1e293b;
+}
+
+.light-mode .coaching-progress-track {
+    background: #f1f5f9;
 }

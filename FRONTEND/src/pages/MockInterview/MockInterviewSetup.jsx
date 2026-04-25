@@ -149,6 +149,32 @@ const QUESTION_COUNTS = [
     { n: 10, label: "Deep Dive", time: "~25 min" },
 ];
 
+// ── SESSION MODE DATA ─────────────────────────────────────────────
+const SESSION_MODES = [
+    {
+        id: "practice",
+        emoji: "🟢",
+        title: "Practice Mode",
+        tagline: "Learn & Improve",
+        points: ["Feedback after every question", "See transcript + score instantly", "AI coaching tips in real time"],
+        color: "#22c55e",
+        colorRgb: "34 197 94",
+        borderGlow: "rgba(34,197,94,0.35)",
+        best: "Beginners & daily practice",
+    },
+    {
+        id: "interview",
+        emoji: "🔴",
+        title: "Interview Mode",
+        tagline: "Simulate Real Interview",
+        points: ["No feedback mid-session", "Realistic interview pressure", "Full report at the end"],
+        color: "#ef4444",
+        colorRgb: "239 68 68",
+        borderGlow: "rgba(239,68,68,0.35)",
+        best: "Final prep & confidence building",
+    },
+];
+
 // ── Animation helper
 const fadeUp = (delay = 0) => ({
     initial: { opacity: 0, y: 15 },
@@ -180,6 +206,8 @@ const MockInterviewSetup = () => {
     const [micReady, setMicReady] = useState(false);
     const [checking, setChecking] = useState(false);
     const [toast, setToast] = useState(null);
+    // Dual-mode system
+    const [sessionMode, setSessionMode] = useState("practice");
     const toastTimerRef = useRef(null);
 
     const showToast = useCallback((message, type = "error") => {
@@ -204,7 +232,7 @@ const MockInterviewSetup = () => {
     const handleStart = () => {
         if (!isAuthenticated) { showToast("Please log in to start a mock interview.", "error"); return; }
         if (interviewMode === "resume" && !resumeFile) { showToast("Please upload your resume for Resume-Based mode.", "error"); return; }
-        navigate("/interview/room", { state: { role, difficulty, numQuestions, feedbackStyle, resumeFile, jobDescription, interviewMode, experienceLevel, interviewRound, companyTarget } });
+        navigate("/interview/room", { state: { role, difficulty, numQuestions, feedbackStyle, resumeFile, jobDescription, interviewMode, experienceLevel, interviewRound, companyTarget, sessionMode } });
     };
 
     const filteredCategories = useMemo(() => {
@@ -217,10 +245,11 @@ const MockInterviewSetup = () => {
 
     const activeMode = INTERVIEW_MODES.find(m => m.id === interviewMode);
     const isResumeMode = interviewMode === "resume";
+    const activeSessionMode = SESSION_MODES.find(m => m.id === sessionMode);
 
     return (
         <>
-            <Navbar />
+            <Navbar hideDock={true} />
             <div className="mi-setup-page">
                 {isLightMode ? <Scene3D /> : <BackgroundDecorations />}
 
@@ -246,6 +275,64 @@ const MockInterviewSetup = () => {
                     <motion.div className="mi-section-header" {...fadeUp(0)}>
                         <h2 className="mi-section-title">Configure Your <span className="gradient-text">Session</span></h2>
                         <p className="mi-section-desc">Pick your interview mode and customize every detail</p>
+                    </motion.div>
+
+                    {/* ══════════════════════════════════════════════
+                        SESSION MODE TOGGLE (Practice vs Interview)
+                        The most important choice — shown FIRST
+                    ══════════════════════════════════════════════ */}
+                    <motion.div className="mi-session-mode-section" {...fadeUp(0.03)}>
+                        <div className="mi-session-mode-label">
+                            <span className="mode-label-icon">⚡</span>
+                            Choose Your Session Mode
+                            <span className="mode-label-sub">This determines how feedback is delivered</span>
+                        </div>
+                        <div className="mi-session-mode-cards">
+                            {SESSION_MODES.map(sm => (
+                                <motion.button
+                                    key={sm.id}
+                                    className={`mi-session-mode-card ${sessionMode === sm.id ? "active" : ""}`}
+                                    style={{
+                                        "--sm-color": sm.color,
+                                        "--sm-rgb": sm.colorRgb,
+                                        "--sm-glow": sm.borderGlow,
+                                    }}
+                                    onClick={() => setSessionMode(sm.id)}
+                                    whileHover={{ y: -3, scale: 1.01 }}
+                                    whileTap={{ scale: 0.98 }}
+                                    id={`session-mode-${sm.id}`}
+                                >
+                                    <div className="sm-card-top">
+                                        <span className="sm-emoji">{sm.emoji}</span>
+                                        <div className="sm-card-titles">
+                                            <div className="sm-card-title">{sm.title}</div>
+                                            <div className="sm-card-tagline" style={{ color: sm.color }}>{sm.tagline}</div>
+                                        </div>
+                                        {sessionMode === sm.id && (
+                                            <motion.div
+                                                className="sm-active-check"
+                                                initial={{ scale: 0 }}
+                                                animate={{ scale: 1 }}
+                                                style={{ color: sm.color }}
+                                            >
+                                                <CheckCircle size={20} />
+                                            </motion.div>
+                                        )}
+                                    </div>
+                                    <ul className="sm-card-points">
+                                        {sm.points.map(pt => (
+                                            <li key={pt}>
+                                                <span className="sm-point-dot" style={{ background: sm.color }} />
+                                                {pt}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                    <div className="sm-card-best">
+                                        <span className="sm-best-label">Best for:</span> {sm.best}
+                                    </div>
+                                </motion.button>
+                            ))}
+                        </div>
                     </motion.div>
 
                     {/* ── MODE RAIL ── */}
@@ -529,6 +616,7 @@ const MockInterviewSetup = () => {
                     <motion.div className="mi-start-section" {...fadeUp(0.32)}>
                         <div className="mi-summary">
                             {[
+                                { label: "Session", value: activeSessionMode?.title, color: activeSessionMode?.color },
                                 { label: "Mode", value: activeMode?.title },
                                 { label: "Role", value: role },
                                 { label: "Level", value: EXPERIENCE_LEVELS.find(e => e.value === experienceLevel)?.label },
@@ -537,7 +625,7 @@ const MockInterviewSetup = () => {
                                 { label: "Questions", value: numQuestions },
                                 { label: "Target", value: companyTarget },
                             ].map(chip => (
-                                <div key={chip.label} className="summary-chip">
+                                <div key={chip.label} className="summary-chip" style={chip.color ? { borderColor: chip.color, color: chip.color } : {}}>
                                     <span className="summary-label">{chip.label}</span>
                                     <span className="summary-value">{chip.value}</span>
                                 </div>

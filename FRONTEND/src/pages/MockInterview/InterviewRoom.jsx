@@ -23,6 +23,54 @@ import ModernAudioVisualizer from "../../components/ModernAudioVisualizer/Modern
 import { useTheme } from "../../context/ThemeContext";
 import "./InterviewRoom.css";
 
+const COACHING_INTERVAL_MS = 4000;
+const COACHING_RULES = [
+    {
+        id: "confidence",
+        title: "Confidence",
+        icon: <User size={14} />,
+        metrics: ["liveConfidence"],
+        getTip: (val) => {
+            if (val < 40) return { text: "Sit up straight and take a deep breath. You've got this!", level: "urgent" };
+            if (val < 70) return { text: "Try to speak with more conviction. You're doing well!", level: "info" };
+            return { text: "Great confidence! Keep maintaining this strong presence.", level: "good" };
+        }
+    },
+    {
+        id: "eye_contact",
+        title: "Engagement",
+        icon: <Eye size={14} />,
+        metrics: ["liveEyeContact"],
+        getTip: (val) => {
+            if (val < 45) return { text: "Try to look directly at the camera lens more often.", level: "urgent" };
+            if (val < 75) return { text: "Good eye contact, but keep it steady.", level: "info" };
+            return { text: "Excellent engagement! You look very focused.", level: "good" };
+        }
+    },
+    {
+        id: "posture",
+        title: "Body Language",
+        icon: <Target size={14} />,
+        metrics: ["livePosture"],
+        getTip: (val) => {
+            if (val < 50) return { text: "Posture check: Lean slightly forward to show interest.", level: "urgent" };
+            return { text: "Your posture looks professional and engaged.", level: "good" };
+        }
+    },
+    {
+        id: "speech",
+        title: "Speech Clarity",
+        icon: <Mic size={14} />,
+        metrics: ["liveFillers", "liveWpm"],
+        getTip: (fillers, wpm) => {
+            if (fillers > 4) return { text: "Try to minimize filler words. It's okay to pause!", level: "urgent" };
+            if (wpm > 160) return { text: "You're speaking a bit fast. Take your time.", level: "info" };
+            if (wpm < 80 && wpm > 0) return { text: "Try to pick up the pace a little bit.", level: "info" };
+            return { text: "Your speaking pace is clear and professional.", level: "good" };
+        }
+    }
+];
+
 const SOCKET_URL = API_BASE;
 const FRAME_CAPTURE_INTERVAL_MS = 1200;
 const MAX_EMOTION_HISTORY = 60;
@@ -43,7 +91,12 @@ const InterviewRoom = () => {
         experienceLevel,
         interviewRound,
         companyTarget,
+        sessionMode,         // 'practice' | 'interview'
     } = location.state || {};
+
+    // Resolved mode — default to 'practice' for safety
+    const isPracticeMode  = (sessionMode || "practice") === "practice";
+    const isInterviewMode = (sessionMode || "practice") === "interview";
 
     // Refs
     const webcamRef = useRef(null);
@@ -112,6 +165,57 @@ const InterviewRoom = () => {
     const [socketConnected, setSocketConnected] = useState(false);
     const [ending, setEnding] = useState(false);
     const [webcamReady, setWebcamReady] = useState(false);
+
+    // Interview Mode — silent confirmation state
+    const [interviewModeConfirm, setInterviewModeConfirm] = useState(false);
+    // Collected task IDs in Interview Mode (for end-of-session awareness)
+    const interviewTaskIdsRef = useRef([]);
+
+    // Real-time Coaching State
+    const [activeTipIdx, setActiveTipIdx] = useState(0);
+    const [currentTip, setCurrentTip] = useState(null);
+
+    // Update active tip periodically
+    useEffect(() => {
+        const interval = setInterval(() => {
+            setActiveTipIdx((prev) => (prev + 1) % COACHING_RULES.length);
+        }, COACHING_INTERVAL_MS);
+        return () => clearInterval(interval);
+    }, []);
+
+    // Calculate current tip based on live metrics
+    useEffect(() => {
+        const rule = COACHING_RULES[activeTipIdx];
+        let tip;
+        if (rule.id === "speech") {
+            tip = rule.getTip(liveFillers, liveWpm);
+        } else {
+            const metricValue = rule.metrics[0] === "liveConfidence" ? liveConfidence :
+                               rule.metrics[0] === "liveEyeContact" ? liveEyeContact :
+                               livePosture;
+            tip = rule.getTip(metricValue);
+        }
+        setCurrentTip({ ...tip, title: rule.title, icon: rule.icon });
+    }, [activeTipIdx, liveConfidence, liveEyeContact, livePosture, liveFillers, liveWpm]);
+
+    const resolvePendingFeedbackFallback = useCallback((message) => {
+        setCurrentFeedback((prev) => {
+            if (!prev?.fast_analysis) return prev;
+            return {
+                ...prev,
+                task_id: null,
+                fast_analysis: {
+                    ...prev.fast_analysis,
+                    pending: false,
+                    fast_score: prev.fast_analysis.fast_score || 70,
+                    fast_feedback:
+                        prev.fast_analysis.fast_feedback ||
+                        message ||
+                        "AI analysis took longer than expected, but your response was recorded successfully. Continue to the next question."
+                }
+            };
+        });
+    }, []);
 
     // ─── Socket.IO Connection ───
     useEffect(() => {
@@ -204,6 +308,7 @@ const InterviewRoom = () => {
                     experienceLevel,
                     interviewRound,
                     companyTarget,
+                    sessionMode || "practice",
                 );
                 setSessionId(data.session_id);
                 setQuestions(data.questions);
@@ -346,6 +451,26 @@ const InterviewRoom = () => {
         let isMounted = true;
         let pollTimer;
 
+        if (currentFeedback?.fast_analysis?.pending && !currentFeedback?.task_id) {
+            setPollStage("Analysis ready");
+            resolvePendingFeedbackFallback("AI analysis is ready.");
+            return () => {
+                isMounted = false;
+                clearTimeout(pollTimer);
+            };
+        }
+
+        if (currentFeedback?.task_id === "sync-fallback" && currentFeedback?.fast_analysis?.pending) {
+            setPollStage("Using local AI fallback...");
+            resolvePendingFeedbackFallback(
+                "Coach insight was generated in local fallback mode. Your answer was captured successfully and you can continue."
+            );
+            return () => {
+                isMounted = false;
+                clearTimeout(pollTimer);
+            };
+        }
+
         if (currentFeedback?.task_id && currentFeedback?.fast_analysis?.pending) {
             const taskId = currentFeedback.task_id;
             
@@ -368,12 +493,25 @@ const InterviewRoom = () => {
                                 }
                             }));
                         }
+                    } else if (status.ready && !status.successful) {
+                        if (isMounted) {
+                            setPollStage("Analysis completed with fallback");
+                            resolvePendingFeedbackFallback(
+                                "The detailed AI coach response could not be completed, but your answer metrics were captured successfully."
+                            );
+                        }
                     } else {
                         // Poll again in 1 second (faster for snappy UX)
                         pollTimer = setTimeout(poll, 1000);
                     }
                 } catch (err) {
                     console.error("[Polling] Async Fast Feedback Error:", err);
+                    if (isMounted) {
+                        setPollStage("Analysis unavailable");
+                        resolvePendingFeedbackFallback(
+                            "The AI coach response is temporarily unavailable. Your answer was still saved, and you can continue the interview."
+                        );
+                    }
                 }
             };
             poll();
@@ -383,7 +521,7 @@ const InterviewRoom = () => {
             isMounted = false;
             clearTimeout(pollTimer);
         };
-    }, [currentFeedback?.task_id, currentFeedback?.fast_analysis?.pending]);
+    }, [currentFeedback?.task_id, currentFeedback?.fast_analysis?.pending, resolvePendingFeedbackFallback]);
 
     // ─── Record Controls ───
     const startVisualizer = (stream) => {
@@ -513,7 +651,7 @@ const InterviewRoom = () => {
             const q = questions[currentIdx];
             const result = await submitAnswerFastPass(sessionId, q.id, audioBlob, "");
             setCurrentFeedback(result);
-            
+
             if (result.next_question) {
                 setQuestions(prev => {
                     const exists = prev.some(existing => existing.id === result.next_question.id);
@@ -521,13 +659,41 @@ const InterviewRoom = () => {
                     return [...prev, result.next_question];
                 });
             }
-            
-            setAnswerSubmitted(true);
+
+            if (isInterviewMode) {
+                // ── INTERVIEW MODE: collect task_id silently, auto-advance ──
+                if (result.task_id && result.task_id !== "sync-fallback") {
+                    interviewTaskIdsRef.current.push(result.task_id);
+                }
+                setSubmitting(false);
+                setInterviewModeConfirm(true);
+                // Auto-advance after 1.5 s — no feedback shown
+                setTimeout(() => {
+                    setInterviewModeConfirm(false);
+                    setAnswerSubmitted(false);
+                    setCurrentFeedback(null);
+                    setIsRecording(false);
+                    setAnswering(false);
+                    setLiveFillers(0);
+                    setEmotionHistory([]);
+                    if (currentIdx + 1 >= questions.length) {
+                        handleEndSession();
+                    } else {
+                        const nextQ = questions[currentIdx + 1];
+                        setTimeLeft(nextQ?.time_limit || 120);
+                        setCurrentIdx(prev => prev + 1);
+                    }
+                }, 1800);
+            } else {
+                // ── PRACTICE MODE: show full feedback panel ──
+                setAnswerSubmitted(true);
+                setSubmitting(false);
+            }
         } catch (err) {
             console.error("Submit Error:", err);
             setError("Failed to analyze your audio answer.");
+            setSubmitting(false);
         }
-        setSubmitting(false);
     };
 
     const handleStopRecording = useCallback(() => {
@@ -597,6 +763,11 @@ const InterviewRoom = () => {
                         <div className="ir-loading-spinner"></div>
                         <h2>Preparing Your Interview...</h2>
                         <p>Generating questions for {role} ({difficulty})</p>
+                        {/* Mode badge */}
+                        <div className={`ir-mode-badge-loading ${isInterviewMode ? "interview" : "practice"}`}>
+                            <span>{isInterviewMode ? "🔴" : "🟢"}</span>
+                            {isInterviewMode ? "Interview Mode" : "Practice Mode"}
+                        </div>
                     </div>
                 </div>
         );
@@ -782,6 +953,37 @@ const InterviewRoom = () => {
                                 </div>
                             </div>
                         </div>
+
+                        {/* ─── Real-time Coaching Cards ─── */}
+                        <AnimatePresence mode="wait">
+                            {currentTip && isRecording && (
+                                <motion.div 
+                                    className={`ir-coaching-card ${currentTip.level}`}
+                                    key={activeTipIdx}
+                                    initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: -10, scale: 0.95 }}
+                                    transition={{ duration: 0.4 }}
+                                >
+                                    <div className="coaching-card-header">
+                                        <div className="coaching-icon">
+                                            {currentTip.icon}
+                                        </div>
+                                        <span className="coaching-label">Live Coach • {currentTip.title}</span>
+                                        <div className="coaching-dot"></div>
+                                    </div>
+                                    <p className="coaching-text">{currentTip.text}</p>
+                                    <div className="coaching-progress-track">
+                                        <motion.div 
+                                            className="coaching-progress-fill"
+                                            initial={{ width: "0%" }}
+                                            animate={{ width: "100%" }}
+                                            transition={{ duration: COACHING_INTERVAL_MS / 1000, ease: "linear" }}
+                                        />
+                                    </div>
+                                </motion.div>
+                            )}
+                        </AnimatePresence>
                     </div>
 
                     {/* ═══════ RIGHT — Question & Controls ═══════ */}
@@ -796,7 +998,13 @@ const InterviewRoom = () => {
                                     </span>
                                     <span className="progress-role">{role} • {difficulty}</span>
                                 </div>
-                                
+
+                                {/* Session mode badge */}
+                                <div className={`ir-session-mode-badge ${isInterviewMode ? "interview" : "practice"}`}>
+                                    <span>{isInterviewMode ? "🔴" : "🟢"}</span>
+                                    {isInterviewMode ? "Interview Mode" : "Practice Mode"}
+                                </div>
+
                                 {!ending && (
                                     <button className="ir-header-end-btn" onClick={handleEndSession} title="Stop interview now">
                                         End Session Early
@@ -850,7 +1058,9 @@ const InterviewRoom = () => {
                                     whileTap={{ scale: 0.97 }}
                                     id="start-recording-btn"
                                 >
-                                    <Mic size={18} fill="#ef4444" color="#ef4444" />
+                                    <div className="btn-icon">
+                                        <Mic size={18} />
+                                    </div>
                                     Record Answer
                                 </motion.button>
                             )}
@@ -925,7 +1135,37 @@ const InterviewRoom = () => {
                         </div>
 
                         <AnimatePresence>
-                            {answerSubmitted && currentFeedback && (
+                            {/* ── INTERVIEW MODE: Silent confirmation banner ── */}
+                            {isInterviewMode && interviewModeConfirm && (
+                                <motion.div
+                                    className="ir-interview-confirm"
+                                    initial={{ opacity: 0, scale: 0.9, y: 10 }}
+                                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                                    exit={{ opacity: 0, scale: 0.9 }}
+                                    transition={{ duration: 0.3, type: "spring", stiffness: 280, damping: 24 }}
+                                >
+                                    <div className="irc-icon">
+                                        <Check size={28} strokeWidth={3} />
+                                    </div>
+                                    <div className="irc-text">
+                                        <span className="irc-title">Answer Recorded</span>
+                                        <span className="irc-sub">Loading next question...</span>
+                                    </div>
+                                    <div className="irc-dots">
+                                        {[0, 1, 2].map(i => (
+                                            <motion.div
+                                                key={i}
+                                                className="irc-dot"
+                                                animate={{ opacity: [0.3, 1, 0.3] }}
+                                                transition={{ repeat: Infinity, duration: 1.2, delay: i * 0.2 }}
+                                            />
+                                        ))}
+                                    </div>
+                                </motion.div>
+                            )}
+
+                            {/* ── PRACTICE MODE: Full feedback panel ── */}
+                            {isPracticeMode && answerSubmitted && currentFeedback && (
                                 <motion.div
                                     className="ir-feedback-card detailed"
                                     initial={{ opacity: 0, y: 20 }}
@@ -933,13 +1173,13 @@ const InterviewRoom = () => {
                                     exit={{ opacity: 0, y: -20 }}
                                 >
                                     <div className="feedback-header">
-                                        <h4 className="feedback-title"><Zap size={20} /> Fast Analysis Complete</h4>
+                                        <h4 className="feedback-title"><Zap size={20} /> Coach's Insight</h4>
                                         <div className="overall-badge">
                                             <span className="badge-text">QUALITY SCORE</span>
-                                            <motion.span 
-                                                className="badge-score" 
-                                                initial={{ scale: 0, rotate: -20 }} 
-                                                animate={{ scale: 1, rotate: 0 }} 
+                                            <motion.span
+                                                className="badge-score"
+                                                initial={{ scale: 0, rotate: -20 }}
+                                                animate={{ scale: 1, rotate: 0 }}
                                                 transition={{ type: "spring", stiffness: 260, damping: 20, delay: 0.3 }}
                                             >
                                                 {currentFeedback.fast_analysis?.pending ? "..." : (currentFeedback.fast_analysis?.fast_score || 0)}
@@ -947,14 +1187,13 @@ const InterviewRoom = () => {
                                         </div>
                                     </div>
 
-                                    {/* Student-Friendly Actionable Feedback — MAIN ATTRACTION */}
                                     {currentFeedback.fast_analysis?.pending ? (
                                         <div className="fast-analysis-pending">
                                             <div className="loader-ring small"></div>
                                             <span>{pollStage || "Preparing Coach's Insight..."}</span>
                                         </div>
                                     ) : (
-                                        <motion.div 
+                                        <motion.div
                                             className="student-feedback-box main-hero"
                                             initial={{ opacity: 0, y: 10 }}
                                             animate={{ opacity: 1, y: 0 }}
@@ -994,9 +1233,9 @@ const InterviewRoom = () => {
 
                                     <div className="ir-next-actions">
                                         {currentIdx + 1 < questions.length ? (
-                                            <button 
-                                                className="ir-next-btn" 
-                                                onClick={handleNextQuestion} 
+                                            <button
+                                                className="ir-next-btn"
+                                                onClick={handleNextQuestion}
                                                 id="next-question-btn"
                                                 disabled={submitting || ending || currentFeedback?.fast_analysis?.pending}
                                             >

@@ -105,6 +105,9 @@ def start_session():
     interview_round  = data.get("interview_round", "technical")   # screening|technical|system_design|final
     company_target   = data.get("company_target", "FAANG")        # FAANG|Startup|Product MNC|...
 
+    # Dual-mode system: 'practice' (feedback per Q) | 'interview' (feedback at end)
+    session_mode     = data.get("session_mode", "practice")
+
     resume_file = request.files.get("resume")
     resume_text = ""
     if resume_file:
@@ -163,6 +166,7 @@ def start_session():
             answers=[],
             feedback=[],
             status="in_progress",
+            session_mode=session_mode,
             resume_text=resume_text,
             job_description=job_description,
             improvement_roadmap={
@@ -200,6 +204,7 @@ def start_session():
             "feedback_style":  feedback_style,
             "total_questions": num_questions,
             "interview_mode":  interview_mode,
+            "session_mode":    session_mode,
             "experience_level": experience_level,
             "interview_round": interview_round,
             "company_target":  company_target,
@@ -401,11 +406,22 @@ def submit_answer():
     else:
         print("[Async] ⚠️ Celery app NOT FOUND in extensions. Falling back to sync.")
 
+    sync_result = None
+
     # Fallback if Celery is not active
     if task_id == "sync-fallback":
         try:
             from tasks.interview_tasks import _sync_deep_pass
-            _sync_deep_pass(session.id, question.id, wav_path or audio_path, final_transcript, voice_stats, filler_stats, 0, facial_data)
+            sync_result = _sync_deep_pass(
+                session.id,
+                question.id,
+                wav_path or audio_path,
+                final_transcript,
+                voice_stats,
+                filler_stats,
+                0,
+                facial_data
+            )
         except Exception as sync_e:
             print(f"[Sync Deep Pass] Failed: {sync_e}")
 
@@ -423,6 +439,22 @@ def submit_answer():
             "posture_score": facial_data.get("avg_post", 0)
         }
     }
+
+    # If async is unavailable but sync fallback completed, return a fully-resolved payload
+    # so the interview room never gets stuck waiting on a non-existent task.
+    if sync_result and isinstance(sync_result, dict) and sync_result.get("fast_analysis"):
+        merged_fast_analysis = {
+            **fast_analysis,
+            **sync_result.get("fast_analysis", {}),
+            "pending": False,
+        }
+        return jsonify({
+            "task_id": None,
+            "question_id": question.id,
+            "next_question": next_question_obj,
+            "fast_analysis": merged_fast_analysis,
+            "message": "Fast pass completed (sync fallback)."
+        }), 200
 
     return jsonify({
         "task_id": task_id,
@@ -494,30 +526,6 @@ def get_task_result(task_id):
     return jsonify(payload)
 
 
-# ══════════════════════════════════════════════════════════════════
-#  ROUTE 3: POST /api/mock/end-session — Finalize & compute scores
-# ══════════════════════════════════════════════════════════════════
-
-@mock_bp.route("/end-session", methods=["POST"])
-@jwt_required()
-def end_session():
-    user_id = get_jwt_identity()
-    data = request.json
-    session_id = data.get("session_id")
-
-    if not session_id:
-        return jsonify({"error": "session_id is required"}), 400
-
-    session = MockInterview.query.filter_by(id=int(session_id), user_id=int(user_id)).first()
-    if not session:
-        return jsonify({"error": "Session not found"}), 404
-    if session.status == "completed":
-        return jsonify({"error": "Session already completed"}), 400
-
-    # Ensure num_questions matches what was actually asked if they ended early
-    if session.questions and len(session.questions) != session.num_questions:
-        session.num_questions = len(session.questions)
-        db.session.commit()
 
 def finalize_session_analysis(session):
     """
@@ -626,9 +634,14 @@ def finalize_session_analysis(session):
     db.session.commit()
     return roadmap
 
+
+# ══════════════════════════════════════════════════════════════════
+#  ROUTE 3: POST /api/mock/end-session — Finalize & compute scores
+# ══════════════════════════════════════════════════════════════════
+
 @mock_bp.route("/end-session", methods=["POST"])
 @jwt_required()
-def end_session():
+def finalize_interview_session():
     user_id = get_jwt_identity()
     data = request.json
     session_id = data.get("session_id")
@@ -748,6 +761,7 @@ def get_report(session_id):
             "letter_grade":        (session.improvement_roadmap or {}).get("letter_grade", "N/A"),
             "status":              session.status,
             "feedback_style":      session.feedback_style,
+            "session_mode":        session.session_mode or "practice",
             "num_questions":       session.num_questions,
             "created_at":          session.created_at.isoformat() if session.created_at else None,
             "improvement_roadmap": session.improvement_roadmap,

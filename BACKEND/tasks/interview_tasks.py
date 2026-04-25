@@ -239,6 +239,17 @@ def _sync_deep_pass(session_id, question_id, audio_path, final_transcript, voice
             def retry(self, **kwargs): raise Exception("Retry not supported in sync mode")
             class MaxRetriesExceededError(Exception): pass
         
-        process_answer_deep_pass(DummyTask(), session_id, question_id, audio_path, final_transcript, voice_stats_json, filler_stats_json, fast_score, cached_facial_data)
+        return process_answer_deep_pass(
+            DummyTask(),
+            session_id,
+            question_id,
+            audio_path,
+            final_transcript,
+            voice_stats_json,
+            filler_stats_json,
+            fast_score,
+            cached_facial_data,
+        )
     except Exception as e:
         print(f"[Sync Deep Pass Error]: {e}")
+        return None

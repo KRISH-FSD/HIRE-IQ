@@ -328,34 +328,52 @@ class FacialAnalyzer:
                 right_ratio = self._iris_ratio(lm[473], lm[263], lm[362])
                 avg_ratio   = (left_ratio + right_ratio) / 2
 
+                # Vertical iris tracking (landmarks 468 center, 473 center)
+                # Iris landmarks for vertical: 470, 471, 472 etc.
+                # Let's use landmark 468 (left center) y-offset relative to eye bounds
+                left_v_ratio = self._iris_ratio_vertical(lm[468], lm[159], lm[145])
+                right_v_ratio = self._iris_ratio_vertical(lm[473], lm[386], lm[374])
+                avg_v_ratio = (left_v_ratio + right_v_ratio) / 2
+                v_deviation = abs(avg_v_ratio - 0.5)
+                iris_v_score = max(0, min(100, (1 - v_deviation * 5.0) * 100))
+
                 # Good eye contact = iris centered (ratio ~0.4–0.6)
                 center_deviation = abs(avg_ratio - 0.5)
-                iris_score = max(0, min(100, (1 - center_deviation * 4.4) * 100))
+                iris_h_score = max(0, min(100, (1 - center_deviation * 4.0) * 100))
+                
+                iris_score = (iris_h_score * 0.6) + (iris_v_score * 0.4)
 
                 # Vertical gaze adjustment
                 nose_tip = lm[1]
-                vertical_factor = 1.0 - min(abs(nose_tip.y - 0.45) * 2.8, 0.35)
+                # Less aggressive vertical factor
+                vertical_factor = 1.0 - min(abs(nose_tip.y - 0.48) * 1.5, 0.20)
+                
+                # Head pose multipliers — REDUCED to be less punishing
                 head_pose_score = self._clamp_score(
                     100
-                    - face_metrics["yaw"] * 240
-                    - face_metrics["pitch"] * 220
-                    - face_metrics["roll"] * 260
+                    - face_metrics["yaw"] * 180   # was 240
+                    - face_metrics["pitch"] * 160 # was 220
+                    - face_metrics["roll"] * 200  # was 260
                 )
+                
                 eye_open_score = self._clamp_score(
-                    min(max((face_metrics["eye_open_ratio"] - 0.13) / 0.07, 0.0), 1.0) * 100
+                    min(max((face_metrics["eye_open_ratio"] - 0.12) / 0.08, 0.0), 1.0) * 100
                 )
+                
                 detection_quality = self._detection_quality_score(face_metrics)
+                
+                # Balanced score calculation
                 score = (
-                    iris_score * 0.52
-                    + head_pose_score * 0.23
-                    + eye_open_score * 0.15
-                    + detection_quality * 0.10
+                    iris_score * 0.55
+                    + head_pose_score * 0.25
+                    + eye_open_score * 0.12
+                    + detection_quality * 0.08
                 ) * vertical_factor
 
                 return {
                     "eye_contact_score": self._clamp_score(score),
                     "gaze_ratio":        round(avg_ratio, 3),
-                    "looking_at_camera": score >= 58,
+                    "looking_at_camera": score >= 54, # Reduced threshold slightly
                     "status":            "real",
                 }
 
@@ -393,6 +411,16 @@ class FacialAnalyzer:
         except Exception:
             return 0.5
 
+    def _iris_ratio_vertical(self, iris, lid_upper, lid_lower):
+        """Calculate vertical iris position between upper and lower lids."""
+        try:
+            total_dist = abs(lid_lower.y - lid_upper.y)
+            if total_dist < 0.001:
+                return 0.5
+            return abs(iris.y - lid_upper.y) / total_dist
+        except Exception:
+            return 0.5
+
     # ══════════════════════════════════════════════════════════
     #  POSTURE DETECTION (Pose Landmarks)
     # ══════════════════════════════════════════════════════════
@@ -420,15 +448,22 @@ class FacialAnalyzer:
 
             # Shoulder alignment (should be roughly horizontal)
             shoulder_diff  = abs(left_shoulder.y - right_shoulder.y)
-            shoulder_score = self._clamp_score(100 - shoulder_diff * 460)
+            shoulder_score = self._clamp_score(100 - shoulder_diff * 400) # relaxed slightly
 
             # Head centered over shoulders
             shoulder_mid_x = (left_shoulder.x + right_shoulder.x) / 2
             head_offset    = abs(nose.x - shoulder_mid_x)
-            head_score     = self._clamp_score(100 - head_offset * 270)
+            head_score     = self._clamp_score(100 - head_offset * 250)
+
+            # Slouching detection (relative distance between nose and shoulders)
+            # A good posture means the head is reasonably high above the shoulders
+            shoulder_avg_y = (left_shoulder.y + right_shoulder.y) / 2
+            neck_length = shoulder_avg_y - nose.y
+            # 0.15 - 0.25 is usually a good range for normalized neck length in webcam view
+            slouch_score = self._clamp_score(min(max((neck_length - 0.08) / 0.12, 0.0), 1.0) * 100)
 
             posture_score = self._clamp_score(
-                shoulder_score * 0.42 + head_score * 0.38 + visibility_score * 0.20
+                shoulder_score * 0.35 + head_score * 0.35 + slouch_score * 0.20 + visibility_score * 0.10
             )
 
             return {

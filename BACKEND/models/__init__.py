@@ -79,6 +79,8 @@ class MockInterview(db.Model):
     num_questions       = db.Column(db.Integer, default=5)
     feedback_style      = db.Column(db.String(50), default="FAANG")
     status              = db.Column(db.String(20), default="in_progress")
+    # Dual-mode system: 'practice' = feedback after each Q | 'interview' = feedback at end
+    session_mode        = db.Column(db.String(20), default="practice")
     resume_text         = db.Column(db.Text)
     job_description     = db.Column(db.Text)
     improvement_roadmap = db.Column(db.JSON)

@@ -13,11 +13,13 @@ export const startSession = async (
     feedbackStyle    = 'FAANG',
     resumeFile       = null,
     jobDescription   = '',
-    // Phase 2 — new fields
+    // Phase 2 — interview type fields
     interviewMode    = 'domain',
     experienceLevel  = 'mid',
     interviewRound   = 'technical',
     companyTarget    = 'FAANG',
+    // Phase 4 — dual-mode system
+    sessionMode      = 'practice',   // 'practice' | 'interview'
 ) => {
     const commonFields = {
         role,
@@ -28,6 +30,7 @@ export const startSession = async (
         experience_level: experienceLevel,
         interview_round:  interviewRound,
         company_target:   companyTarget,
+        session_mode:     sessionMode,
     };
 
     let res;
