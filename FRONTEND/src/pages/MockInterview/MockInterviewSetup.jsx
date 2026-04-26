@@ -35,10 +35,6 @@ import {
     Newspaper,
     Lock,
     FileUp,
-    CheckCircle,
-    Camera,
-    Mic,
-    Search,
     ArrowRight,
     Circle,
     Zap,
@@ -174,9 +170,6 @@ const MockInterviewSetup = () => {
     const [resumeFile, setResumeFile] = useState(null);
     const [jobDescription, setJobDescription] = useState("");
     const [roleSearch, setRoleSearch] = useState("");
-    const [cameraReady, setCameraReady] = useState(false);
-    const [micReady, setMicReady] = useState(false);
-    const [checking, setChecking] = useState(false);
     const [toast, setToast] = useState(null);
     const toastTimerRef = useRef(null);
 
@@ -185,19 +178,6 @@ const MockInterviewSetup = () => {
         setToast({ message, type });
         toastTimerRef.current = setTimeout(() => setToast(null), 4000);
     }, []);
-
-    const checkPermissions = async () => {
-        setChecking(true);
-        try {
-            const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-            setCameraReady(true); setMicReady(true);
-            s.getTracks().forEach(t => t.stop());
-        } catch {
-            try { const v = await navigator.mediaDevices.getUserMedia({ video: true }); setCameraReady(true); v.getTracks().forEach(t => t.stop()); } catch { setCameraReady(false); }
-            try { const a = await navigator.mediaDevices.getUserMedia({ audio: true }); setMicReady(true); a.getTracks().forEach(t => t.stop()); } catch { setMicReady(false); }
-        }
-        setChecking(false);
-    };
 
     const handleStart = () => {
         if (!isAuthenticated) { showToast("Please log in to start a mock interview.", "error"); return; }
@@ -495,35 +475,6 @@ const MockInterviewSetup = () => {
 
                             </div>
 
-                            {/* PERMISSIONS */}
-                            <motion.div className="mi-permissions" {...fadeUp(0.28)}>
-                                <div className="mi-permissions-card">
-                                    <div className="permissions-hint">
-                                        <strong>Device Permissions</strong>
-                                        <span>Camera and mic needed for face + voice analysis</span>
-                                    </div>
-                                    <div className="permissions-badges">
-                                        <div className={`permission-badge ${cameraReady ? "ready" : ""}`}>
-                                            {cameraReady ? <CheckCircle size={18} color="#22c55e" /> : <Camera size={18} />}
-                                            Camera&nbsp;
-                                            <span style={{ fontWeight: 800, fontSize: "10.5px" }}>{cameraReady ? "Ready" : "Not checked"}</span>
-                                        </div>
-                                        <div className={`permission-badge ${micReady ? "ready" : ""}`}>
-                                            {micReady ? <CheckCircle size={18} color="#22c55e" /> : <Mic size={18} />}
-                                            Microphone&nbsp;
-                                            <span style={{ fontWeight: 800, fontSize: "10.5px" }}>{micReady ? "Ready" : "Not checked"}</span>
-                                        </div>
-                                    </div>
-                                    <button className="mi-check-btn" onClick={checkPermissions} disabled={checking} id="check-permissions-btn">
-                                        {checking
-                                            ? <><span className="spinner-sm" /> Checking...</>
-                                            : cameraReady && micReady
-                                                ? <><CheckCircle size={18} /> All Ready</>
-                                                : <><Search size={18} /> Check Permissions</>
-                                        }
-                                    </button>
-                                </div>
-                            </motion.div>
                         </div>
 
                         {/* SUMMARY + START */}

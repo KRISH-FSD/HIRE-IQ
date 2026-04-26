@@ -9,10 +9,25 @@ from datetime import datetime
 import random
 import os
 import json
+from io import BytesIO
 from services.voice_processor import voice_processor
 from services.whisper_service import whisper_service
 from services.gemini_service import gemini_service
+from services.domain_interview_service import get_domain_questions, evaluate_domain_answer
 from services.audio_converter import convert_to_wav
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_CENTER
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.lib.units import inch
+from reportlab.platypus import (
+    SimpleDocTemplate,
+    Spacer,
+    Paragraph,
+    Table,
+    TableStyle,
+    KeepTogether,
+)
 
 mock_bp = Blueprint("mock", __name__)
 
@@ -20,6 +35,327 @@ mock_bp = Blueprint("mock", __name__)
 def log_step(step_name):
     """Utility for timestamped logging."""
     print(f"[{datetime.utcnow().strftime('%H:%M:%S')}] 🕒 {step_name}")
+
+
+def _pdf_safe(text):
+    if text is None:
+        return "—"
+    text = str(text).strip()
+    return text or "—"
+
+
+def _build_session_report_payload(session_id: int, user_id: int):
+    session = MockInterview.query.filter_by(id=session_id, user_id=int(user_id)).first()
+    if not session:
+        return None
+
+    questions = InterviewQuestion.query.filter_by(session_id=session_id).order_by(InterviewQuestion.order_num).all()
+    answer_map = {a.question_id: a for a in AnswerAnalysis.query.filter_by(session_id=session_id).all()}
+    voice_map = {v.question_id: v for v in VoiceAnalysis.query.filter_by(session_id=session_id).all()}
+    facial_map = {f.question_id: f for f in FacialAnalysis.query.filter_by(session_id=session_id).all()}
+
+    per_question = []
+    for q in questions:
+        q_data = {
+            "question_id": q.id,
+            "question_text": q.question_text,
+            "order": q.order_num,
+            "difficulty": q.difficulty,
+            "time_limit": q.time_limit_secs,
+        }
+
+        aa = answer_map.get(q.id)
+        if aa:
+            q_data["answer"] = {
+                "relevance_score": aa.relevance_score,
+                "depth_score": aa.depth_score,
+                "communication_score": aa.communication_score,
+                "overall_score": aa.overall_answer_score,
+                "ai_feedback": aa.ai_feedback,
+                "improvement_tips": aa.improvement_tips,
+                "ideal_answer_hint": aa.ideal_answer_hint,
+            }
+
+        va = voice_map.get(q.id)
+        if va:
+            q_data["voice"] = {
+                "transcript": va.transcript_text,
+                "pace_wpm": va.pace_wpm,
+                "pitch_avg": va.pitch_avg,
+                "energy_score": va.energy_score,
+                "filler_word_count": va.filler_word_count,
+                "filler_words_detail": va.filler_words_detail,
+                "clarity_score": va.clarity_score,
+            }
+
+        fa = facial_map.get(q.id)
+        if fa:
+            q_data["facial"] = {
+                "dominant_emotion": fa.dominant_emotion,
+                "confidence_score": fa.confidence_score,
+                "eye_contact_score": fa.eye_contact_score,
+                "posture_score": fa.posture_score,
+                "emotion_timeline": fa.emotion_timeline,
+            }
+
+        per_question.append(q_data)
+
+    return {
+        "session_model": session,
+        "session": {
+            "id": session.id,
+            "job_role": session.job_role,
+            "difficulty": session.difficulty,
+            "total_score": session.total_score,
+            "letter_grade": (session.improvement_roadmap or {}).get("letter_grade", "N/A"),
+            "status": session.status,
+            "feedback_style": session.feedback_style,
+            "num_questions": session.num_questions,
+            "created_at": session.created_at.isoformat() if session.created_at else None,
+            "improvement_roadmap": session.improvement_roadmap,
+            "pillars": (session.improvement_roadmap or {}).get("pillars", {}),
+            "score_breakdown": (session.improvement_roadmap or {}).get("score_breakdown", {}),
+        },
+        "questions": per_question,
+    }
+
+
+def _generate_report_pdf(report_data: dict) -> BytesIO:
+    session = report_data["session"]
+    roadmap = session.get("improvement_roadmap") or {}
+    pillars = session.get("pillars") or {}
+    questions = report_data.get("questions") or []
+
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(
+        buffer,
+        pagesize=A4,
+        rightMargin=34,
+        leftMargin=34,
+        topMargin=36,
+        bottomMargin=32,
+        title=f"HireIQ Interview Report #{session['id']}",
+    )
+
+    styles = getSampleStyleSheet()
+    styles.add(ParagraphStyle(
+        name="PdfTitle",
+        parent=styles["Heading1"],
+        fontName="Helvetica-Bold",
+        fontSize=24,
+        leading=28,
+        textColor=colors.HexColor("#111827"),
+        spaceAfter=6,
+    ))
+    styles.add(ParagraphStyle(
+        name="PdfSubtitle",
+        parent=styles["BodyText"],
+        fontName="Helvetica",
+        fontSize=11,
+        leading=15,
+        textColor=colors.HexColor("#64748B"),
+        spaceAfter=14,
+    ))
+    styles.add(ParagraphStyle(
+        name="PdfSection",
+        parent=styles["Heading2"],
+        fontName="Helvetica-Bold",
+        fontSize=13,
+        leading=16,
+        textColor=colors.HexColor("#6D28D9"),
+        spaceBefore=8,
+        spaceAfter=8,
+    ))
+    styles.add(ParagraphStyle(
+        name="PdfBody",
+        parent=styles["BodyText"],
+        fontName="Helvetica",
+        fontSize=10,
+        leading=14,
+        textColor=colors.HexColor("#334155"),
+    ))
+    styles.add(ParagraphStyle(
+        name="PdfSmall",
+        parent=styles["BodyText"],
+        fontName="Helvetica",
+        fontSize=9,
+        leading=12,
+        textColor=colors.HexColor("#64748B"),
+    ))
+    styles.add(ParagraphStyle(
+        name="PdfCenteredMetric",
+        parent=styles["BodyText"],
+        fontName="Helvetica-Bold",
+        fontSize=16,
+        leading=18,
+        alignment=TA_CENTER,
+        textColor=colors.HexColor("#6D28D9"),
+    ))
+
+    story = []
+
+    created_at = session.get("created_at")
+    created_label = "—"
+    if created_at:
+        try:
+            created_label = datetime.fromisoformat(created_at).strftime("%d %b %Y")
+        except ValueError:
+            created_label = created_at
+
+    story.append(Paragraph("HireIQ Interview Report", styles["PdfTitle"]))
+    story.append(Paragraph(
+        f"{_pdf_safe(session.get('job_role'))} · {_pdf_safe(session.get('difficulty'))} difficulty · {created_label}",
+        styles["PdfSubtitle"],
+    ))
+
+    summary_rows = [[
+        Paragraph(f"<b>{round(session.get('total_score') or 0)}%</b><br/><font size='8' color='#64748B'>Overall Score</font>", styles["PdfCenteredMetric"]),
+        Paragraph(f"<b>{_pdf_safe(session.get('letter_grade'))}</b><br/><font size='8' color='#64748B'>Letter Grade</font>", styles["PdfCenteredMetric"]),
+        Paragraph(f"<b>{len(questions)}</b><br/><font size='8' color='#64748B'>Questions</font>", styles["PdfCenteredMetric"]),
+        Paragraph(f"<b>{_pdf_safe(roadmap.get('overall_verdict', 'Pending'))}</b><br/><font size='8' color='#64748B'>Verdict</font>", styles["PdfCenteredMetric"]),
+    ]]
+    summary_table = Table(summary_rows, colWidths=[1.55 * inch] * 4)
+    summary_table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), colors.white),
+        ("BOX", (0, 0), (-1, -1), 1, colors.HexColor("#E2E8F0")),
+        ("INNERGRID", (0, 0), (-1, -1), 1, colors.HexColor("#E2E8F0")),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("TOPPADDING", (0, 0), (-1, -1), 14),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 14),
+    ]))
+    story.append(summary_table)
+    story.append(Spacer(1, 16))
+
+    story.append(Paragraph("Session Overview", styles["PdfSection"]))
+    overview_table = Table([
+        ["Role", _pdf_safe(session.get("job_role")), "Difficulty", _pdf_safe(session.get("difficulty"))],
+        ["Status", _pdf_safe(session.get("status")).replace("_", " ").title(), "Feedback Style", _pdf_safe(session.get("feedback_style"))],
+        ["Questions", str(session.get("num_questions") or len(questions)), "Report Date", created_label],
+    ], colWidths=[1.2 * inch, 2.0 * inch, 1.3 * inch, 2.0 * inch])
+    overview_table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F8FAFC")),
+        ("BOX", (0, 0), (-1, -1), 1, colors.HexColor("#E2E8F0")),
+        ("INNERGRID", (0, 0), (-1, -1), 1, colors.HexColor("#E2E8F0")),
+        ("TEXTCOLOR", (0, 0), (-1, -1), colors.HexColor("#0F172A")),
+        ("FONTNAME", (0, 0), (-1, -1), "Helvetica"),
+        ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
+        ("FONTNAME", (2, 0), (2, -1), "Helvetica-Bold"),
+        ("FONTSIZE", (0, 0), (-1, -1), 9),
+        ("TOPPADDING", (0, 0), (-1, -1), 8),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+    ]))
+    story.append(overview_table)
+    story.append(Spacer(1, 14))
+
+    if pillars:
+        story.append(Paragraph("5-Pillar Performance", styles["PdfSection"]))
+        pillar_rows = [["Pillar", "Score"]]
+        for label, key in [
+            ("Content Quality", "content_quality"),
+            ("Communication", "communication"),
+            ("Presence", "presence"),
+            ("Consistency", "consistency"),
+            ("Improvement Trend", "improvement_trend"),
+        ]:
+            pillar_rows.append([label, f"{round(pillars.get(key) or 0)}%"])
+        pillar_table = Table(pillar_rows, colWidths=[4.6 * inch, 1.5 * inch])
+        pillar_table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#EEF2FF")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.HexColor("#4C1D95")),
+            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+            ("BACKGROUND", (0, 1), (-1, -1), colors.white),
+            ("BOX", (0, 0), (-1, -1), 1, colors.HexColor("#DDD6FE")),
+            ("INNERGRID", (0, 0), (-1, -1), 1, colors.HexColor("#E2E8F0")),
+            ("ALIGN", (1, 1), (1, -1), "CENTER"),
+            ("TOPPADDING", (0, 0), (-1, -1), 8),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+        ]))
+        story.append(pillar_table)
+        story.append(Spacer(1, 14))
+
+    strengths = roadmap.get("strengths") or []
+    improvements = roadmap.get("areas_to_improve") or []
+    actions = roadmap.get("action_items") or []
+    if strengths or improvements or actions:
+        story.append(Paragraph("Improvement Roadmap", styles["PdfSection"]))
+        for heading, items in [
+            ("Strengths", strengths),
+            ("Areas To Improve", improvements),
+            ("Action Items", actions),
+        ]:
+            if not items:
+                continue
+            story.append(Paragraph(f"<b>{heading}</b>", styles["PdfBody"]))
+            for item in items[:5]:
+                story.append(Paragraph(f"• {_pdf_safe(item)}", styles["PdfBody"]))
+            story.append(Spacer(1, 8))
+
+    story.append(Paragraph("Question Breakdown", styles["PdfSection"]))
+    for idx, q in enumerate(questions, start=1):
+        answer = q.get("answer") or {}
+        voice = q.get("voice") or {}
+        facial = q.get("facial") or {}
+        tips = answer.get("improvement_tips") or []
+
+        block = [
+            Paragraph(f"Q{idx}. {_pdf_safe(q.get('question_text'))}", styles["PdfBody"]),
+            Spacer(1, 4),
+        ]
+
+        meta_table = Table([
+            ["Overall", f"{round(answer.get('overall_score') or 0)}%", "Relevance", f"{round(answer.get('relevance_score') or 0)}%"],
+            ["Depth", f"{round(answer.get('depth_score') or 0)}%", "Communication", f"{round(answer.get('communication_score') or 0)}%"],
+            ["Pace", f"{round(voice.get('pace_wpm') or 0)} wpm", "Fillers", str(voice.get('filler_word_count') or 0)],
+            ["Confidence", f"{round(facial.get('confidence_score') or 0)}%", "Eye Contact", f"{round(facial.get('eye_contact_score') or 0)}%"],
+        ], colWidths=[1.1 * inch, 1.25 * inch, 1.2 * inch, 1.7 * inch])
+        meta_table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F8FAFC")),
+            ("BOX", (0, 0), (-1, -1), 1, colors.HexColor("#E2E8F0")),
+            ("INNERGRID", (0, 0), (-1, -1), 1, colors.HexColor("#E2E8F0")),
+            ("FONTNAME", (0, 0), (-1, -1), "Helvetica"),
+            ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
+            ("FONTNAME", (2, 0), (2, -1), "Helvetica-Bold"),
+            ("FONTSIZE", (0, 0), (-1, -1), 8.5),
+            ("TOPPADDING", (0, 0), (-1, -1), 6),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+        ]))
+        block.append(meta_table)
+        block.append(Spacer(1, 6))
+        block.append(Paragraph(f"<b>AI Feedback:</b> {_pdf_safe(answer.get('ai_feedback'))}", styles["PdfBody"]))
+
+        transcript = voice.get("transcript")
+        if transcript:
+            transcript_preview = transcript[:400] + ("..." if len(transcript) > 400 else "")
+            block.append(Spacer(1, 4))
+            block.append(Paragraph(f"<b>Transcript:</b> {_pdf_safe(transcript_preview)}", styles["PdfSmall"]))
+
+        if tips:
+            block.append(Spacer(1, 4))
+            block.append(Paragraph("<b>Improvement Tips:</b>", styles["PdfBody"]))
+            for tip in tips[:3]:
+                block.append(Paragraph(f"• {_pdf_safe(tip)}", styles["PdfSmall"]))
+
+        hint = answer.get("ideal_answer_hint")
+        if hint:
+            block.append(Spacer(1, 4))
+            block.append(Paragraph(f"<b>Ideal Answer Hint:</b> {_pdf_safe(hint)}", styles["PdfSmall"]))
+
+        story.append(KeepTogether(block))
+        story.append(Spacer(1, 12))
+
+    def add_page(canvas, doc_obj):
+        canvas.saveState()
+        canvas.setFillColor(colors.HexColor("#6D28D9"))
+        canvas.setFont("Helvetica-Bold", 10)
+        canvas.drawString(doc.leftMargin, A4[1] - 24, "HireIQ")
+        canvas.setFillColor(colors.HexColor("#94A3B8"))
+        canvas.setFont("Helvetica", 8)
+        canvas.drawRightString(A4[0] - doc.rightMargin, 20, f"Page {doc_obj.page}")
+        canvas.restoreState()
+
+    doc.build(story, onFirstPage=add_page, onLaterPages=add_page)
+    buffer.seek(0)
+    return buffer
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -32,6 +368,11 @@ def load_question_bank():
         bank_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "DATA", "question_bank.json")
         with open(bank_path, "r", encoding="utf-8") as f:
             return json.load(f)
+        if not eval_source or not eval_reason:
+            derived_eval = _derive_evaluation_meta(ai_feedback, tips)
+            eval_source = eval_source or derived_eval["evaluation_source"]
+            eval_reason = eval_reason or derived_eval["evaluation_reason"]
+
     except Exception as e:
         print(f"⚠️ Failed to load external question_bank.json: {e}")
         return {}
@@ -158,15 +499,15 @@ def build_insufficient_answer_analysis(reason: str, duration_secs: float = 0.0) 
 
     if reason == "too_short":
         return {
-            "relevance": 20,
-            "depth": 10,
-            "communication": 25,
+            "relevance": 0,
+            "depth": 0,
+            "communication": 0,
             "feedback": (
-                "Your answer was too short to evaluate properly, so this attempt is being scored as an incomplete response. "
+                "Your answer was under 8 seconds, so this attempt is being scored as invalid and returns zero. "
                 f"{duration_note} Very short answers usually miss explanation, structure, and supporting detail."
             ),
             "tips": [
-                "Speak for at least 10 seconds and explain your reasoning",
+                "Speak for at least 8 seconds and explain your reasoning",
                 "Include a definition, example, or outcome instead of a one-line reply",
                 "Use a simple structure: answer -> explanation -> example",
             ],
@@ -191,15 +532,16 @@ def build_insufficient_answer_analysis(reason: str, duration_secs: float = 0.0) 
 
 
 def get_questions_for_session(job_role, difficulty, num_questions):
-    """Select questions from the bank based on role and difficulty."""
-    role_questions = QUESTION_BANK.get(job_role, {})
-    # JSON uses "Easy", "Medium", "Hard", while default uses "easy", "medium", "hard"
-    pool = role_questions.get(difficulty.capitalize()) or role_questions.get(difficulty.lower())
-    
-    if not pool:
-        pool = DEFAULT_QUESTIONS.get(difficulty.lower(), DEFAULT_QUESTIONS["medium"])
+    """Domain-mode question source: always use the answer-backed dataset."""
+    domain_questions = get_domain_questions(job_role, difficulty, num_questions)
+    if domain_questions:
+        return domain_questions
 
-    return random.sample(pool, min(num_questions, len(pool)))
+    print(
+        f"[DomainDataset] No domain questions found for role='{job_role}' difficulty='{difficulty}'. "
+        "Falling back to a single generic domain question instead of the legacy question bank."
+    )
+    return [f"Tell me about your experience as a {job_role}."]
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -250,6 +592,7 @@ def start_session():
             # domain mode — use static bank (save LLM quota!)
             q_list = get_questions_for_session(job_role, difficulty, 1)
             first_q_text = q_list[0] if q_list else f"Tell me about your experience as a {job_role}."
+            log_step(f"[Mode: domain] Selected local question: {first_q_text}")
 
         session = MockInterview(
             user_id=int(user_id),
@@ -298,6 +641,8 @@ def start_session():
             "feedback_style":  feedback_style,
             "total_questions": num_questions,
             "interview_mode":  interview_mode,
+            "question_source": "domain_question_bank_with_answers"
+                if interview_mode == "domain" else interview_mode,
             "experience_level": experience_level,
             "interview_round": interview_round,
             "company_target":  company_target,
@@ -307,6 +652,8 @@ def start_session():
                     "text":       q.question_text,
                     "order":      q.order_num,
                     "time_limit": q.time_limit_secs,
+                    "source": "domain_question_bank_with_answers"
+                        if interview_mode == "domain" else interview_mode,
                 }
             ]
         }), 201
@@ -569,7 +916,7 @@ def submit_answer():
     meaningful_audio = has_meaningful_audio_signal(wav_path or audio_path, voice_stats)
     detected_duration = float((voice_stats or {}).get("duration", 0) or 0)
     no_audio = transcript_word_count == 0 and not meaningful_audio
-    too_short_answer = meaningful_audio and detected_duration > 0 and detected_duration < 10
+    too_short_answer = meaningful_audio and detected_duration > 0 and detected_duration < 8
     transcript_unclear = transcript_word_count < 3 and meaningful_audio and not too_short_answer
 
     try:
@@ -627,6 +974,18 @@ OUTPUT REQUIREMENTS:
             ai_analysis = gemini_service.analyze_answer(prompt)
 
         eval_source = ai_analysis.pop("_evaluation_source", None)
+        interview_mode = (session.improvement_roadmap or {}).get("interview_mode", "domain")
+
+        if eval_source == "fallback" and interview_mode == "domain":
+            dataset_analysis = evaluate_domain_answer(
+                question.question_text,
+                final_transcript,
+                role=session.job_role,
+                difficulty=question.difficulty or session.difficulty,
+            )
+            if dataset_analysis:
+                ai_analysis = dataset_analysis
+                eval_source = ai_analysis.pop("_evaluation_source", "domain_dataset")
 
         # Extract scores (use `is None` so a legitimate 0 is kept)
         _def_rel = 0 if no_audio else 70
@@ -663,10 +1022,10 @@ OUTPUT REQUIREMENTS:
             )
         elif too_short_answer:
             ai_feedback = ai_analysis.get("feedback") or (
-                "Your answer was too short to evaluate properly, so a low static score was assigned."
+                "Your answer was under 8 seconds, so this attempt returns zero."
             )
             tips = ai_analysis.get("tips") or [
-                "Speak for at least 10 seconds",
+                "Speak for at least 8 seconds",
                 "Explain your answer instead of stopping after a keyword",
                 "Give one example or reason to support your answer",
             ]
@@ -684,6 +1043,18 @@ OUTPUT REQUIREMENTS:
             ]
             hint = ai_analysis.get("hint") or (
                 "Longer, clearer speech gives the AI enough context to score your answer properly."
+            )
+        elif eval_source == "domain_dataset":
+            ai_feedback = ai_analysis.get("feedback") or (
+                "Gemini quota fallback used the local domain dataset to evaluate your answer."
+            )
+            tips = ai_analysis.get("tips") or [
+                "Answer more directly with the core concepts expected for this question",
+                "Add one supporting example or tradeoff",
+                "Use the ideal answer hint to expand weak areas",
+            ]
+            hint = ai_analysis.get("hint") or (
+                "The local domain dataset supplied the expected answer points for this question."
             )
         elif eval_source == "fallback":
             ai_feedback = ai_analysis.get("feedback") or (
@@ -742,6 +1113,7 @@ OUTPUT REQUIREMENTS:
     next_question_obj = None
     if len(session.questions) < session.num_questions:
         try:
+            interview_mode = (session.improvement_roadmap or {}).get("interview_mode", "domain")
             # BUG-05 FIX: Use a local variable for the adaptive difficulty.
             # session.difficulty stores the ORIGINAL difficulty chosen by the user — never mutate it.
             diff_levels = ["Easy", "Medium", "Hard"]
@@ -819,7 +1191,8 @@ OUTPUT REQUIREMENTS:
                 "text": new_q.question_text,
                 "order": new_q.order_num,
                 "difficulty": next_diff,
-                "time_limit": new_q.time_limit_secs
+                "time_limit": new_q.time_limit_secs,
+                "source": "domain_question_bank_with_answers" if interview_mode == "domain" else interview_mode,
             }
         except Exception as adaptive_e:
             print(f"⚠️ [Adaptive] Question generation failed: {adaptive_e}")
@@ -1142,79 +1515,11 @@ def end_session():
 def get_report(session_id):
     user_id = get_jwt_identity()
 
-    session = MockInterview.query.filter_by(id=session_id, user_id=int(user_id)).first()
-    if not session:
+    report_data = _build_session_report_payload(session_id, int(user_id))
+    if not report_data:
         return jsonify({"error": "Session not found"}), 404
-
-    questions       = InterviewQuestion.query.filter_by(session_id=session_id).order_by(InterviewQuestion.order_num).all()
-    answer_map      = {a.question_id: a for a in AnswerAnalysis.query.filter_by(session_id=session_id).all()}
-    voice_map       = {v.question_id: v for v in VoiceAnalysis.query.filter_by(session_id=session_id).all()}
-    facial_map      = {f.question_id: f for f in FacialAnalysis.query.filter_by(session_id=session_id).all()}
-
-    per_question = []
-    for q in questions:
-        q_data = {
-            "question_id":   q.id,
-            "question_text": q.question_text,
-            "order":         q.order_num,
-            "difficulty":    q.difficulty,
-            "time_limit":    q.time_limit_secs,
-        }
-
-        aa = answer_map.get(q.id)
-        if aa:
-            q_data["answer"] = {
-                "relevance_score":      aa.relevance_score,
-                "depth_score":          aa.depth_score,
-                "communication_score":  aa.communication_score,
-                "overall_score":        aa.overall_answer_score,
-                "ai_feedback":          aa.ai_feedback,
-                "improvement_tips":     aa.improvement_tips,
-                "ideal_answer_hint":    aa.ideal_answer_hint,
-            }
-
-        va = voice_map.get(q.id)
-        if va:
-            q_data["voice"] = {
-                "transcript":        va.transcript_text,
-                "pace_wpm":          va.pace_wpm,
-                "pitch_avg":         va.pitch_avg,
-                "energy_score":      va.energy_score,
-                "filler_word_count": va.filler_word_count,
-                "filler_words_detail": va.filler_words_detail,
-                "clarity_score":     va.clarity_score,
-            }
-
-        fa = facial_map.get(q.id)
-        if fa:
-            q_data["facial"] = {
-                "dominant_emotion":  fa.dominant_emotion,
-                "confidence_score":  fa.confidence_score,
-                "eye_contact_score": fa.eye_contact_score,
-                "posture_score":     fa.posture_score,
-                "emotion_timeline":  fa.emotion_timeline,
-            }
-
-        per_question.append(q_data)
-
-    return jsonify({
-        "session": {
-            "id":                  session.id,
-            "job_role":            session.job_role,
-            "difficulty":          session.difficulty,
-            "total_score":         session.total_score,
-            "letter_grade":        (session.improvement_roadmap or {}).get("letter_grade", "N/A"),
-            "status":              session.status,
-            "feedback_style":      session.feedback_style,
-            "num_questions":       session.num_questions,
-            "created_at":          session.created_at.isoformat() if session.created_at else None,
-            "improvement_roadmap": session.improvement_roadmap,
-            # Convenience flat fields for frontend (pulled from stored roadmap)
-            "pillars":        (session.improvement_roadmap or {}).get("pillars", {}),
-            "score_breakdown": (session.improvement_roadmap or {}).get("score_breakdown", {}),
-        },
-        "questions": per_question,
-    })
+    report_data.pop("session_model", None)
+    return jsonify(report_data)
 
 
 
@@ -1258,15 +1563,19 @@ def get_history():
 def download_pdf(session_id):
     user_id = get_jwt_identity()
 
-    session = MockInterview.query.filter_by(id=session_id, user_id=int(user_id)).first()
-    if not session:
+    report_data = _build_session_report_payload(session_id, int(user_id))
+    if not report_data:
         return jsonify({"error": "Session not found"}), 404
-
-    return jsonify({
-        "message":    "PDF generation will be available in Phase 5.",
-        "session_id": session_id,
-        "status":     "coming_soon",
-    }), 200
+    pdf_file = _generate_report_pdf(report_data)
+    session = report_data["session"]
+    filename = f"hireiq-interview-report-{session_id}.pdf"
+    return send_file(
+        pdf_file,
+        mimetype="application/pdf",
+        as_attachment=True,
+        download_name=filename,
+        max_age=0,
+    )
 
 
 # ══════════════════════════════════════════════════════════════════

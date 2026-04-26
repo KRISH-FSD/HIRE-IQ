@@ -17,12 +17,13 @@ import {
     BarChart3, Users, Eye, Volume2, Sparkles,
     TrendingDown, Minus,
 } from "lucide-react";
-import { getReport, getHint, downloadPdf } from "../../services/interviewApi";
+import { getReport, getHint } from "../../services/interviewApi";
 import Navbar from "../../components/Navbar/Navbar";
 import Footer from "../../components/Footer/Footer";
 import BackgroundDecorations from "../../components/BackgroundDecorations/BackgroundDecorations";
 import Scene3D from "../../components/Scene3D/Scene3D";
 import { useTheme } from "../../context/ThemeContext";
+import { buildInterviewReportPdf } from "./InterviewReportPdf";
 import "./InterviewReport.css";
 
 gsap.registerPlugin(ScrollTrigger);
@@ -456,12 +457,15 @@ const InterviewReport = () => {
     const handlePdf = async () => {
         setPdfLoading(true);
         try {
-            const blob = await downloadPdf(id);
+            const blob = await buildInterviewReportPdf(report);
             const url = window.URL.createObjectURL(blob);
             const a = document.createElement("a");
-            a.href = url; a.download = `hireiq_report_${id}.pdf`;
-            document.body.appendChild(a); a.click(); a.remove();
-            window.URL.revokeObjectURL(url);
+            a.href = url;
+            a.download = `hireiq_report_${id}.pdf`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            window.setTimeout(() => window.URL.revokeObjectURL(url), 2000);
             showToast("📄 PDF report downloaded!");
         } catch {
             showToast("⚠️ PDF download failed.");
@@ -523,33 +527,48 @@ const InterviewReport = () => {
             <div className={`rp-page ${isLightMode ? "light-mode" : ""}`} ref={contentRef}>
                 {isLightMode ? <Scene3D /> : <BackgroundDecorations />}
 
-                {/* ── Sticky Nav ── */}
-                <nav className="rp-nav">
-                    <span className="rp-nav-brand">⚡ HireIQ</span>
-                    <div className="rp-nav-actions">
-                        <button className="rp-nav-btn" onClick={() => navigate("/interview/history")}><History size={13} /> History</button>
-                        <button className="rp-nav-btn primary" onClick={handlePdf} disabled={pdfLoading}><FileDown size={13} /> {pdfLoading ? "Generating…" : "Export PDF"}</button>
-                    </div>
-                </nav>
-
                 <div className="rp-inner">
 
                     {/* ── Page Header ── */}
                     <header className="rp-header gsap-stagger">
-                        <div className="rp-breadcrumb">
-                            <span>Dashboard</span><span className="sep">/</span>
-                            <span>Interview</span><span className="sep">/</span>
-                            <span className="current">Report #{String(id).slice(-4).toUpperCase()}</span>
+                        <div className="rp-header-main">
+                            <div className="rp-breadcrumb">
+                                <span>Dashboard</span><span className="sep">/</span>
+                                <span>Interview</span><span className="sep">/</span>
+                                <span className="current">Report #{String(id).slice(-4).toUpperCase()}</span>
+                            </div>
+                            <div className="rp-badges">
+                                <span className="rp-badge rp-badge-purple"><span style={{ width: 7, height: 7, borderRadius: "50%", background: "#a78bfa", display: "inline-block" }} /> Interview Report</span>
+                                <span className="rp-badge rp-badge-blue">{session.job_role}</span>
+                                <span className="rp-badge rp-badge-live">● Session Analyzed</span>
+                            </div>
+                            <h1 className="rp-title">Performance <span className="grad">Insights</span></h1>
+                            <p className="rp-subtitle">
+                                AI-powered breakdown · {session.created_at ? new Date(session.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" }) : "—"}
+                            </p>
                         </div>
-                        <div className="rp-badges">
-                            <span className="badge badge-purple"><span style={{ width: 7, height: 7, borderRadius: "50%", background: "#a78bfa", display: "inline-block" }} /> Interview Report</span>
-                            <span className="badge badge-blue">{session.job_role}</span>
-                            <span className="badge badge-live">● Session Analyzed</span>
+                        <div className="rp-header-side">
+                            <div className="rp-side-card">
+                                <div className="rp-side-kicker">Session Snapshot</div>
+                                <div className="rp-side-score-row">
+                                    <div>
+                                        <div className="rp-side-score">{Math.round(totalScore)}%</div>
+                                        <div className="rp-side-score-label">Overall readiness</div>
+                                    </div>
+                                    <span className="rp-side-grade" style={{ color: (gradeConfig[letterGrade] || {}).color || "#7c3aed" }}>
+                                        {letterGrade}
+                                    </span>
+                                </div>
+                                <div className="rp-actions">
+                                    <button className="rp-btn ghost" onClick={() => navigate("/interview/history")}>
+                                        <History size={15} /> History
+                                    </button>
+                                    <button className="rp-btn primary" onClick={handlePdf} disabled={pdfLoading}>
+                                        <FileDown size={15} /> {pdfLoading ? "Generating…" : "Export PDF"}
+                                    </button>
+                                </div>
+                            </div>
                         </div>
-                        <h1 className="rp-title">Performance <span className="grad">Insights</span></h1>
-                        <p className="rp-subtitle">
-                            AI-powered breakdown · {session.created_at ? new Date(session.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" }) : "—"}
-                        </p>
                     </header>
 
                     <div className="rp-gap" />

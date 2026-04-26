@@ -1331,6 +1331,8 @@
 .ir-loading p {
     font-size: 14px;
     color: #9ca3af;
+    max-width: 520px;
+    text-align: center;
 }
 
 .ir-loading-spinner {
@@ -1346,6 +1348,108 @@
     width: 20px;
     height: 20px;
     border-width: 2px;
+}
+
+.ir-preflight-status {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-top: 4px;
+}
+
+.ir-preflight-status.compact {
+    margin-top: 0;
+}
+
+.ir-preflight-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.78);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    color: #475569;
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.05);
+}
+
+.ir-preflight-pill strong {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+}
+
+.ir-preflight-pill.ready {
+    border-color: rgba(34, 197, 94, 0.28);
+    background: rgba(240, 253, 244, 0.9);
+    color: #15803d;
+}
+
+.ir-preflight-pill.blocked {
+    border-color: rgba(239, 68, 68, 0.24);
+    background: rgba(254, 242, 242, 0.9);
+    color: #b91c1c;
+}
+
+.ir-preflight-pill.checking {
+    border-color: rgba(124, 58, 237, 0.2);
+    background: rgba(245, 243, 255, 0.9);
+    color: #6d28d9;
+}
+
+.ir-preflight-card {
+    width: min(100%, 520px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    padding: 28px 28px 24px;
+    border-radius: 28px;
+    background: rgba(255, 255, 255, 0.92);
+    border: 1px solid rgba(124, 58, 237, 0.12);
+    box-shadow: 0 24px 64px rgba(15, 23, 42, 0.1);
+    text-align: center;
+}
+
+.ir-preflight-card h2 {
+    font-size: 28px;
+    line-height: 1.15;
+    color: #312e81;
+    font-weight: 800;
+}
+
+.ir-preflight-card p {
+    margin: 0;
+}
+
+.ir-preflight-actions {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    justify-content: center;
+}
+
+.ir-preflight-btn {
+    border: none;
+    border-radius: 14px;
+    padding: 12px 20px;
+    background: linear-gradient(135deg, #7c3aed, #4f46e5);
+    color: white;
+    font-weight: 700;
+    font-family: inherit;
+    cursor: pointer;
+    box-shadow: 0 12px 28px rgba(124, 58, 237, 0.24);
+}
+
+.ir-preflight-btn.secondary {
+    background: rgba(255, 255, 255, 0.9);
+    color: #334155;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    box-shadow: none;
 }
 
 @keyframes spin {
@@ -1381,6 +1485,111 @@
     font-size: 15px;
     color: #4b5563;
     margin: 12px 0 20px;
+}
+
+.ir-analysis-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 950;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: rgba(248, 250, 252, 0.36);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+}
+
+.ir-analysis-modal {
+    width: min(100%, 520px);
+    display: flex;
+    align-items: center;
+    gap: 22px;
+    padding: 24px 24px 22px;
+    border-radius: 24px;
+    background: rgba(255, 255, 255, 0.88);
+    border: 1px solid rgba(139, 92, 246, 0.14);
+    box-shadow: 0 30px 80px rgba(88, 28, 135, 0.16);
+}
+
+.ir-analysis-orbit {
+    position: relative;
+    flex: 0 0 104px;
+    width: 104px;
+    height: 104px;
+    display: grid;
+    place-items: center;
+}
+
+.ir-analysis-copy {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.ir-analysis-badge {
+    align-self: flex-start;
+    padding: 7px 11px;
+    border-radius: 999px;
+    background: rgba(124, 58, 237, 0.1);
+    color: #7c3aed;
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+}
+
+.ir-analysis-heading {
+    margin: 0;
+    color: #1f2937;
+    font-size: 18px;
+    line-height: 1.3;
+    font-weight: 800;
+}
+
+.ir-analysis-title {
+    margin: 0;
+    color: #7c3aed;
+    font-size: 15px;
+    line-height: 1.5;
+    font-weight: 700;
+    min-height: 24px;
+}
+
+.ir-analysis-detail {
+    margin: 0;
+    color: #5b6476;
+    font-size: 14px;
+    line-height: 1.6;
+    max-width: 36ch;
+}
+
+.ir-analysis-status {
+    margin: -2px 0 0;
+    color: #7a8599;
+    font-size: 12px;
+    line-height: 1.5;
+    font-weight: 600;
+}
+
+.ir-analysis-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.ir-analysis-meta span {
+    padding: 7px 11px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.05);
+    color: #475569;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.ir-analysis-progress-track {
+    margin-top: 4px;
 }
 
 .ir-error-card button {
@@ -1455,5 +1664,43 @@
 
     .emotion-text {
         font-size: 11px;
+    }
+
+    .ir-preflight-status {
+        flex-direction: column;
+        width: 100%;
+    }
+
+    .ir-preflight-pill,
+    .ir-preflight-btn {
+        width: 100%;
+        justify-content: center;
+    }
+
+    .ir-analysis-modal {
+        flex-direction: column;
+        text-align: center;
+        padding: 20px 18px;
+        gap: 16px;
+    }
+
+    .ir-analysis-copy {
+        align-items: center;
+    }
+
+    .ir-analysis-badge {
+        align-self: center;
+    }
+
+    .ir-analysis-detail {
+        max-width: 100%;
+    }
+
+    .ir-analysis-meta {
+        justify-content: center;
+    }
+
+    .ir-analysis-title {
+        min-height: auto;
     }
 }

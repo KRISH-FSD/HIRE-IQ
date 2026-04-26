@@ -9,7 +9,7 @@ import {
     Eye, Timer, FileText, Check, AlertTriangle,
     ArrowRight, Trophy, Mic, Square, BarChart3,
     Target, Activity, TrendingUp, Zap, MessageSquare,
-    Lightbulb, Volume2
+    Lightbulb, Volume2, Camera
 } from "lucide-react";
 import { startSession, submitAnswerAsync, endSession } from "../../services/interviewApi";
 import { API_BASE } from "../../services/api";
@@ -23,6 +23,32 @@ import "./InterviewRoom.css";
 const SOCKET_URL = API_BASE;
 const FRAME_CAPTURE_INTERVAL_MS = 1200;
 const MAX_EMOTION_HISTORY = 60;
+const ANALYSIS_STAGES = [
+    {
+        title: "Saving your answer...",
+        detail: "This usually takes around 15 to 20 seconds depending on audio length.",
+    },
+    {
+        title: "Transcribing your audio...",
+        detail: "We are turning your speech into text so the AI can understand your answer.",
+    },
+    {
+        title: "Understanding your answer...",
+        detail: "The AI is checking relevance, clarity, completeness, and supporting detail.",
+    },
+    {
+        title: "Reviewing voice and body language...",
+        detail: "We are combining delivery signals with the content of your answer.",
+    },
+    {
+        title: "Preparing your feedback...",
+        detail: "Scores, improvement tips, and your ideal-answer guidance are being generated now.",
+    },
+    {
+        title: "Almost done...",
+        detail: "Finalizing the report so everything appears clean and complete.",
+    },
+];
 
 const InterviewRoom = () => {
     const location = useLocation();
@@ -57,6 +83,8 @@ const InterviewRoom = () => {
     const speechRecognitionRef = useRef(null);
     const browserTranscriptRef = useRef("");
     const isRecordingRef = useRef(false);
+    const finishAfterSubmitRef = useRef(false);
+    const endingRef = useRef(false);
 
     const VIS_BAR_COUNT = 12;
 
@@ -66,6 +94,11 @@ const InterviewRoom = () => {
     const [currentIdx, setCurrentIdx] = useState(0);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+    const [loadingMessage, setLoadingMessage] = useState("Checking camera and microphone...");
+    const [preflightStatus, setPreflightStatus] = useState({
+        camera: "pending",
+        microphone: "pending",
+    });
 
     // Answer state
     const [isRecording, setIsRecording] = useState(false);
@@ -87,18 +120,7 @@ const InterviewRoom = () => {
     const [emotionHistory, setEmotionHistory] = useState([]);
     const [analysisType, setAnalysisType] = useState("connecting...");
     const [analysisMessage, setAnalysisMessage] = useState("Analyzing your answer...");
-
-    // Staged loading messages for better interactivity
-    const analysisStages = [
-        "Capturing last frames...",
-        "Transcribing your audio...",
-        "Running Whisper AI model...",
-        "Gemini evaluating semantics...",
-        "Analyzing body language...",
-        "Computing match scores...",
-        "Finalizing feedback...",
-        "Almost there..."
-    ];
+    const [analysisStageIndex, setAnalysisStageIndex] = useState(0);
 
     // Live voice stats (placeholder for Phase 3)
     const [liveWpm, setLiveWpm] = useState(0);
@@ -125,6 +147,106 @@ const InterviewRoom = () => {
         }
         speechRecognitionRef.current = null;
     }, []);
+
+    const runDevicePreflight = useCallback(async () => {
+        setLoadingMessage("Checking camera and microphone...");
+        setPreflightStatus({ camera: "checking", microphone: "checking" });
+
+        const stopTracks = (stream) => stream?.getTracks?.().forEach((track) => track.stop());
+        const status = { camera: "blocked", microphone: "blocked" };
+
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+            stopTracks(stream);
+            setPreflightStatus({ camera: "ready", microphone: "ready" });
+            return { camera: true, microphone: true };
+        } catch {
+            try {
+                const videoStream = await navigator.mediaDevices.getUserMedia({ video: true });
+                stopTracks(videoStream);
+                status.camera = "ready";
+                setPreflightStatus((prev) => ({ ...prev, camera: "ready", microphone: "checking" }));
+            } catch {
+                status.camera = "blocked";
+                setPreflightStatus((prev) => ({ ...prev, camera: "blocked" }));
+            }
+
+            try {
+                const audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                stopTracks(audioStream);
+                status.microphone = "ready";
+                setPreflightStatus((prev) => ({ ...prev, microphone: "ready" }));
+            } catch {
+                status.microphone = "blocked";
+                setPreflightStatus((prev) => ({ ...prev, microphone: "blocked" }));
+            }
+        }
+
+        return {
+            camera: status.camera === "ready",
+            microphone: status.microphone === "ready",
+        };
+    }, []);
+
+    const initializeSession = useCallback(async () => {
+        if (!role || !isAuthenticated) {
+            navigate("/interview");
+            return;
+        }
+        if (isInitializedRef.current) return;
+        isInitializedRef.current = true;
+
+        setLoading(true);
+        setError("");
+
+        try {
+            const permissions = await runDevicePreflight();
+            if (!permissions.camera || !permissions.microphone) {
+                throw new Error("Camera and microphone access are required to start this interview.");
+            }
+
+            setLoadingMessage(
+                interviewMode === "resume"
+                    ? `Generating resume-based questions (${difficulty})`
+                    : `Generating questions for ${role} (${difficulty})`
+            );
+
+            const data = await startSession(
+                role,
+                difficulty,
+                numQuestions,
+                feedbackStyle,
+                resumeFile,
+                jobDescription,
+                interviewMode,
+                experienceLevel,
+                interviewRound,
+                companyTarget,
+            );
+            setSessionId(data.session_id);
+            setQuestions(data.questions);
+            setTimeLeft(data.questions[0]?.time_limit || 120);
+            setLoading(false);
+        } catch (err) {
+            setError(err?.message || "Failed to start session. Make sure the Flask server is running.");
+            setLoading(false);
+            isInitializedRef.current = false;
+        }
+    }, [
+        role,
+        difficulty,
+        numQuestions,
+        feedbackStyle,
+        resumeFile,
+        jobDescription,
+        interviewMode,
+        experienceLevel,
+        interviewRound,
+        companyTarget,
+        isAuthenticated,
+        navigate,
+        runDevicePreflight,
+    ]);
 
     const startSpeechRecognition = useCallback(() => {
         const SpeechRecognition =
@@ -253,52 +375,8 @@ const InterviewRoom = () => {
 
     // ─── Initialize Session ───
     useEffect(() => {
-        if (!role || !isAuthenticated) {
-            navigate("/interview");
-            return;
-        }
-
-        const init = async () => {
-            if (isInitializedRef.current) return;
-            isInitializedRef.current = true;
-
-            try {
-                const data = await startSession(
-                    role,
-                    difficulty,
-                    numQuestions,
-                    feedbackStyle,
-                    resumeFile,
-                    jobDescription,
-                    interviewMode,
-                    experienceLevel,
-                    interviewRound,
-                    companyTarget,
-                );
-                setSessionId(data.session_id);
-                setQuestions(data.questions);
-                setTimeLeft(data.questions[0]?.time_limit || 120);
-                setLoading(false);
-            } catch {
-                setError("Failed to start session. Make sure the Flask server is running.");
-                setLoading(false);
-            }
-        };
-        init();
-    }, [
-        role,
-        difficulty,
-        numQuestions,
-        feedbackStyle,
-        resumeFile,
-        jobDescription,
-        interviewMode,
-        experienceLevel,
-        interviewRound,
-        companyTarget,
-        isAuthenticated,
-        navigate,
-    ]);
+        initializeSession();
+    }, [initializeSession]);
 
     // ─── Text-to-Speech (AI Voice Simulation) ───
     const speakText = useCallback((text) => {
@@ -399,17 +477,15 @@ const InterviewRoom = () => {
     useEffect(() => {
         let msgInterval;
         if (submitting) {
-            let step = 0;
-            setAnalysisMessage(analysisStages[0]);
+            setAnalysisStageIndex(0);
             msgInterval = setInterval(() => {
-                step = (step + 1) % (analysisStages.length);
-                setAnalysisMessage(analysisStages[step]);
+                setAnalysisStageIndex((prev) => (prev + 1) % ANALYSIS_STAGES.length);
             }, 2500);
         }
         return () => {
             if (msgInterval) clearInterval(msgInterval);
         };
-    }, [submitting, analysisStages]);
+    }, [submitting]);
 
     // ─── Record Controls ───
     const startVisualizer = (stream) => {
@@ -535,7 +611,25 @@ const InterviewRoom = () => {
         }
     };
 
+    const finalizeSession = useCallback(async () => {
+        if (endingRef.current) return;
+        endingRef.current = true;
+        setEnding(true);
+        isRecordingRef.current = false;
+        stopFrameCapture();
+        cleanupSpeechRecognition();
+        try {
+            await endSession(sessionId);
+            navigate(`/interview/report/${sessionId}`);
+        } catch {
+            setError("Failed to end session.");
+            setEnding(false);
+            endingRef.current = false;
+        }
+    }, [cleanupSpeechRecognition, navigate, sessionId, stopFrameCapture]);
+
     const submitAudio = async (audioBlob, browserTranscript = "") => {
+        let submitSucceeded = false;
         setSubmitting(true);
         try {
             const q = questions[currentIdx];
@@ -570,11 +664,21 @@ const InterviewRoom = () => {
             if (result.answer?.ai_feedback) {
                 speakText(result.answer.ai_feedback);
             }
+            submitSucceeded = true;
         } catch (err) {
             console.error("Submit Error:", err);
             setError("Failed to analyze your audio answer.");
+        } finally {
+            setSubmitting(false);
+            if (finishAfterSubmitRef.current) {
+                finishAfterSubmitRef.current = false;
+                if (submitSucceeded) {
+                    await finalizeSession();
+                } else {
+                    setEnding(false);
+                }
+            }
         }
-        setSubmitting(false);
     };
 
     const handleStopRecording = useCallback(() => {
@@ -606,17 +710,22 @@ const InterviewRoom = () => {
 
     const handleEndSession = async () => {
         if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-        setEnding(true);
-        isRecordingRef.current = false;
-        stopFrameCapture();
-        cleanupSpeechRecognition();
-        try {
-            await endSession(sessionId);
-            navigate(`/interview/report/${sessionId}`);
-        } catch {
-            setError("Failed to end session.");
-            setEnding(false);
+        if (endingRef.current) return;
+
+        if (isRecording && mediaRecorderRef.current) {
+            finishAfterSubmitRef.current = true;
+            setEnding(true);
+            handleStopRecording();
+            return;
         }
+
+        if (submitting) {
+            finishAfterSubmitRef.current = true;
+            setEnding(true);
+            return;
+        }
+
+        await finalizeSession();
     };
 
     // ─── Helpers ───
@@ -642,6 +751,7 @@ const InterviewRoom = () => {
         interviewMode === "resume"
             ? `Resume Context • ${difficulty}`
             : `${role} • ${difficulty}`;
+    const currentAnalysisStage = ANALYSIS_STAGES[analysisStageIndex] || ANALYSIS_STAGES[0];
 
     // ─── Loading Screen ───
     if (loading) {
@@ -652,13 +762,57 @@ const InterviewRoom = () => {
                     <div className="ir-loading">
                         <div className="ir-loading-spinner"></div>
                         <h2>Preparing Your Interview...</h2>
-                        <p>
-                            {interviewMode === "resume"
-                                ? `Generating resume-based questions (${difficulty})`
-                                : `Generating questions for ${role} (${difficulty})`}
-                        </p>
+                        <p>{loadingMessage}</p>
+                        <div className="ir-preflight-status">
+                            <div className={`ir-preflight-pill ${preflightStatus.camera}`}>
+                                <Camera size={15} />
+                                <span>Camera</span>
+                                <strong>{preflightStatus.camera === "ready" ? "Ready" : preflightStatus.camera === "blocked" ? "Blocked" : "Checking"}</strong>
+                            </div>
+                            <div className={`ir-preflight-pill ${preflightStatus.microphone}`}>
+                                <Mic size={15} />
+                                <span>Microphone</span>
+                                <strong>{preflightStatus.microphone === "ready" ? "Ready" : preflightStatus.microphone === "blocked" ? "Blocked" : "Checking"}</strong>
+                            </div>
+                        </div>
                     </div>
                 </div>
+        );
+    }
+
+    if (!sessionId && error) {
+        return (
+            <div className={`ir-page ${isLightMode ? "light-mode" : ""}`}>
+                <Navbar hideTop={true} />
+                {isLightMode ? <Scene3D /> : <BackgroundDecorations />}
+                <div className="ir-loading">
+                    <div className="ir-preflight-card">
+                        <AlertTriangle size={28} color="#ef4444" />
+                        <h2>We need camera and microphone access</h2>
+                        <p>{error}</p>
+                        <div className="ir-preflight-status compact">
+                            <div className={`ir-preflight-pill ${preflightStatus.camera}`}>
+                                <Camera size={15} />
+                                <span>Camera</span>
+                                <strong>{preflightStatus.camera === "ready" ? "Ready" : "Blocked"}</strong>
+                            </div>
+                            <div className={`ir-preflight-pill ${preflightStatus.microphone}`}>
+                                <Mic size={15} />
+                                <span>Microphone</span>
+                                <strong>{preflightStatus.microphone === "ready" ? "Ready" : "Blocked"}</strong>
+                            </div>
+                        </div>
+                        <div className="ir-preflight-actions">
+                            <button className="ir-preflight-btn secondary" onClick={() => navigate("/interview")}>
+                                Back to Setup
+                            </button>
+                            <button className="ir-preflight-btn" onClick={initializeSession}>
+                                Try Again
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
         );
     }
 
@@ -666,7 +820,6 @@ const InterviewRoom = () => {
         <div className={`ir-page ${isLightMode ? "light-mode" : ""}`}>
             <Navbar hideTop={true} />
             {isLightMode ? <Scene3D /> : <BackgroundDecorations />}
-
                 <div className="ir-layout">
                     {/* ═══════ LEFT — Webcam & Live Analysis ═══════ */}
                     <div className="ir-left">
@@ -934,54 +1087,6 @@ const InterviewRoom = () => {
                                 </div>
                             )}
 
-                            {submitting && (
-                                <motion.div 
-                                    className="ir-interactive-loader"
-                                    initial={{ opacity: 0, scale: 0.9 }}
-                                    animate={{ opacity: 1, scale: 1 }}
-                                    exit={{ opacity: 0, scale: 1.1 }}
-                                >
-                                    <div className="loader-visual">
-                                        <div className="loader-ring"></div>
-                                        <div className="loader-ring outer"></div>
-                                        <motion.div 
-                                            className="loader-core"
-                                            animate={{ 
-                                                scale: [1, 1.2, 1],
-                                                boxShadow: [
-                                                    "0 0 20px rgba(124, 58, 237, 0.3)",
-                                                    "0 0 40px rgba(124, 58, 237, 0.6)",
-                                                    "0 0 20px rgba(124, 58, 237, 0.3)"
-                                                ]
-                                            }}
-                                            transition={{ duration: 2, repeat: Infinity }}
-                                        >
-                                            <Zap size={24} fill="#8b5cf6" color="#8b5cf6" />
-                                        </motion.div>
-                                    </div>
-                                    <div className="loader-info">
-                                        <AnimatePresence mode="wait">
-                                            <motion.span 
-                                                key={analysisMessage}
-                                                className="loader-text"
-                                                initial={{ opacity: 0, y: 10 }}
-                                                animate={{ opacity: 1, y: 0 }}
-                                                exit={{ opacity: 0, y: -10 }}
-                                                transition={{ duration: 0.3 }}
-                                            >
-                                                {analysisMessage}
-                                            </motion.span>
-                                        </AnimatePresence>
-                                        <div className="loader-progress-track">
-                                            <motion.div 
-                                                className="loader-progress-bar"
-                                                animate={{ width: "100%" }}
-                                                transition={{ duration: 15, ease: "linear" }}
-                                            />
-                                        </div>
-                                    </div>
-                                </motion.div>
-                            )}
                         </div>
 
                         <AnimatePresence>
@@ -1132,6 +1237,74 @@ const InterviewRoom = () => {
                         </AnimatePresence>
                     </div>
                 </div>
+
+                <AnimatePresence>
+                    {submitting && (
+                        <motion.div
+                            className="ir-analysis-overlay"
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            exit={{ opacity: 0 }}
+                        >
+                            <motion.div
+                                className="ir-analysis-modal"
+                                initial={{ opacity: 0, y: 24, scale: 0.96 }}
+                                animate={{ opacity: 1, y: 0, scale: 1 }}
+                                exit={{ opacity: 0, y: 12, scale: 0.98 }}
+                                transition={{ duration: 0.25 }}
+                            >
+                                <div className="ir-analysis-orbit">
+                                    <div className="loader-ring"></div>
+                                    <div className="loader-ring outer"></div>
+                                    <motion.div
+                                        className="loader-core"
+                                        animate={{
+                                            scale: [1, 1.12, 1],
+                                            boxShadow: [
+                                                "0 0 20px rgba(124, 58, 237, 0.26)",
+                                                "0 0 40px rgba(124, 58, 237, 0.45)",
+                                                "0 0 20px rgba(124, 58, 237, 0.26)",
+                                            ],
+                                        }}
+                                        transition={{ duration: 2, repeat: Infinity }}
+                                    >
+                                        <Zap size={26} fill="#8b5cf6" color="#8b5cf6" />
+                                    </motion.div>
+                                </div>
+
+                                <div className="ir-analysis-copy">
+                                    <span className="ir-analysis-badge">AI analysis in progress</span>
+                                    <h3 className="ir-analysis-heading">Please wait while we process your answer</h3>
+                                    <AnimatePresence mode="wait">
+                                        <motion.p
+                                            key={currentAnalysisStage.title}
+                                            className="ir-analysis-title"
+                                            initial={{ opacity: 0, y: 10 }}
+                                            animate={{ opacity: 1, y: 0 }}
+                                            exit={{ opacity: 0, y: -10 }}
+                                            transition={{ duration: 0.25 }}
+                                        >
+                                            {currentAnalysisStage.title}
+                                        </motion.p>
+                                    </AnimatePresence>
+                                    <p className="ir-analysis-detail">{currentAnalysisStage.detail}</p>
+                                    <p className="ir-analysis-status">Current step: {analysisMessage}</p>
+                                    <div className="ir-analysis-meta">
+                                        <span>Expected wait: 15-20 seconds</span>
+                                        <span>Please keep this tab open</span>
+                                    </div>
+                                    <div className="loader-progress-track ir-analysis-progress-track">
+                                        <motion.div
+                                            className="loader-progress-bar"
+                                            animate={{ width: "100%" }}
+                                            transition={{ duration: 18, ease: "linear" }}
+                                        />
+                                    </div>
+                                </div>
+                            </motion.div>
+                        </motion.div>
+                    )}
+                </AnimatePresence>
 
                 {/* Error overlay */}
                 {error && (

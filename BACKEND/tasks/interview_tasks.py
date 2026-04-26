@@ -25,7 +25,8 @@ def _get_services():
     from services.whisper_service import whisper_service
     from services.voice_processor import voice_processor
     from services.gemini_service import gemini_service
-    return whisper_service, voice_processor, gemini_service
+    from services.domain_interview_service import evaluate_domain_answer
+    return whisper_service, voice_processor, gemini_service, evaluate_domain_answer
 
 def _get_models():
     from extensions import db
@@ -137,15 +138,15 @@ def _build_insufficient_answer_analysis(reason: str, duration_secs: float = 0.0)
 
     if reason == "too_short":
         return {
-            "relevance": 20,
-            "depth": 10,
-            "communication": 25,
+            "relevance": 0,
+            "depth": 0,
+            "communication": 0,
             "feedback": (
-                "Your answer was too short to evaluate properly, so this attempt is being scored as an incomplete response. "
+                "Your answer was under 8 seconds, so this attempt is being scored as invalid and returns zero. "
                 f"{duration_note} Very short answers usually miss explanation, structure, and supporting detail."
             ),
             "tips": [
-                "Speak for at least 10 seconds and explain your reasoning",
+                "Speak for at least 8 seconds and explain your reasoning",
                 "Include a definition, example, or outcome instead of a one-line reply",
                 "Use a simple structure: answer -> explanation -> example",
             ],
@@ -195,7 +196,7 @@ def process_answer(
     self.update_state(state="STARTED", meta={"stage": "Initialising pipeline…", "progress": 5})
 
     db, MockInterview, InterviewQuestion, VoiceAnalysis, FacialAnalysis, AnswerAnalysis = _get_models()
-    whisper_service, voice_processor, gemini_service = _get_services()
+    whisper_service, voice_processor, gemini_service, evaluate_domain_answer = _get_services()
 
     try:
         session  = MockInterview.query.get(session_id)
@@ -264,7 +265,7 @@ def process_answer(
         meaningful_audio = _has_meaningful_audio_signal(wav_path or audio_path, voice_stats)
         detected_duration = float((voice_stats or {}).get("duration", 0) or 0)
         no_audio = transcript_word_count == 0 and not meaningful_audio
-        too_short_answer = meaningful_audio and detected_duration > 0 and detected_duration < 10
+        too_short_answer = meaningful_audio and detected_duration > 0 and detected_duration < 8
         transcript_unclear = transcript_word_count < 3 and meaningful_audio and not too_short_answer
         if no_audio:
             ai_analysis = _build_insufficient_answer_analysis("silent", detected_duration)
@@ -317,7 +318,18 @@ OUTPUT (JSON only):
 }}"""
             ai_analysis = gemini_service.analyze_answer(prompt)
 
-        ai_analysis.pop("_evaluation_source", None)
+        eval_source = ai_analysis.pop("_evaluation_source", None)
+        interview_mode = (session.improvement_roadmap or {}).get("interview_mode", "domain")
+        if eval_source == "fallback" and interview_mode == "domain":
+            dataset_analysis = evaluate_domain_answer(
+                question.question_text,
+                final_transcript,
+                role=session.job_role,
+                difficulty=question.difficulty or session.difficulty,
+            )
+            if dataset_analysis:
+                ai_analysis = dataset_analysis
+                ai_analysis.pop("_evaluation_source", None)
 
         # Scores
         _def = 0 if no_audio else 70
@@ -433,6 +445,7 @@ OUTPUT (JSON only):
                 "text":       next_q.question_text,
                 "order":      next_q.order_num,
                 "time_limit": next_q.time_limit_secs,
+                "source": "domain_question_bank_with_answers" if interview_mode == "domain" else interview_mode,
             }
 
         db.session.commit()
