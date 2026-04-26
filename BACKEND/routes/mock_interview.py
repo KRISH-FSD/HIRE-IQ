@@ -28,12 +28,29 @@ def log_step(step_name):
 
 def load_question_bank():
     try:
-        # BUG-07 FIX: Use 'DATA' (uppercase) to match actual folder name on disk
-        bank_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "DATA", "question_bank.json")
-        with open(bank_path, "r", encoding="utf-8") as f:
-            return json.load(f)
+        # Priority: use the enriched bank with ideal answers and keywords
+        bank_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "DATA", "enriched_question_bank.json")
+        if os.path.exists(bank_path):
+            with open(bank_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                # Organize by role and difficulty (Case-Insensitive)
+                bank = {}
+                for q in data:
+                    role = q["role"].lower().strip()
+                    diff = q["difficulty"].capitalize()
+                    if role not in bank: bank[role] = {"Easy": [], "Medium": [], "Hard": []}
+                    if diff not in bank[role]: bank[role][diff] = []
+                    bank[role][diff].append(q)
+                return bank
+        
+        # Fallback to the old simple bank
+        old_bank_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "DATA", "question_bank.json")
+        with open(old_bank_path, "r", encoding="utf-8") as f:
+            old_data = json.load(f)
+            # Normalize old bank too
+            return {k.lower().strip(): v for k, v in old_data.items()}
     except Exception as e:
-        print(f"⚠️ Failed to load external question_bank.json: {e}")
+        print(f"⚠️ Failed to load question bank: {e}")
         return {}
 
 QUESTION_BANK = load_question_bank()
@@ -68,15 +85,33 @@ DEFAULT_QUESTIONS = {
 
 def get_questions_for_session(job_role, difficulty, num_questions):
     """Select questions from the bank based on role and difficulty."""
-    role_questions = QUESTION_BANK.get(job_role, {})
-    # JSON uses "Easy", "Medium", "Hard", while default uses "easy", "medium", "hard"
+    # CASE-INSENSITIVE LOOKUP
+    role_key = job_role.lower().strip()
+    role_questions = QUESTION_BANK.get(role_key, {})
     pool = role_questions.get(difficulty.capitalize()) or role_questions.get(difficulty.lower())
     
+    if pool:
+        print(f"✅ [get_questions] Found {len(pool)} static questions for {job_role}")
+    
     if not pool:
-        pool = DEFAULT_QUESTIONS.get(difficulty.lower(), DEFAULT_QUESTIONS["medium"])
+        print(f"⚠️ [get_questions] No static match for '{job_role}'. Using defaults.")
+        # Use default questions but wrap them in objects for consistency
+        raw_pool = DEFAULT_QUESTIONS.get(difficulty.lower(), DEFAULT_QUESTIONS["medium"])
+        pool = [{"question": q, "id": f"default_{i}"} for i, q in enumerate(raw_pool)]
 
     sampled = random.sample(pool, min(num_questions, len(pool)))
-    return [q["question"] if isinstance(q, dict) else q for q in sampled]
+    
+    # Return objects with 'text' and 'bank_id'
+    results = []
+    for q in sampled:
+        if isinstance(q, dict):
+            results.append({
+                "text": q.get("question") or q.get("text"),
+                "bank_id": q.get("id")
+            })
+        else:
+            results.append({"text": q, "bank_id": None})
+    return results
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -146,7 +181,9 @@ def start_session():
         else:
             # domain mode — use static bank (save LLM quota!)
             q_list = get_questions_for_session(job_role, difficulty, 1)
-            first_q_text = q_list[0] if q_list else f"Tell me about your experience as a {job_role}."
+            first_q_obj = q_list[0] if q_list else {"text": f"Tell me about your experience as a {job_role}.", "bank_id": None}
+            first_q_text = first_q_obj["text"]
+            first_q_bank_id = first_q_obj["bank_id"]
 
         # Pre-load a matrix of questions from the bank for 0-latency adaptive progression
         q_matrix = {
@@ -154,6 +191,10 @@ def start_session():
             "medium": get_questions_for_session(job_role, "medium", 10),
             "hard": get_questions_for_session(job_role, "hard", 10)
         }
+
+        # Pre-generate keywords for the first question (Sync for now, but fast)
+        from services.gemini_service import gemini_service
+        first_q_keywords = gemini_service.generate_keywords(first_q_text)
 
         session = MockInterview(
             user_id=int(user_id),
@@ -187,6 +228,8 @@ def start_session():
             question_text=first_q_text,
             difficulty=difficulty,
             order_num=1,
+            suggested_keywords=first_q_keywords,
+            bank_id=first_q_bank_id,
             time_limit_secs=(
                 90  if interview_mode == "hr"
                 else 120 if difficulty.lower() == "easy"
@@ -214,6 +257,7 @@ def start_session():
                     "text":       q.question_text,
                     "order":      q.order_num,
                     "time_limit": q.time_limit_secs,
+                    "keywords":   q.suggested_keywords
                 }
             ]
         }), 201
@@ -327,37 +371,44 @@ def submit_answer():
     answered_count = AnswerAnalysis.query.filter_by(session_id=session.id).count()
     if answered_count + 1 < session.num_questions:
         try:
-            # For 500+ users, we can't wait for LLM score here. 
-            # We'll use a conservative 'medium' progression or keep current difficulty
-            # and update the roadmap in the background task.
             diff_levels = ["easy", "medium", "hard"]
             curr_diff = question.difficulty.lower()
             if curr_diff not in diff_levels: curr_diff = "medium"
             
-            # Use facial confidence as a proxy for 'fast' adaptive decision if AI score not yet ready
-            next_diff = curr_diff 
+            # Use facial confidence as a proxy for adaptive decision
+            next_diff = curr_diff
             if avg_conf > 85: next_diff = diff_levels[min(2, diff_levels.index(curr_diff) + 1)]
             elif avg_conf < 40: next_diff = diff_levels[max(0, diff_levels.index(curr_diff) - 1)]
 
             roadmap = session.improvement_roadmap or {}
             q_matrix = roadmap.get("question_matrix", {})
             pool = q_matrix.get(next_diff, [])
-            
-            next_q_text = pool.pop(0) if pool else "Can you elaborate on a related challenge you faced?"
-            
+            next_q_obj = pool.pop(0) if pool else {"text": "Can you elaborate on a related challenge you faced?", "bank_id": None}
+            if isinstance(next_q_obj, str):
+                next_q_text = next_q_obj
+                next_q_bank_id = None
+            else:
+                next_q_text = next_q_obj.get("text")
+                next_q_bank_id = next_q_obj.get("bank_id")
             roadmap["question_matrix"] = q_matrix
             session.improvement_roadmap = roadmap
 
             new_list = list(session.questions)
             new_list.append(next_q_text)
             session.questions = new_list
-
             time_limit = 120 if next_diff == "easy" else 150 if next_diff == "medium" else 180
+            
+            # KEYWORDS
+            from services.gemini_service import gemini_service
+            next_q_keywords = gemini_service.generate_keywords(next_q_text)
+
             new_q = InterviewQuestion(
                 session_id=session.id,
                 question_text=next_q_text,
                 difficulty=next_diff.capitalize(),
                 order_num=len(new_list),
+                suggested_keywords=next_q_keywords,
+                bank_id=next_q_bank_id,
                 time_limit_secs=time_limit
             )
             db.session.add(new_q)
@@ -368,111 +419,14 @@ def submit_answer():
                 "text": new_q.question_text,
                 "order": new_q.order_num,
                 "difficulty": new_q.difficulty,
-                "time_limit": new_q.time_limit_secs
+                "time_limit": new_q.time_limit_secs,
+                "keywords": new_q.suggested_keywords
             }
         except Exception as matrix_err:
             print(f"[Scalability Pass] Matrix Error: {matrix_err}")
             pass
     
     db.session.commit()
-
-    # 6. Dispatch DEEP PASS to Celery (includes FAST feedback now)
-    from tasks.interview_tasks import process_answer_deep_pass
-    task_id = "sync-fallback"
-    
-    from flask import current_app
-    celery_app = current_app.extensions.get("celery")
-    
-    if celery_app:
-        print(f"[Async] Celery app found in extensions: {celery_app}")
-        try:
-            # Check if redis is actually reachable
-            celery_app.backend.client.ping()
-            print("[Async] Redis ping successful, dispatching task...")
-            task = process_answer_deep_pass.delay(
-                session_id=session.id,
-                question_id=question.id,
-                audio_path=wav_path or audio_path,
-                final_transcript="", # Will be transcribed inside task
-                voice_stats_json=voice_stats,
-                filler_stats_json=filler_stats,
-                fast_score=0, 
-                cached_facial_data=facial_data
-            )
-            task_id = task.id
-            print(f"[Async] Task dispatched successfully: {task_id}")
-        except Exception as e:
-            print(f"[Async] Celery dispatch failed or Redis unreachable: {e}")
-    else:
-        print("[Async] ⚠️ Celery app NOT FOUND in extensions. Falling back to sync.")
-
-    sync_result = None
-
-    # Fallback if Celery is not active
-    if task_id == "sync-fallback":
-        try:
-            from tasks.interview_tasks import _sync_deep_pass
-            sync_result = _sync_deep_pass(
-                session.id,
-                question.id,
-                wav_path or audio_path,
-                final_transcript,
-                voice_stats,
-                filler_stats,
-                0,
-                facial_data
-            )
-        except Exception as sync_e:
-            print(f"[Sync Deep Pass] Failed: {sync_e}")
-
-    # Return local metrics immediately — UI will show "AI Analysis Pending..." for score/feedback
-    fast_analysis = {
-        "pending": True,
-        "pace_wpm": voice_stats.get("pace_wpm", 0) if voice_stats else 0,
-        "pitch_avg": voice_stats.get("avg_pitch", 0) if voice_stats else 0,
-        "energy_score": voice_stats.get("energy_score", 0) if voice_stats else 0,
-        "fillers": filler_stats.get("count", 0) if filler_stats else 0,
-        "dominant_emotion": dominant_emotion,
-        "facial": {
-            "confidence_score": facial_data.get("avg_conf", 0),
-            "eye_contact_score": facial_data.get("avg_eye", 0),
-            "posture_score": facial_data.get("avg_post", 0)
-        }
-    }
-
-    # If async is unavailable but sync fallback completed, return a fully-resolved payload
-    # so the interview room never gets stuck waiting on a non-existent task.
-    if sync_result and isinstance(sync_result, dict) and sync_result.get("fast_analysis"):
-        merged_fast_analysis = {
-            **fast_analysis,
-            **sync_result.get("fast_analysis", {}),
-            "pending": False,
-        }
-        return jsonify({
-            "task_id": None,
-            "question_id": question.id,
-            "next_question": next_question_obj,
-            "fast_analysis": merged_fast_analysis,
-            "message": "Fast pass completed (sync fallback)."
-        }), 200
-
-    return jsonify({
-        "task_id": task_id,
-        "question_id": question.id,
-        "next_question": next_question_obj,
-        "fast_analysis": fast_analysis,
-        "message": "Fast pass completed!"
-    }), 200
-
-@mock_bp.route("/task-status/<task_id>", methods=["GET"])
-@limiter.exempt
-@jwt_required()
-def get_task_status(task_id):
-    """
-    Poll the Celery task state.
-    Returns: {status, stage, progress}  (frontend uses for progress UI)
-    state values: PENDING | STARTED | SUCCESS | FAILURE | RETRY
-    """
     from flask import current_app
     celery_app = current_app.extensions.get("celery")
     if celery_app is None:
@@ -892,6 +846,64 @@ def get_session_status(session_id):
         return jsonify({"status": "completed", "progress": 100}), 200
 
     answered_count = AnswerAnalysis.query.filter_by(session_id=session.id).count()
+    if answered_count + 1 < session.num_questions:
+        try:
+            diff_levels = ["easy", "medium", "hard"]
+            curr_diff = question.difficulty.lower()
+            if curr_diff not in diff_levels: curr_diff = "medium"
+            
+            # Use facial confidence as a proxy for adaptive decision
+            next_diff = curr_diff
+            if avg_conf > 85: next_diff = diff_levels[min(2, diff_levels.index(curr_diff) + 1)]
+            elif avg_conf < 40: next_diff = diff_levels[max(0, diff_levels.index(curr_diff) - 1)]
+
+            roadmap = session.improvement_roadmap or {}
+            q_matrix = roadmap.get("question_matrix", {})
+            pool = q_matrix.get(next_diff, [])
+            next_q_obj = pool.pop(0) if pool else {"text": "Can you elaborate on a related challenge you faced?", "bank_id": None}
+            if isinstance(next_q_obj, str):
+                next_q_text = next_q_obj
+                next_q_bank_id = None
+            else:
+                next_q_text = next_q_obj.get("text")
+                next_q_bank_id = next_q_obj.get("bank_id")
+            roadmap["question_matrix"] = q_matrix
+            session.improvement_roadmap = roadmap
+
+            new_list = list(session.questions)
+            new_list.append(next_q_text)
+            session.questions = new_list
+            time_limit = 120 if next_diff == "easy" else 150 if next_diff == "medium" else 180
+            
+            # KEYWORDS
+            from services.gemini_service import gemini_service
+            next_q_keywords = gemini_service.generate_keywords(next_q_text)
+
+            new_q = InterviewQuestion(
+                session_id=session.id,
+                question_text=next_q_text,
+                difficulty=next_diff.capitalize(),
+                order_num=len(new_list),
+                suggested_keywords=next_q_keywords,
+                bank_id=next_q_bank_id,
+                time_limit_secs=time_limit
+            )
+            db.session.add(new_q)
+            db.session.flush()
+
+            next_question_obj = {
+                "id": new_q.id,
+                "text": new_q.question_text,
+                "order": new_q.order_num,
+                "difficulty": new_q.difficulty,
+                "time_limit": new_q.time_limit_secs,
+                "keywords": new_q.suggested_keywords
+            }
+        except Exception as matrix_err:
+            print(f"[Scalability Pass] Matrix Error: {matrix_err}")
+            pass
+    
+    db.session.commit()
     is_complete = answered_count >= session.num_questions
     
     return jsonify({

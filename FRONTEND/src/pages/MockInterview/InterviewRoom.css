@@ -131,9 +131,42 @@
     border-radius: 999px;
     font-size: 10px;
     font-weight: 700;
-    backdrop-filter: blur(12px);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    backdrop-filter: blur(8px);
     z-index: 10;
+    border: 1px solid rgba(255, 255, 255, 0.1);
 }
+
+.ir-webcam-placeholder {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: #1a1625;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    z-index: 5;
+    gap: 15px;
+    text-align: center;
+    padding: 20px;
+}
+
+.ir-webcam-placeholder p {
+    font-weight: 600;
+    margin: 0;
+}
+
+.ir-webcam-placeholder span {
+    font-size: 0.85rem;
+    opacity: 0.6;
+    max-width: 250px;
+}
+
 
 .ir-connection-badge.connected {
     background: rgba(34, 197, 94, 0.2);

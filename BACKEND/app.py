@@ -57,6 +57,7 @@ from routes.auth import auth_bp
 from routes.mock_interview import mock_bp
 from routes.fake_job import fake_job_bp
 from routes.roadmap import roadmap_bp
+from routes.training import training_bp
 
 # ══════════════════════════════════════════════════════════════════
 #  APP FACTORY
@@ -110,6 +111,7 @@ app.register_blueprint(auth_bp, url_prefix="/api/auth")
 app.register_blueprint(mock_bp, url_prefix="/api/mock")
 app.register_blueprint(fake_job_bp)
 app.register_blueprint(roadmap_bp, url_prefix="/api/roadmap")
+app.register_blueprint(training_bp, url_prefix="/api/training")
 
 
 # ── FFMPEG Diagnostic Check ────────────────────────────────────

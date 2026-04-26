@@ -74,11 +74,12 @@ def process_answer_deep_pass(
             raise ValueError(f"Session {session_id} or Question {question_id} not found in DB")
 
         # ─────────────────────────────────────────────────────────
-        #  STAGE 0 — FAST PASS (Parallelized for Speed)
+        #  STAGE 0 — FAST PASS (Groq-Powered Ultra High Speed)
         # ─────────────────────────────────────────────────────────
         self.update_state(state="STARTED", meta={"stage": "Crunching numbers and coaching insight...", "progress": 35})
         
         from concurrent.futures import ThreadPoolExecutor
+        from services.groq_service import groq_service
         
         current_metrics = {
             "confidence": cached_facial_data.get("avg_conf", 70),
@@ -87,24 +88,47 @@ def process_answer_deep_pass(
             "fillers": filler_stats_json.get("count", 0) if filler_stats_json else 0
         }
 
+        # [NEW] Deterministic Static Scoring (Priority)
+        static_analysis = None
+        if question.bank_id:
+            from services.scoring_engine import scoring_engine
+            static_analysis = scoring_engine.evaluate_answer(question.bank_id, final_transcript)
+        
+        if static_analysis:
+            fast_score = static_analysis["score"]
+            print(f"[Async Task] 🎯 Deterministic Score Applied: {fast_score}")
+
         with ThreadPoolExecutor(max_workers=2) as executor:
-            print("[Async Task] 🚀 Launching Parallel AI Evaluators...")
-            future_score    = executor.submit(gemini_service.fast_evaluate, question.question_text, final_transcript)
-            future_feedback = executor.submit(gemini_service.generate_fast_feedback, question.question_text, final_transcript, current_metrics)
+            print("[Async Task] 🚀 Launching Parallel Groq Evaluators...")
+            # If we have a static score, we still run feedback via Groq for variety,
+            # but we use the static_score for the numerical value.
+            future_score    = executor.submit(groq_service.fast_evaluate, question.question_text, final_transcript)
+            future_feedback = executor.submit(groq_service.generate_fast_feedback, question.question_text, final_transcript, current_metrics)
             
             try:
-                fast_score = future_score.result(timeout=12)
-                print(f"[Async Task] ✅ Fast Score received: {fast_score}")
+                # If we have static analysis, it overrides LLM fast_score
+                if static_analysis:
+                    fast_score = static_analysis["score"]
+                else:
+                    fast_score = future_score.result(timeout=8)
+                print(f"[Async Task] ✅ Final Fast Score: {fast_score}")
             except Exception as e:
-                print(f"[Async Task] ⚠️ Fast Score timed out or failed: {e}")
-                fast_score = 70
+                print(f"[Async Task] ⚠️ Groq Score failed: {e}. Falling back to Gemini.")
+                if not static_analysis:
+                    try:
+                        fast_score = gemini_service.fast_evaluate(question.question_text, final_transcript)
+                    except:
+                        fast_score = 70
                 
             try:
-                fast_feedback_text = future_feedback.result(timeout=12)
-                print(f"[Async Task] ✅ Fast Feedback received: {len(fast_feedback_text)} chars")
+                fast_feedback_text = future_feedback.result(timeout=8)
+                print(f"[Async Task] ✅ Groq Fast Feedback: {len(fast_feedback_text)} chars")
             except Exception as e:
-                print(f"[Async Task] ⚠️ Fast Feedback timed out or failed: {e}")
-                fast_feedback_text = "Analysis complete! Focus on clarity and maintaining a steady pace for your next response."
+                print(f"[Async Task] ⚠️ Groq Feedback failed: {e}. Falling back to Gemini.")
+                try:
+                    fast_feedback_text = gemini_service.generate_fast_feedback(question.question_text, final_transcript, current_metrics)
+                except:
+                    fast_feedback_text = "Analysis complete! Focus on clarity and maintaining a steady pace for your next response."
 
         # ─────────────────────────────────────────────────────────
         #  FINISH FAST PASS — Return to UI immediately!!
@@ -163,6 +187,11 @@ def process_answer_ultra_deep_pass(session_id, question_id, final_transcript, fa
         question = InterviewQuestion.query.get(question_id)
         
         # [STAGE 1 — AI Evaluation (Deep Gemini)]
+        static_analysis = None
+        if question.bank_id:
+            from services.scoring_engine import scoring_engine
+            static_analysis = scoring_engine.evaluate_answer(question.bank_id, final_transcript)
+
         prompt = f"""
         Role: {session.job_role}
         Question: {question.question_text}
@@ -171,9 +200,20 @@ def process_answer_ultra_deep_pass(session_id, question_id, final_transcript, fa
         """
         ai_analysis = gemini_service.analyze_answer(prompt)
         
-        relevance_score  = ai_analysis.get("relevance", fast_score)
-        depth_score      = ai_analysis.get("depth",     fast_score)
-        comm_score       = ai_analysis.get("communication", fast_score)
+        # If we have static analysis, let it influence or override parts of the deep scoring
+        if static_analysis:
+            relevance_score  = static_analysis["score"] # Use static score as the primary relevance indicator
+            depth_score      = ai_analysis.get("depth", static_analysis["score"])
+            comm_score       = ai_analysis.get("communication", static_analysis["score"])
+            # Override hint with the static ideal answer
+            from services.scoring_engine import scoring_engine
+            bank_q = scoring_engine.questions_bank.get(question.bank_id, {})
+            ideal_hint = bank_q.get("ideal_answer", ai_analysis.get("hint", ""))
+        else:
+            relevance_score  = ai_analysis.get("relevance", fast_score)
+            depth_score      = ai_analysis.get("depth",     fast_score)
+            comm_score       = ai_analysis.get("communication", fast_score)
+            ideal_hint       = ai_analysis.get("hint", "")
         
         overall_score = round(relevance_score * 0.4 + depth_score * 0.4 + comm_score * 0.2, 1)
 
@@ -214,7 +254,7 @@ def process_answer_ultra_deep_pass(session_id, question_id, final_transcript, fa
         ans.communication_score=comm_score
         ans.overall_answer_score=overall_score
         ans.ai_feedback=ai_analysis.get("feedback", "")
-        ans.ideal_answer_hint=ai_analysis.get("hint", "")
+        ans.ideal_answer_hint=ideal_hint
         
         db.session.commit()
         print(f"[Ultra Deep] ✅ Background analysis saved for Q:{question_id}")

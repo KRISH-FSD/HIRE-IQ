@@ -1,0 +1,2438 @@
+[
+    {
+        "id": "swe_001",
+        "role": "Software Engineer",
+        "difficulty": "Easy",
+        "topic": "Data Structures",
+        "question": "What is the difference between an Array and a Linked List?",
+        "ideal_answer": "An array stores elements in contiguous memory locations with O(1) random access but O(n) insertion/deletion. A linked list stores elements as nodes with pointers, allowing O(1) insertion/deletion at known positions but O(n) access time. Arrays are better for read-heavy workloads; linked lists for frequent insertions and deletions.",
+        "keywords": [
+            {
+                "term": "Contiguous memory",
+                "weight": 20
+            },
+            {
+                "term": "Random access",
+                "weight": 20
+            },
+            {
+                "term": "Insertion deletion",
+                "weight": 20
+            },
+            {
+                "term": "Nodes pointers",
+                "weight": 20
+            },
+            {
+                "term": "Time complexity",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "swe_002",
+        "role": "Software Engineer",
+        "difficulty": "Easy",
+        "topic": "OOP",
+        "question": "What are the four pillars of Object-Oriented Programming?",
+        "ideal_answer": "The four pillars are Encapsulation (bundling data and methods, hiding internal state), Inheritance (child classes inherit properties from parent classes), Polymorphism (same interface, different implementations), and Abstraction (hiding complex implementation details behind simple interfaces).",
+        "keywords": [
+            {
+                "term": "Encapsulation",
+                "weight": 25
+            },
+            {
+                "term": "Inheritance",
+                "weight": 25
+            },
+            {
+                "term": "Polymorphism",
+                "weight": 25
+            },
+            {
+                "term": "Abstraction",
+                "weight": 25
+            }
+        ]
+    },
+    {
+        "id": "swe_003",
+        "role": "Software Engineer",
+        "difficulty": "Medium",
+        "topic": "System Design",
+        "question": "Explain the purpose of a Load Balancer in a distributed system.",
+        "ideal_answer": "A load balancer distributes incoming network traffic across multiple servers to ensure high availability and reliability. It prevents any single server from becoming a bottleneck and uses health checks to redirect traffic away from failing nodes. Common algorithms include Round Robin, Least Connections, and IP Hash.",
+        "keywords": [
+            {
+                "term": "High Availability",
+                "weight": 25
+            },
+            {
+                "term": "Traffic distribution",
+                "weight": 20
+            },
+            {
+                "term": "Bottleneck",
+                "weight": 15
+            },
+            {
+                "term": "Health checks",
+                "weight": 20
+            },
+            {
+                "term": "Scalability",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "swe_004",
+        "role": "Software Engineer",
+        "difficulty": "Medium",
+        "topic": "Algorithms",
+        "question": "Explain the difference between BFS and DFS graph traversal.",
+        "ideal_answer": "BFS (Breadth-First Search) explores nodes level by level using a queue, making it ideal for shortest path problems. DFS (Depth-First Search) explores as far as possible along each branch using a stack or recursion, making it ideal for topological sorting, cycle detection, and maze solving. BFS guarantees shortest path in unweighted graphs; DFS uses less memory for deep graphs.",
+        "keywords": [
+            {
+                "term": "Breadth-First Search",
+                "weight": 20
+            },
+            {
+                "term": "Depth-First Search",
+                "weight": 20
+            },
+            {
+                "term": "Queue stack",
+                "weight": 20
+            },
+            {
+                "term": "Shortest path",
+                "weight": 20
+            },
+            {
+                "term": "Graph traversal",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "swe_005",
+        "role": "Software Engineer",
+        "difficulty": "Hard",
+        "topic": "System Design",
+        "question": "How would you design a URL shortening service like bit.ly?",
+        "ideal_answer": "Design involves: an API layer accepting long URLs, a hash function (Base62 encoding) generating 6-7 character short codes, a distributed key-value store (like Redis or Cassandra) mapping short codes to long URLs, a CDN and caching layer for fast redirects, rate limiting to prevent abuse, analytics pipeline for click tracking, and database sharding for horizontal scalability. Handle collisions using retry with different hash or pre-generated key pools.",
+        "keywords": [
+            {
+                "term": "Base62 encoding",
+                "weight": 20
+            },
+            {
+                "term": "Key-value store",
+                "weight": 20
+            },
+            {
+                "term": "Caching",
+                "weight": 20
+            },
+            {
+                "term": "Database sharding",
+                "weight": 20
+            },
+            {
+                "term": "Rate limiting",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "swe_006",
+        "role": "Software Engineer",
+        "difficulty": "Hard",
+        "topic": "Concurrency",
+        "question": "What is a deadlock and how do you prevent it?",
+        "ideal_answer": "A deadlock occurs when two or more threads are waiting for each other to release resources, causing all to be stuck permanently. The four Coffman conditions are mutual exclusion, hold and wait, no preemption, and circular wait. Prevention strategies include: lock ordering (always acquire locks in the same order), lock timeout with retry, using tryLock, avoiding nested locks, and using higher-level concurrency abstractions like semaphores or message queues.",
+        "keywords": [
+            {
+                "term": "Coffman conditions",
+                "weight": 20
+            },
+            {
+                "term": "Circular wait",
+                "weight": 20
+            },
+            {
+                "term": "Lock ordering",
+                "weight": 20
+            },
+            {
+                "term": "Mutual exclusion",
+                "weight": 20
+            },
+            {
+                "term": "Thread synchronization",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "fe_001",
+        "role": "Frontend Developer",
+        "difficulty": "Easy",
+        "topic": "HTML/CSS",
+        "question": "What is the CSS Box Model and how does it work?",
+        "ideal_answer": "The CSS Box Model describes how every HTML element is rendered as a rectangular box consisting of four layers: content (inner text/image), padding (space between content and border), border (surrounds padding), and margin (space outside the border). The box-sizing property controls whether width/height include padding and border (border-box) or just the content (content-box).",
+        "keywords": [
+            {
+                "term": "Content padding border margin",
+                "weight": 25
+            },
+            {
+                "term": "Box-sizing",
+                "weight": 25
+            },
+            {
+                "term": "Border-box",
+                "weight": 25
+            },
+            {
+                "term": "Rectangular box",
+                "weight": 25
+            }
+        ]
+    },
+    {
+        "id": "fe_002",
+        "role": "Frontend Developer",
+        "difficulty": "Easy",
+        "topic": "JavaScript",
+        "question": "What is the difference between 'let', 'const', and 'var' in JavaScript?",
+        "ideal_answer": "var is function-scoped, hoisted, and can be redeclared. let is block-scoped, not hoisted in a usable way, and cannot be redeclared but can be reassigned. const is block-scoped, cannot be reassigned or redeclared, but object properties can still be mutated. Modern JavaScript best practice is to use const by default and let when reassignment is needed, avoiding var.",
+        "keywords": [
+            {
+                "term": "Block scope",
+                "weight": 25
+            },
+            {
+                "term": "Hoisting",
+                "weight": 25
+            },
+            {
+                "term": "Reassignment",
+                "weight": 25
+            },
+            {
+                "term": "Function scope",
+                "weight": 25
+            }
+        ]
+    },
+    {
+        "id": "fe_003",
+        "role": "Frontend Developer",
+        "difficulty": "Medium",
+        "topic": "React",
+        "question": "Explain the React component lifecycle and how hooks replace lifecycle methods.",
+        "ideal_answer": "React class components have lifecycle methods: componentDidMount (after mount), componentDidUpdate (after update), componentWillUnmount (before removal). Hooks replace these: useEffect with an empty dependency array replaces componentDidMount, useEffect with dependencies replaces componentDidUpdate, and returning a cleanup function from useEffect replaces componentWillUnmount. useState manages local state, replacing this.state.",
+        "keywords": [
+            {
+                "term": "useEffect",
+                "weight": 25
+            },
+            {
+                "term": "useState",
+                "weight": 20
+            },
+            {
+                "term": "Lifecycle methods",
+                "weight": 20
+            },
+            {
+                "term": "Dependency array",
+                "weight": 20
+            },
+            {
+                "term": "Cleanup function",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "fe_004",
+        "role": "Frontend Developer",
+        "difficulty": "Medium",
+        "topic": "Performance",
+        "question": "How do you optimize the performance of a React application?",
+        "ideal_answer": "Key optimizations include: React.memo to prevent unnecessary re-renders of functional components, useMemo and useCallback to memoize expensive calculations and functions, code splitting with React.lazy and Suspense to reduce bundle size, virtualization for long lists using react-window, avoiding anonymous functions in render, using production builds, and optimizing images with lazy loading.",
+        "keywords": [
+            {
+                "term": "React.memo",
+                "weight": 20
+            },
+            {
+                "term": "useMemo useCallback",
+                "weight": 20
+            },
+            {
+                "term": "Code splitting",
+                "weight": 20
+            },
+            {
+                "term": "Virtualization",
+                "weight": 20
+            },
+            {
+                "term": "Bundle size",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "fe_005",
+        "role": "Frontend Developer",
+        "difficulty": "Hard",
+        "topic": "Browser Internals",
+        "question": "Explain the Critical Rendering Path and how to optimize it.",
+        "ideal_answer": "The Critical Rendering Path is the sequence of steps the browser follows to render a page: constructing the DOM from HTML, CSSOM from CSS, combining them into a Render Tree, calculating layout, and painting. Optimizations include: minimizing render-blocking resources by deferring non-critical JS and CSS, inlining critical CSS, using async/defer attributes on scripts, reducing HTTP requests, and using resource hints like preload and prefetch.",
+        "keywords": [
+            {
+                "term": "DOM CSSOM",
+                "weight": 20
+            },
+            {
+                "term": "Render tree",
+                "weight": 20
+            },
+            {
+                "term": "Render blocking",
+                "weight": 20
+            },
+            {
+                "term": "Async defer",
+                "weight": 20
+            },
+            {
+                "term": "Critical CSS",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "fe_006",
+        "role": "Frontend Developer",
+        "difficulty": "Hard",
+        "topic": "JavaScript",
+        "question": "How does the JavaScript Event Loop work?",
+        "ideal_answer": "JavaScript is single-threaded and uses an event loop to handle asynchronous operations. The call stack executes synchronous code. Web APIs (setTimeout, fetch) handle async tasks and push callbacks to the callback queue when done. The event loop checks if the call stack is empty and moves items from the queue. Microtasks (Promises, queueMicrotask) have a separate queue with higher priority than macrotasks (setTimeout, setInterval).",
+        "keywords": [
+            {
+                "term": "Call stack",
+                "weight": 20
+            },
+            {
+                "term": "Event loop",
+                "weight": 20
+            },
+            {
+                "term": "Microtasks macrotasks",
+                "weight": 20
+            },
+            {
+                "term": "Callback queue",
+                "weight": 20
+            },
+            {
+                "term": "Single threaded",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "be_001",
+        "role": "Backend Developer",
+        "difficulty": "Easy",
+        "topic": "APIs",
+        "question": "What is REST and what are its key principles?",
+        "ideal_answer": "REST (Representational State Transfer) is an architectural style for APIs. Key principles: Statelessness (each request contains all needed information), Client-Server separation, Uniform Interface (consistent resource naming with HTTP verbs GET/POST/PUT/DELETE/PATCH), Cacheable responses, Layered System, and optional Code on Demand. Resources are identified by URIs and represented in formats like JSON or XML.",
+        "keywords": [
+            {
+                "term": "Stateless",
+                "weight": 20
+            },
+            {
+                "term": "HTTP verbs",
+                "weight": 20
+            },
+            {
+                "term": "Resources URI",
+                "weight": 20
+            },
+            {
+                "term": "Client server",
+                "weight": 20
+            },
+            {
+                "term": "Uniform interface",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "be_002",
+        "role": "Backend Developer",
+        "difficulty": "Easy",
+        "topic": "Databases",
+        "question": "What is the difference between SQL and NoSQL databases?",
+        "ideal_answer": "SQL databases are relational, use structured schemas, support ACID transactions, and are best for complex queries and data integrity (e.g., PostgreSQL, MySQL). NoSQL databases are non-relational, schema-flexible, designed for horizontal scaling, and suited for unstructured or semi-structured data (e.g., MongoDB for documents, Redis for key-value, Cassandra for wide-column). Choose SQL for consistency; NoSQL for scalability and flexibility.",
+        "keywords": [
+            {
+                "term": "Relational schema",
+                "weight": 20
+            },
+            {
+                "term": "ACID transactions",
+                "weight": 20
+            },
+            {
+                "term": "Horizontal scaling",
+                "weight": 20
+            },
+            {
+                "term": "Schema flexibility",
+                "weight": 20
+            },
+            {
+                "term": "Consistency availability",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "be_003",
+        "role": "Backend Developer",
+        "difficulty": "Medium",
+        "topic": "Databases",
+        "question": "What is database indexing and when should you use it?",
+        "ideal_answer": "An index is a data structure (typically a B-tree or hash) that speeds up data retrieval at the cost of additional storage and slower writes. Use indexes on columns frequently used in WHERE clauses, JOIN conditions, and ORDER BY. Avoid over-indexing as it slows down INSERT/UPDATE/DELETE operations. Composite indexes should follow the most-selective-first rule. Use EXPLAIN ANALYZE to understand query plans.",
+        "keywords": [
+            {
+                "term": "B-tree index",
+                "weight": 20
+            },
+            {
+                "term": "Query performance",
+                "weight": 20
+            },
+            {
+                "term": "Write overhead",
+                "weight": 20
+            },
+            {
+                "term": "Composite index",
+                "weight": 20
+            },
+            {
+                "term": "EXPLAIN ANALYZE",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "be_004",
+        "role": "Backend Developer",
+        "difficulty": "Medium",
+        "topic": "System Design",
+        "question": "What is caching and what are common caching strategies?",
+        "ideal_answer": "Caching stores frequently accessed data in fast storage to reduce latency and backend load. Common strategies: Cache-Aside (app checks cache first, loads from DB on miss), Write-Through (write to cache and DB simultaneously), Write-Behind (write to cache, async sync to DB), and Read-Through (cache handles DB reads). Cache invalidation strategies include TTL (time-to-live), event-based invalidation, and LRU eviction policy.",
+        "keywords": [
+            {
+                "term": "Cache-aside",
+                "weight": 20
+            },
+            {
+                "term": "Write-through",
+                "weight": 20
+            },
+            {
+                "term": "TTL eviction",
+                "weight": 20
+            },
+            {
+                "term": "Cache invalidation",
+                "weight": 20
+            },
+            {
+                "term": "Latency reduction",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "be_005",
+        "role": "Backend Developer",
+        "difficulty": "Hard",
+        "topic": "System Design",
+        "question": "How would you design a rate limiting system for an API?",
+        "ideal_answer": "Rate limiting controls request frequency per client. Common algorithms: Token Bucket (tokens refill at a rate, allows bursts), Leaky Bucket (smooth output rate), Fixed Window Counter (count resets at fixed intervals, has edge-case burst issue), Sliding Window Log (accurate but memory intensive), Sliding Window Counter (hybrid approach). Implementation uses Redis with atomic operations. Store counts by IP or API key, return 429 Too Many Requests when exceeded, include Retry-After headers.",
+        "keywords": [
+            {
+                "term": "Token bucket",
+                "weight": 20
+            },
+            {
+                "term": "Sliding window",
+                "weight": 20
+            },
+            {
+                "term": "Redis atomic",
+                "weight": 20
+            },
+            {
+                "term": "429 status code",
+                "weight": 20
+            },
+            {
+                "term": "API key throttling",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "be_006",
+        "role": "Backend Developer",
+        "difficulty": "Hard",
+        "topic": "Distributed Systems",
+        "question": "Explain the CAP theorem and its implications for distributed databases.",
+        "ideal_answer": "CAP theorem states that a distributed system can guarantee only two of three properties simultaneously: Consistency (all nodes return the same data), Availability (every request receives a response), and Partition Tolerance (system works despite network failures). Since network partitions are inevitable, systems choose CP (consistent during partition, may reject requests) like HBase or AP (available during partition, may return stale data) like Cassandra. PACELC extends CAP to also consider latency vs consistency tradeoffs.",
+        "keywords": [
+            {
+                "term": "Consistency availability",
+                "weight": 20
+            },
+            {
+                "term": "Partition tolerance",
+                "weight": 25
+            },
+            {
+                "term": "Network partition",
+                "weight": 20
+            },
+            {
+                "term": "CP AP systems",
+                "weight": 20
+            },
+            {
+                "term": "PACELC",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "fs_001",
+        "role": "Full Stack Developer",
+        "difficulty": "Easy",
+        "topic": "Web Fundamentals",
+        "question": "What happens when you type a URL into a browser and press Enter?",
+        "ideal_answer": "The browser parses the URL, checks the local DNS cache, then queries a DNS resolver to get the server IP. A TCP connection is established via a 3-way handshake. For HTTPS, a TLS handshake follows. The browser sends an HTTP GET request. The server processes it and returns an HTTP response with HTML. The browser parses HTML, fetches linked CSS/JS/images, builds the DOM and CSSOM, creates the Render Tree, performs layout, and paints the page.",
+        "keywords": [
+            {
+                "term": "DNS resolution",
+                "weight": 20
+            },
+            {
+                "term": "TCP handshake",
+                "weight": 20
+            },
+            {
+                "term": "TLS HTTPS",
+                "weight": 20
+            },
+            {
+                "term": "HTTP request response",
+                "weight": 20
+            },
+            {
+                "term": "DOM rendering",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "fs_002",
+        "role": "Full Stack Developer",
+        "difficulty": "Medium",
+        "topic": "Authentication",
+        "question": "Explain JWT authentication and how it compares to session-based auth.",
+        "ideal_answer": "JWT (JSON Web Token) is stateless: the server signs a token containing user claims, the client stores and sends it with each request, and the server verifies the signature without a database lookup. Session-based auth stores session data server-side (in DB or Redis) and sends the client a session ID cookie. JWT scales better horizontally since no shared session store is needed. Sessions are easier to invalidate immediately. JWTs should use short expiry with refresh tokens to mitigate the revocation problem.",
+        "keywords": [
+            {
+                "term": "Stateless JWT",
+                "weight": 20
+            },
+            {
+                "term": "Token signature",
+                "weight": 20
+            },
+            {
+                "term": "Session store",
+                "weight": 20
+            },
+            {
+                "term": "Refresh token",
+                "weight": 20
+            },
+            {
+                "term": "Token revocation",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "fs_003",
+        "role": "Full Stack Developer",
+        "difficulty": "Medium",
+        "topic": "Architecture",
+        "question": "What is the difference between monolithic and microservices architecture?",
+        "ideal_answer": "A monolith is a single deployable unit where all components share the same process and database. It is simpler to develop initially but becomes hard to scale and maintain. Microservices decompose the application into independent services, each with its own database, deployed separately, and communicating via APIs or message queues. Microservices offer independent scaling, technology flexibility, and fault isolation but add complexity in service discovery, distributed transactions, and observability.",
+        "keywords": [
+            {
+                "term": "Independent services",
+                "weight": 20
+            },
+            {
+                "term": "Single deployable",
+                "weight": 20
+            },
+            {
+                "term": "Service communication",
+                "weight": 20
+            },
+            {
+                "term": "Independent scaling",
+                "weight": 20
+            },
+            {
+                "term": "Fault isolation",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "fs_004",
+        "role": "Full Stack Developer",
+        "difficulty": "Hard",
+        "topic": "System Design",
+        "question": "How would you design a real-time notification system?",
+        "ideal_answer": "Design includes: a notification service that receives events from various microservices via a message broker (Kafka or RabbitMQ), a fan-out service to determine which users to notify, WebSockets or Server-Sent Events for real-time push to connected clients, a fallback to polling for clients that don't support WebSockets, a notification store (Cassandra) for persistence, and a delivery status tracking system. Use Redis Pub/Sub for horizontal scaling of WebSocket connections.",
+        "keywords": [
+            {
+                "term": "WebSockets",
+                "weight": 20
+            },
+            {
+                "term": "Message broker Kafka",
+                "weight": 20
+            },
+            {
+                "term": "Fan-out",
+                "weight": 20
+            },
+            {
+                "term": "Redis Pub/Sub",
+                "weight": 20
+            },
+            {
+                "term": "Server-Sent Events",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "mob_001",
+        "role": "Mobile Developer",
+        "difficulty": "Easy",
+        "topic": "Mobile Fundamentals",
+        "question": "What is the difference between native, hybrid, and cross-platform mobile development?",
+        "ideal_answer": "Native development uses platform-specific languages (Swift/Kotlin) for maximum performance and API access. Hybrid apps wrap a web app in a native container (Cordova/Ionic), sharing code but with performance limitations. Cross-platform frameworks (React Native, Flutter) write once and compile to native-like code, balancing code reuse with near-native performance. Native is best for performance-critical apps; cross-platform for faster development across both platforms.",
+        "keywords": [
+            {
+                "term": "Native performance",
+                "weight": 20
+            },
+            {
+                "term": "Cross-platform",
+                "weight": 25
+            },
+            {
+                "term": "React Native Flutter",
+                "weight": 20
+            },
+            {
+                "term": "Code reuse",
+                "weight": 20
+            },
+            {
+                "term": "WebView hybrid",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "mob_002",
+        "role": "Mobile Developer",
+        "difficulty": "Medium",
+        "topic": "iOS/Android",
+        "question": "Explain the Activity lifecycle in Android or the ViewController lifecycle in iOS.",
+        "ideal_answer": "Android Activity lifecycle: onCreate (initialize), onStart (visible), onResume (interactive), onPause (partially hidden), onStop (not visible), onDestroy (cleanup). In iOS, UIViewController lifecycle: viewDidLoad (once after loading), viewWillAppear/viewDidAppear (each time shown), viewWillDisappear/viewDidDisappear (each time hidden). Understanding these is critical for managing resources, saving state, and preventing memory leaks.",
+        "keywords": [
+            {
+                "term": "onCreate onResume",
+                "weight": 25
+            },
+            {
+                "term": "viewDidLoad viewWillAppear",
+                "weight": 25
+            },
+            {
+                "term": "Lifecycle callbacks",
+                "weight": 20
+            },
+            {
+                "term": "State management",
+                "weight": 15
+            },
+            {
+                "term": "Memory management",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "mob_003",
+        "role": "Mobile Developer",
+        "difficulty": "Hard",
+        "topic": "Performance",
+        "question": "How do you handle offline-first architecture in a mobile application?",
+        "ideal_answer": "Offline-first apps store data locally first and sync with the server when connected. Use a local database (Room for Android, Core Data for iOS, or SQLite via libraries) as the source of truth. Implement a sync engine that queues mutations when offline and replays them on reconnect. Handle conflict resolution (last-write-wins or server-authority). Use background sync jobs and observe network connectivity. Libraries like Apollo (GraphQL) or Realm simplify this.",
+        "keywords": [
+            {
+                "term": "Local database",
+                "weight": 20
+            },
+            {
+                "term": "Offline sync",
+                "weight": 25
+            },
+            {
+                "term": "Conflict resolution",
+                "weight": 20
+            },
+            {
+                "term": "Background sync",
+                "weight": 20
+            },
+            {
+                "term": "Source of truth",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "devops_001",
+        "role": "DevOps Engineer",
+        "difficulty": "Easy",
+        "topic": "CI/CD",
+        "question": "What is CI/CD and what are its benefits?",
+        "ideal_answer": "CI (Continuous Integration) automatically builds and tests code on every commit to detect integration issues early. CD (Continuous Delivery) extends this by automatically deploying to staging, while Continuous Deployment goes further by deploying to production automatically. Benefits include: faster release cycles, early bug detection, reduced manual errors, consistent deployments, and shorter feedback loops for developers.",
+        "keywords": [
+            {
+                "term": "Continuous Integration",
+                "weight": 20
+            },
+            {
+                "term": "Continuous Deployment",
+                "weight": 20
+            },
+            {
+                "term": "Automated testing",
+                "weight": 20
+            },
+            {
+                "term": "Feedback loops",
+                "weight": 20
+            },
+            {
+                "term": "Build pipeline",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "devops_002",
+        "role": "DevOps Engineer",
+        "difficulty": "Medium",
+        "topic": "Containers",
+        "question": "What is the difference between Docker containers and virtual machines?",
+        "ideal_answer": "VMs include a full OS, run on a hypervisor, are heavyweight and slow to start. Containers share the host OS kernel, are lightweight, start in seconds, and are isolated via namespaces and cgroups. Docker packages applications with their dependencies. Containers use less memory and CPU but provide less isolation than VMs. VMs are better for running different OS types; containers for microservices and fast deployments.",
+        "keywords": [
+            {
+                "term": "OS kernel sharing",
+                "weight": 25
+            },
+            {
+                "term": "Namespaces cgroups",
+                "weight": 20
+            },
+            {
+                "term": "Hypervisor",
+                "weight": 20
+            },
+            {
+                "term": "Lightweight isolation",
+                "weight": 20
+            },
+            {
+                "term": "Container image",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "devops_003",
+        "role": "DevOps Engineer",
+        "difficulty": "Medium",
+        "topic": "Kubernetes",
+        "question": "Explain the core components of Kubernetes architecture.",
+        "ideal_answer": "Kubernetes has a control plane and worker nodes. Control plane: API Server (entry point for all commands), etcd (distributed key-value store for cluster state), Scheduler (assigns pods to nodes), Controller Manager (maintains desired state). Worker nodes: Kubelet (agent ensuring containers run), Kube-proxy (network rules), and Container Runtime (Docker/containerd). Pods are the smallest deployable units. Services provide stable networking for pods.",
+        "keywords": [
+            {
+                "term": "Control plane",
+                "weight": 20
+            },
+            {
+                "term": "etcd",
+                "weight": 20
+            },
+            {
+                "term": "Kubelet scheduler",
+                "weight": 20
+            },
+            {
+                "term": "Pods services",
+                "weight": 20
+            },
+            {
+                "term": "API server",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "devops_004",
+        "role": "DevOps Engineer",
+        "difficulty": "Hard",
+        "topic": "Infrastructure",
+        "question": "What is Infrastructure as Code (IaC) and what are its best practices?",
+        "ideal_answer": "IaC manages infrastructure through machine-readable configuration files instead of manual processes, using tools like Terraform, Pulumi, or AWS CloudFormation. Best practices: store IaC in version control, use modules for reusability, implement remote state with locking (Terraform S3 backend), use workspaces for environment separation, follow DRY principles, validate with linting and plan before apply, and treat infrastructure changes like code changes with PRs and review.",
+        "keywords": [
+            {
+                "term": "Terraform CloudFormation",
+                "weight": 20
+            },
+            {
+                "term": "Version control",
+                "weight": 20
+            },
+            {
+                "term": "Remote state",
+                "weight": 20
+            },
+            {
+                "term": "Idempotent",
+                "weight": 20
+            },
+            {
+                "term": "Infrastructure modules",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "devops_005",
+        "role": "DevOps Engineer",
+        "difficulty": "Hard",
+        "topic": "Observability",
+        "question": "Explain the three pillars of observability and how you implement them.",
+        "ideal_answer": "The three pillars are Metrics (numerical measurements over time, e.g., CPU usage, request rate - collected via Prometheus), Logs (timestamped records of events - aggregated via ELK Stack or Loki), and Traces (end-to-end request journey across services - captured with Jaeger or Zipkin using distributed tracing via OpenTelemetry). Together they enable root cause analysis. Grafana provides unified dashboards. SLIs, SLOs, and error budgets define reliability targets.",
+        "keywords": [
+            {
+                "term": "Metrics logs traces",
+                "weight": 25
+            },
+            {
+                "term": "Prometheus Grafana",
+                "weight": 20
+            },
+            {
+                "term": "Distributed tracing",
+                "weight": 20
+            },
+            {
+                "term": "OpenTelemetry",
+                "weight": 20
+            },
+            {
+                "term": "SLO error budget",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "ds_001",
+        "role": "Data Scientist",
+        "difficulty": "Easy",
+        "topic": "Statistics",
+        "question": "What is the difference between supervised and unsupervised learning?",
+        "ideal_answer": "Supervised learning trains models on labeled data to predict outputs (classification or regression), e.g., predicting house prices or spam detection. Unsupervised learning finds hidden patterns in unlabeled data, e.g., clustering customers or dimensionality reduction. Semi-supervised learning uses a mix of labeled and unlabeled data. The choice depends on data availability and the problem type.",
+        "keywords": [
+            {
+                "term": "Labeled data",
+                "weight": 25
+            },
+            {
+                "term": "Classification regression",
+                "weight": 25
+            },
+            {
+                "term": "Clustering",
+                "weight": 20
+            },
+            {
+                "term": "Pattern discovery",
+                "weight": 15
+            },
+            {
+                "term": "Semi-supervised",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "ds_002",
+        "role": "Data Scientist",
+        "difficulty": "Easy",
+        "topic": "Statistics",
+        "question": "What is the difference between bias and variance in machine learning?",
+        "ideal_answer": "Bias is the error from incorrect assumptions in the model, causing underfitting (model too simple to capture patterns). Variance is the error from sensitivity to small fluctuations in training data, causing overfitting (model too complex, memorizes noise). The bias-variance tradeoff means reducing one often increases the other. Regularization techniques like L1/L2 help balance both by penalizing model complexity.",
+        "keywords": [
+            {
+                "term": "Underfitting overfitting",
+                "weight": 25
+            },
+            {
+                "term": "Bias variance tradeoff",
+                "weight": 25
+            },
+            {
+                "term": "Regularization",
+                "weight": 20
+            },
+            {
+                "term": "Model complexity",
+                "weight": 15
+            },
+            {
+                "term": "Generalization",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "ds_003",
+        "role": "Data Scientist",
+        "difficulty": "Medium",
+        "topic": "Machine Learning",
+        "question": "How do you handle imbalanced datasets in classification problems?",
+        "ideal_answer": "Techniques include: resampling methods (oversampling minority class with SMOTE or undersampling majority class), using class weights in the loss function, choosing appropriate evaluation metrics (F1-score, AUC-ROC, precision-recall instead of accuracy), ensemble methods like balanced random forests, threshold tuning on the decision boundary, and collecting more minority class data. Avoid accuracy as the sole metric as it can be misleading with imbalanced data.",
+        "keywords": [
+            {
+                "term": "SMOTE oversampling",
+                "weight": 25
+            },
+            {
+                "term": "Class weights",
+                "weight": 20
+            },
+            {
+                "term": "F1 AUC-ROC",
+                "weight": 25
+            },
+            {
+                "term": "Precision recall",
+                "weight": 20
+            },
+            {
+                "term": "Imbalanced classes",
+                "weight": 10
+            }
+        ]
+    },
+    {
+        "id": "ds_004",
+        "role": "Data Scientist",
+        "difficulty": "Medium",
+        "topic": "Feature Engineering",
+        "question": "What is feature engineering and why is it important?",
+        "ideal_answer": "Feature engineering transforms raw data into informative features that improve model performance. Techniques include: handling missing values (imputation or indicator features), encoding categoricals (one-hot, label, target encoding), feature scaling (normalization, standardization), creating interaction features, binning continuous variables, extracting temporal features from dates, and applying domain knowledge. Good features often matter more than algorithm choice in practice.",
+        "keywords": [
+            {
+                "term": "Feature transformation",
+                "weight": 20
+            },
+            {
+                "term": "Missing value imputation",
+                "weight": 20
+            },
+            {
+                "term": "Categorical encoding",
+                "weight": 20
+            },
+            {
+                "term": "Feature scaling",
+                "weight": 20
+            },
+            {
+                "term": "Domain knowledge",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "ds_005",
+        "role": "Data Scientist",
+        "difficulty": "Hard",
+        "topic": "Model Evaluation",
+        "question": "Explain cross-validation and how to choose the right strategy.",
+        "ideal_answer": "Cross-validation evaluates model generalization by testing on unseen data splits. K-Fold splits data into k parts, trains on k-1 and tests on 1, rotating k times. Stratified K-Fold maintains class proportions per fold. Leave-One-Out is exhaustive but computationally expensive. Time-series data requires TimeSeriesSplit to prevent data leakage. Nested cross-validation is needed for hyperparameter tuning to get unbiased estimates. Choose based on dataset size, class balance, and data type.",
+        "keywords": [
+            {
+                "term": "K-Fold validation",
+                "weight": 25
+            },
+            {
+                "term": "Stratified sampling",
+                "weight": 20
+            },
+            {
+                "term": "Data leakage",
+                "weight": 20
+            },
+            {
+                "term": "Hyperparameter tuning",
+                "weight": 20
+            },
+            {
+                "term": "Generalization estimate",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "ds_006",
+        "role": "Data Scientist",
+        "difficulty": "Hard",
+        "topic": "Statistics",
+        "question": "What is A/B testing and what statistical considerations are important?",
+        "ideal_answer": "A/B testing compares two variants by randomly assigning users to control and treatment groups. Statistical considerations: define the hypothesis and metric before running (avoid p-hacking), calculate required sample size for adequate statistical power (typically 80%), choose significance level (usually 0.05), use the correct test (t-test for means, chi-square for proportions), watch for novelty effects and network effects, avoid peeking at results early (multiple comparisons inflate false positive rate), and ensure mutual exclusivity of groups.",
+        "keywords": [
+            {
+                "term": "Statistical significance",
+                "weight": 20
+            },
+            {
+                "term": "Sample size power",
+                "weight": 20
+            },
+            {
+                "term": "P-value hypothesis",
+                "weight": 20
+            },
+            {
+                "term": "Control treatment group",
+                "weight": 20
+            },
+            {
+                "term": "Multiple comparisons",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "mle_001",
+        "role": "Machine Learning Engineer",
+        "difficulty": "Easy",
+        "topic": "ML Basics",
+        "question": "What is gradient descent and how does it work?",
+        "ideal_answer": "Gradient descent is an optimization algorithm that minimizes a loss function by iteratively moving parameters in the direction of the negative gradient. In each step, parameters are updated by subtracting the gradient multiplied by the learning rate. Variants: Batch GD uses all data per update (stable but slow), Stochastic GD (SGD) uses one sample (fast but noisy), Mini-batch GD uses a small batch (balances both). Adaptive optimizers like Adam adjust learning rates per parameter.",
+        "keywords": [
+            {
+                "term": "Loss function",
+                "weight": 20
+            },
+            {
+                "term": "Learning rate",
+                "weight": 20
+            },
+            {
+                "term": "Gradient",
+                "weight": 20
+            },
+            {
+                "term": "Mini-batch SGD",
+                "weight": 20
+            },
+            {
+                "term": "Adam optimizer",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "mle_002",
+        "role": "Machine Learning Engineer",
+        "difficulty": "Medium",
+        "topic": "Deep Learning",
+        "question": "Explain the concept of transfer learning and when to use it.",
+        "ideal_answer": "Transfer learning uses a model pre-trained on a large dataset (e.g., ImageNet, BERT) as a starting point for a new task. The pre-trained model's learned representations (features) are transferred and the model is fine-tuned on the target task's smaller dataset. Benefits: faster training, better performance with limited data, and reduced compute cost. Fine-tuning strategies: freeze early layers and train later ones, or unfreeze all layers with a small learning rate.",
+        "keywords": [
+            {
+                "term": "Pre-trained model",
+                "weight": 25
+            },
+            {
+                "term": "Fine-tuning",
+                "weight": 25
+            },
+            {
+                "term": "Feature extraction",
+                "weight": 20
+            },
+            {
+                "term": "ImageNet BERT",
+                "weight": 15
+            },
+            {
+                "term": "Limited data",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "mle_003",
+        "role": "Machine Learning Engineer",
+        "difficulty": "Medium",
+        "topic": "MLOps",
+        "question": "What is model drift and how do you monitor for it in production?",
+        "ideal_answer": "Model drift occurs when model performance degrades over time because the statistical properties of input data (data drift) or the relationship between inputs and outputs (concept drift) change. Monitor using: statistical tests (PSI, KS test) on feature distributions, tracking prediction distribution shifts, monitoring business metrics and model performance metrics (accuracy, AUC), and setting up alerts. Solutions include retraining schedules, online learning, and shadow mode deployment of new models.",
+        "keywords": [
+            {
+                "term": "Data drift",
+                "weight": 25
+            },
+            {
+                "term": "Concept drift",
+                "weight": 25
+            },
+            {
+                "term": "PSI KS test",
+                "weight": 20
+            },
+            {
+                "term": "Production monitoring",
+                "weight": 15
+            },
+            {
+                "term": "Model retraining",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "mle_004",
+        "role": "Machine Learning Engineer",
+        "difficulty": "Hard",
+        "topic": "System Design",
+        "question": "How would you design an ML feature store?",
+        "ideal_answer": "A feature store is a centralized repository for storing, serving, and discovering ML features. Components: offline store (data warehouse like BigQuery/Redshift for historical features for training), online store (low-latency key-value store like Redis for real-time serving), feature computation pipeline (batch via Spark, streaming via Flink), feature registry with metadata and lineage, and point-in-time correct joins to prevent data leakage during training. Feast and Tecton are popular implementations.",
+        "keywords": [
+            {
+                "term": "Offline online store",
+                "weight": 25
+            },
+            {
+                "term": "Feature serving",
+                "weight": 20
+            },
+            {
+                "term": "Point-in-time correct",
+                "weight": 25
+            },
+            {
+                "term": "Feature registry",
+                "weight": 15
+            },
+            {
+                "term": "Data leakage prevention",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "mle_005",
+        "role": "Machine Learning Engineer",
+        "difficulty": "Hard",
+        "topic": "Deep Learning",
+        "question": "Explain attention mechanisms and how Transformers use them.",
+        "ideal_answer": "Attention allows the model to focus on relevant parts of the input when producing each output. Self-attention computes query, key, and value matrices from the input, calculates attention scores as softmax(QK^T / sqrt(d_k)) * V, allowing each token to attend to all others. Multi-head attention runs several attention heads in parallel, each learning different relationship types. Transformers stack these with positional encodings (since attention is permutation-invariant), feed-forward layers, and layer normalization, enabling parallelizable training unlike RNNs.",
+        "keywords": [
+            {
+                "term": "Self-attention",
+                "weight": 25
+            },
+            {
+                "term": "Query key value",
+                "weight": 20
+            },
+            {
+                "term": "Multi-head attention",
+                "weight": 20
+            },
+            {
+                "term": "Positional encoding",
+                "weight": 20
+            },
+            {
+                "term": "Transformer architecture",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "da_001",
+        "role": "Data Analyst",
+        "difficulty": "Easy",
+        "topic": "SQL",
+        "question": "What is the difference between INNER JOIN, LEFT JOIN, and FULL OUTER JOIN?",
+        "ideal_answer": "INNER JOIN returns only rows where there's a match in both tables. LEFT JOIN returns all rows from the left table and matching rows from the right; unmatched right rows are NULL. RIGHT JOIN is the reverse. FULL OUTER JOIN returns all rows from both tables, with NULLs where no match exists. Use INNER for intersections, LEFT for all from one table with optional matches, and FULL OUTER for complete data from both tables.",
+        "keywords": [
+            {
+                "term": "INNER JOIN match",
+                "weight": 25
+            },
+            {
+                "term": "LEFT JOIN NULL",
+                "weight": 25
+            },
+            {
+                "term": "FULL OUTER JOIN",
+                "weight": 25
+            },
+            {
+                "term": "Table intersection",
+                "weight": 25
+            }
+        ]
+    },
+    {
+        "id": "da_002",
+        "role": "Data Analyst",
+        "difficulty": "Medium",
+        "topic": "Analytics",
+        "question": "What is the difference between a dimension and a measure in data analysis?",
+        "ideal_answer": "Dimensions are qualitative attributes used for grouping and filtering data (e.g., Country, Product Category, Date). Measures are quantitative values that can be aggregated (e.g., Revenue, Count, Average). This distinction drives how data is structured in OLAP systems, data warehouses, and BI tools like Tableau. Fact tables hold measures; dimension tables hold descriptive attributes. Proper modeling of dimensions and measures enables correct aggregation and drill-down analysis.",
+        "keywords": [
+            {
+                "term": "Qualitative dimension",
+                "weight": 25
+            },
+            {
+                "term": "Quantitative measure",
+                "weight": 25
+            },
+            {
+                "term": "Aggregation",
+                "weight": 20
+            },
+            {
+                "term": "Fact dimension table",
+                "weight": 15
+            },
+            {
+                "term": "OLAP drill-down",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "da_003",
+        "role": "Data Analyst",
+        "difficulty": "Medium",
+        "topic": "SQL",
+        "question": "Explain window functions in SQL with an example.",
+        "ideal_answer": "Window functions perform calculations across rows related to the current row without collapsing them into a single output row (unlike GROUP BY). Syntax: FUNCTION() OVER (PARTITION BY col ORDER BY col). Examples: ROW_NUMBER() for ranking, LAG/LEAD for accessing previous/next row values, SUM() OVER (PARTITION BY dept) for running totals per group. They are extremely useful for ranking, running totals, moving averages, and comparing a row against its group average.",
+        "keywords": [
+            {
+                "term": "OVER PARTITION BY",
+                "weight": 25
+            },
+            {
+                "term": "ROW_NUMBER RANK",
+                "weight": 20
+            },
+            {
+                "term": "LAG LEAD",
+                "weight": 20
+            },
+            {
+                "term": "Running total",
+                "weight": 20
+            },
+            {
+                "term": "Without collapsing",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "da_004",
+        "role": "Data Analyst",
+        "difficulty": "Hard",
+        "topic": "Analytics",
+        "question": "How would you approach identifying the root cause of a sudden drop in a key business metric?",
+        "ideal_answer": "Use a structured investigation: first verify the data pipeline hasn't broken. Then segment the metric by dimensions (time, geography, platform, user type, product) to isolate where the drop occurs. Check for correlation with recent product releases, marketing changes, or external events. Apply statistical tests if applicable. Investigate funnel metrics above and below the affected metric. Formulate and test hypotheses systematically. Communicate findings with data-backed evidence and potential remediation steps.",
+        "keywords": [
+            {
+                "term": "Metric segmentation",
+                "weight": 25
+            },
+            {
+                "term": "Root cause analysis",
+                "weight": 20
+            },
+            {
+                "term": "Funnel analysis",
+                "weight": 20
+            },
+            {
+                "term": "Hypothesis testing",
+                "weight": 20
+            },
+            {
+                "term": "Data pipeline validation",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "ai_001",
+        "role": "AI Research Scientist",
+        "difficulty": "Medium",
+        "topic": "Deep Learning",
+        "question": "What are the main challenges in training large language models?",
+        "ideal_answer": "Key challenges: training instability (gradient explosion/vanishing requiring careful learning rate scheduling and gradient clipping), massive compute and memory requirements (requiring model parallelism, tensor parallelism, gradient checkpointing), data quality and deduplication at scale, emergent capabilities being unpredictable, alignment and safety concerns (hallucinations, harmful outputs), evaluation difficulty (benchmarks can saturate), and catastrophic forgetting during fine-tuning.",
+        "keywords": [
+            {
+                "term": "Training instability",
+                "weight": 20
+            },
+            {
+                "term": "Model parallelism",
+                "weight": 20
+            },
+            {
+                "term": "Hallucinations alignment",
+                "weight": 20
+            },
+            {
+                "term": "Gradient clipping",
+                "weight": 20
+            },
+            {
+                "term": "Emergent capabilities",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "ai_002",
+        "role": "AI Research Scientist",
+        "difficulty": "Hard",
+        "topic": "Research",
+        "question": "Explain RLHF (Reinforcement Learning from Human Feedback) and how it is used to align LLMs.",
+        "ideal_answer": "RLHF aligns LLMs with human preferences through three stages: supervised fine-tuning on high-quality demonstrations, reward model training (a separate model trained on human preference pairs to predict which output is better), and PPO (Proximal Policy Optimization) to optimize the LLM to maximize the reward model's scores while adding a KL divergence penalty to prevent the model from deviating too far from the original SFT model. Constitutional AI (CAI) by Anthropic extends this with AI feedback instead of human feedback for scalability.",
+        "keywords": [
+            {
+                "term": "Reward model",
+                "weight": 20
+            },
+            {
+                "term": "PPO optimization",
+                "weight": 20
+            },
+            {
+                "term": "KL divergence",
+                "weight": 20
+            },
+            {
+                "term": "Human preference",
+                "weight": 20
+            },
+            {
+                "term": "Supervised fine-tuning",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "de_001",
+        "role": "Data Engineer",
+        "difficulty": "Easy",
+        "topic": "Data Pipelines",
+        "question": "What is ETL and how does it differ from ELT?",
+        "ideal_answer": "ETL (Extract, Transform, Load) extracts data from sources, transforms it (cleaning, aggregating, joining) in a separate processing layer, then loads the result into the destination. ELT (Extract, Load, Transform) loads raw data directly into the destination first (like a cloud data warehouse), then transforms it using the warehouse's compute. ELT is preferred with modern cloud warehouses (BigQuery, Snowflake, Redshift) that can handle large-scale transformations efficiently.",
+        "keywords": [
+            {
+                "term": "Extract transform load",
+                "weight": 25
+            },
+            {
+                "term": "ELT cloud warehouse",
+                "weight": 25
+            },
+            {
+                "term": "Data pipeline",
+                "weight": 20
+            },
+            {
+                "term": "Snowflake BigQuery",
+                "weight": 15
+            },
+            {
+                "term": "Raw data",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "de_002",
+        "role": "Data Engineer",
+        "difficulty": "Medium",
+        "topic": "Data Architecture",
+        "question": "What is the difference between a data lake, data warehouse, and data lakehouse?",
+        "ideal_answer": "A data lake stores raw, unstructured data cheaply (S3, GCS) for flexibility but can become a data swamp without governance. A data warehouse stores structured, processed data optimized for analytics with strict schemas (Snowflake, BigQuery, Redshift). A data lakehouse combines both: stores raw data on cheap object storage but adds metadata layers (Delta Lake, Apache Iceberg, Apache Hudi) providing ACID transactions, schema enforcement, and time travel, enabling both BI and ML workloads.",
+        "keywords": [
+            {
+                "term": "Data lake raw storage",
+                "weight": 20
+            },
+            {
+                "term": "Data warehouse structured",
+                "weight": 20
+            },
+            {
+                "term": "Data lakehouse",
+                "weight": 20
+            },
+            {
+                "term": "Delta Lake Iceberg",
+                "weight": 20
+            },
+            {
+                "term": "ACID transactions",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "de_003",
+        "role": "Data Engineer",
+        "difficulty": "Hard",
+        "topic": "Streaming",
+        "question": "Explain the differences between stream and batch processing and when to use each.",
+        "ideal_answer": "Batch processing handles large volumes of data collected over time (hourly, daily), is simpler and more efficient for high-throughput transformations, and is used for reporting and historical analytics. Stream processing handles data continuously as it arrives with low latency (milliseconds to seconds), enabling real-time dashboards, fraud detection, and event-driven systems. Tools: Apache Spark for batch, Apache Flink/Kafka Streams for streaming. Lambda architecture uses both; Kappa architecture uses only streaming.",
+        "keywords": [
+            {
+                "term": "Batch processing",
+                "weight": 20
+            },
+            {
+                "term": "Stream processing latency",
+                "weight": 20
+            },
+            {
+                "term": "Apache Flink Kafka",
+                "weight": 20
+            },
+            {
+                "term": "Lambda Kappa architecture",
+                "weight": 20
+            },
+            {
+                "term": "Real-time events",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "cloud_001",
+        "role": "Cloud Architect",
+        "difficulty": "Easy",
+        "topic": "Cloud Fundamentals",
+        "question": "What are the three main cloud service models?",
+        "ideal_answer": "IaaS (Infrastructure as a Service) provides raw compute, storage, and networking (EC2, Azure VMs) giving maximum control. PaaS (Platform as a Service) provides managed platforms for deploying applications without managing infrastructure (Heroku, Google App Engine). SaaS (Software as a Service) delivers complete applications over the internet (Gmail, Salesforce). As you go from IaaS to SaaS, you manage less infrastructure but have less control.",
+        "keywords": [
+            {
+                "term": "IaaS PaaS SaaS",
+                "weight": 30
+            },
+            {
+                "term": "Managed infrastructure",
+                "weight": 20
+            },
+            {
+                "term": "Shared responsibility",
+                "weight": 20
+            },
+            {
+                "term": "Control flexibility",
+                "weight": 15
+            },
+            {
+                "term": "Cloud deployment",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "cloud_002",
+        "role": "Cloud Architect",
+        "difficulty": "Medium",
+        "topic": "Architecture",
+        "question": "How do you design for high availability and disaster recovery in the cloud?",
+        "ideal_answer": "High availability uses multi-AZ (Availability Zone) deployments, auto-scaling groups, load balancers, and managed services with built-in redundancy. Disaster recovery adds cross-region replication. Key metrics: RTO (Recovery Time Objective - how fast to recover) and RPO (Recovery Point Objective - how much data loss is acceptable). DR strategies: Backup and Restore (cheapest, slowest), Pilot Light (minimal running infrastructure), Warm Standby (scaled-down copy), and Multi-Site Active-Active (zero downtime, most expensive).",
+        "keywords": [
+            {
+                "term": "Multi-AZ redundancy",
+                "weight": 20
+            },
+            {
+                "term": "RTO RPO",
+                "weight": 25
+            },
+            {
+                "term": "Disaster recovery",
+                "weight": 20
+            },
+            {
+                "term": "Auto scaling",
+                "weight": 20
+            },
+            {
+                "term": "Active-active failover",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "cloud_003",
+        "role": "Cloud Architect",
+        "difficulty": "Hard",
+        "topic": "Cost Optimization",
+        "question": "What strategies do you use to optimize cloud costs without sacrificing performance?",
+        "ideal_answer": "Strategies: Right-sizing instances using CloudWatch metrics to avoid over-provisioning, using Reserved Instances or Savings Plans for predictable workloads (up to 72% savings), Spot Instances for fault-tolerant batch workloads (up to 90% savings), auto-scaling to match capacity to demand, S3 lifecycle policies to tier storage, deleting unused resources (orphaned volumes, idle load balancers), using AWS Cost Explorer and budgets for visibility, and FinOps practices to create cost accountability across teams.",
+        "keywords": [
+            {
+                "term": "Right-sizing",
+                "weight": 20
+            },
+            {
+                "term": "Reserved instances Savings Plans",
+                "weight": 20
+            },
+            {
+                "term": "Spot instances",
+                "weight": 20
+            },
+            {
+                "term": "Auto scaling",
+                "weight": 20
+            },
+            {
+                "term": "FinOps cost visibility",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "sec_001",
+        "role": "Cybersecurity Analyst",
+        "difficulty": "Easy",
+        "topic": "Security Fundamentals",
+        "question": "What is the CIA Triad in cybersecurity?",
+        "ideal_answer": "The CIA Triad is the foundational model for information security: Confidentiality ensures data is accessible only to authorized parties (via encryption, access controls), Integrity ensures data is accurate and unmodified by unauthorized parties (via hashing, digital signatures), and Availability ensures systems and data are accessible when needed (via redundancy, backups, DDoS protection). Security controls are evaluated against how well they protect each pillar.",
+        "keywords": [
+            {
+                "term": "Confidentiality",
+                "weight": 30
+            },
+            {
+                "term": "Integrity",
+                "weight": 30
+            },
+            {
+                "term": "Availability",
+                "weight": 30
+            },
+            {
+                "term": "Access controls encryption",
+                "weight": 10
+            }
+        ]
+    },
+    {
+        "id": "sec_002",
+        "role": "Cybersecurity Analyst",
+        "difficulty": "Medium",
+        "topic": "Threats",
+        "question": "What is SQL injection and how do you prevent it?",
+        "ideal_answer": "SQL injection occurs when malicious SQL code is inserted into input fields and executed by the database, allowing attackers to read, modify, or delete data. Prevention: use parameterized queries or prepared statements (primary defense), use an ORM that handles escaping, validate and sanitize all user inputs, apply least-privilege database permissions, and use a WAF (Web Application Firewall). Never concatenate user input directly into SQL strings.",
+        "keywords": [
+            {
+                "term": "Parameterized queries",
+                "weight": 30
+            },
+            {
+                "term": "Prepared statements",
+                "weight": 25
+            },
+            {
+                "term": "Input validation",
+                "weight": 20
+            },
+            {
+                "term": "Least privilege",
+                "weight": 15
+            },
+            {
+                "term": "WAF",
+                "weight": 10
+            }
+        ]
+    },
+    {
+        "id": "sec_003",
+        "role": "Cybersecurity Analyst",
+        "difficulty": "Medium",
+        "topic": "Network Security",
+        "question": "What is the difference between symmetric and asymmetric encryption?",
+        "ideal_answer": "Symmetric encryption uses the same key for encryption and decryption (AES), making it fast and efficient for large data volumes but requiring secure key exchange. Asymmetric encryption uses a public key to encrypt and a private key to decrypt (RSA, ECC), solving the key distribution problem but being slower. In practice, TLS/HTTPS uses asymmetric encryption to securely exchange a symmetric session key, then uses symmetric encryption for the actual data transfer.",
+        "keywords": [
+            {
+                "term": "Symmetric same key",
+                "weight": 25
+            },
+            {
+                "term": "Asymmetric public private",
+                "weight": 25
+            },
+            {
+                "term": "AES RSA",
+                "weight": 20
+            },
+            {
+                "term": "Key exchange",
+                "weight": 15
+            },
+            {
+                "term": "TLS session key",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "sec_004",
+        "role": "Cybersecurity Analyst",
+        "difficulty": "Hard",
+        "topic": "Incident Response",
+        "question": "Walk me through your approach to incident response when a breach is detected.",
+        "ideal_answer": "Follow the NIST/SANS IR framework: Preparation (policies, tools, trained team in place), Identification (confirm breach via SIEM alerts, IOCs, anomaly detection), Containment (isolate affected systems to prevent spread - short and long-term containment), Eradication (remove malware, close vulnerabilities, patch systems), Recovery (restore from clean backups, monitor for re-infection), and Post-Incident Lessons Learned (document timeline, improve defenses). Maintain chain of custody for forensic evidence throughout.",
+        "keywords": [
+            {
+                "term": "NIST IR framework",
+                "weight": 20
+            },
+            {
+                "term": "Containment eradication",
+                "weight": 25
+            },
+            {
+                "term": "SIEM indicators",
+                "weight": 20
+            },
+            {
+                "term": "Forensic evidence",
+                "weight": 15
+            },
+            {
+                "term": "Lessons learned",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "sre_001",
+        "role": "Site Reliability Engineer",
+        "difficulty": "Easy",
+        "topic": "SRE Fundamentals",
+        "question": "What are SLIs, SLOs, and SLAs, and how do they relate to each other?",
+        "ideal_answer": "SLI (Service Level Indicator) is a quantitative measure of service behavior, like request latency or error rate. SLO (Service Level Objective) is a target value for an SLI, like 99.9% requests under 200ms. SLA (Service Level Agreement) is a contractual commitment to customers, often with financial penalties if violated. SLOs are internal targets set stricter than SLAs to provide a safety buffer. Error budgets are derived from SLOs: the allowed downtime or errors before breaching the SLO.",
+        "keywords": [
+            {
+                "term": "SLI measurement",
+                "weight": 25
+            },
+            {
+                "term": "SLO target",
+                "weight": 25
+            },
+            {
+                "term": "SLA contract",
+                "weight": 20
+            },
+            {
+                "term": "Error budget",
+                "weight": 20
+            },
+            {
+                "term": "Reliability target",
+                "weight": 10
+            }
+        ]
+    },
+    {
+        "id": "sre_002",
+        "role": "Site Reliability Engineer",
+        "difficulty": "Medium",
+        "topic": "Reliability",
+        "question": "What is chaos engineering and how do you implement it?",
+        "ideal_answer": "Chaos engineering deliberately introduces failures into systems to verify resilience and identify weaknesses before they cause real incidents. Start by defining steady state (normal system behavior metrics), form a hypothesis about what failure will happen, run controlled experiments (kill a pod, inject network latency, terminate an AZ), observe the impact, and fix discovered weaknesses. Tools: Chaos Monkey (Netflix), LitmusChaos (Kubernetes), Gremlin. Start in staging, run in production only with safeguards.",
+        "keywords": [
+            {
+                "term": "Controlled failure injection",
+                "weight": 25
+            },
+            {
+                "term": "Steady state hypothesis",
+                "weight": 25
+            },
+            {
+                "term": "Chaos Monkey",
+                "weight": 20
+            },
+            {
+                "term": "Resilience testing",
+                "weight": 15
+            },
+            {
+                "term": "Game day",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "sre_003",
+        "role": "Site Reliability Engineer",
+        "difficulty": "Hard",
+        "topic": "Incident Management",
+        "question": "How do you conduct an effective postmortem after a production incident?",
+        "ideal_answer": "A blameless postmortem focuses on systemic causes, not individual errors. Include: incident timeline, impact (users affected, revenue loss, SLO impact), root cause analysis using techniques like the 5 Whys, contributing factors, what worked well in the response, action items with owners and deadlines, and detection and mitigation time metrics (MTTD, MTTR). Share postmortems broadly to build organizational learning. Avoid blame language. Follow up on action item completion.",
+        "keywords": [
+            {
+                "term": "Blameless postmortem",
+                "weight": 25
+            },
+            {
+                "term": "Root cause 5 Whys",
+                "weight": 20
+            },
+            {
+                "term": "MTTD MTTR",
+                "weight": 20
+            },
+            {
+                "term": "Action items",
+                "weight": 20
+            },
+            {
+                "term": "Systemic causes",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "emb_001",
+        "role": "Embedded Systems Engineer",
+        "difficulty": "Easy",
+        "topic": "Fundamentals",
+        "question": "What is the difference between microcontroller and microprocessor?",
+        "ideal_answer": "A microprocessor is a CPU that requires external components (RAM, ROM, peripherals) to function, designed for high-performance general computing (Intel, AMD). A microcontroller integrates CPU, RAM, ROM/Flash, and I/O peripherals on a single chip, designed for specific control tasks with low power consumption and cost (Arduino, STM32, PIC). Microcontrollers are used in embedded systems like IoT devices, appliances, and automotive systems.",
+        "keywords": [
+            {
+                "term": "Integrated peripherals",
+                "weight": 25
+            },
+            {
+                "term": "Microcontroller single chip",
+                "weight": 25
+            },
+            {
+                "term": "CPU RAM ROM",
+                "weight": 20
+            },
+            {
+                "term": "Low power embedded",
+                "weight": 20
+            },
+            {
+                "term": "IoT control tasks",
+                "weight": 10
+            }
+        ]
+    },
+    {
+        "id": "emb_002",
+        "role": "Embedded Systems Engineer",
+        "difficulty": "Medium",
+        "topic": "Real-Time Systems",
+        "question": "What is an RTOS and why is it used in embedded systems?",
+        "ideal_answer": "An RTOS (Real-Time Operating System) is designed to guarantee task execution within strict time constraints (deadlines). Unlike general-purpose OS, an RTOS provides deterministic scheduling (prioritized preemptive scheduling), inter-task communication (queues, semaphores, mutexes), and a small memory footprint. Used when multiple concurrent tasks must meet timing requirements, such as in automotive safety systems, medical devices, or industrial control. Examples: FreeRTOS, Zephyr, VxWorks.",
+        "keywords": [
+            {
+                "term": "Deterministic scheduling",
+                "weight": 25
+            },
+            {
+                "term": "Real-time deadlines",
+                "weight": 25
+            },
+            {
+                "term": "Preemptive priority",
+                "weight": 20
+            },
+            {
+                "term": "FreeRTOS",
+                "weight": 15
+            },
+            {
+                "term": "Semaphore mutex",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "emb_003",
+        "role": "Embedded Systems Engineer",
+        "difficulty": "Hard",
+        "topic": "Hardware Interfacing",
+        "question": "Explain the differences between I2C, SPI, and UART communication protocols.",
+        "ideal_answer": "UART is asynchronous, point-to-point, uses TX/RX lines, typically at fixed baud rates, simple but only two devices. I2C is synchronous, multi-master multi-slave on two wires (SDA, SCL), uses 7-bit addressing to support many devices, slower (100kHz-400kHz), good for connecting multiple sensors. SPI is synchronous, full-duplex, four wires (MOSI, MISO, SCLK, CS), faster (MHz range), no addressing but requires a chip select line per slave. Choose SPI for speed, I2C for many devices on fewer wires, UART for simple point-to-point.",
+        "keywords": [
+            {
+                "term": "I2C SDA SCL",
+                "weight": 25
+            },
+            {
+                "term": "SPI MOSI MISO",
+                "weight": 25
+            },
+            {
+                "term": "UART asynchronous",
+                "weight": 20
+            },
+            {
+                "term": "Multi-slave addressing",
+                "weight": 15
+            },
+            {
+                "term": "Synchronous protocol",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "pm_001",
+        "role": "Product Manager",
+        "difficulty": "Easy",
+        "topic": "Product Strategy",
+        "question": "How do you prioritize features in a product backlog?",
+        "ideal_answer": "Common frameworks: RICE (Reach \u00d7 Impact \u00d7 Confidence / Effort) for data-driven scoring, MoSCoW (Must-have, Should-have, Could-have, Won't-have) for stakeholder alignment, Kano Model for categorizing features by user satisfaction impact, and Value vs. Effort matrix for quick visualization. Always align to product strategy and OKRs, consider customer feedback and business impact, involve engineering for effort estimates, and be transparent with stakeholders about tradeoffs.",
+        "keywords": [
+            {
+                "term": "RICE framework",
+                "weight": 25
+            },
+            {
+                "term": "MoSCoW prioritization",
+                "weight": 20
+            },
+            {
+                "term": "Value effort tradeoff",
+                "weight": 20
+            },
+            {
+                "term": "OKR alignment",
+                "weight": 20
+            },
+            {
+                "term": "Stakeholder management",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "pm_002",
+        "role": "Product Manager",
+        "difficulty": "Medium",
+        "topic": "Product Discovery",
+        "question": "How do you validate a product idea before building it?",
+        "ideal_answer": "Lean validation approach: start with customer discovery interviews to understand the problem space. Create a problem hypothesis and test with lightweight experiments. Use a landing page to test demand, mockups or prototypes for usability, fake door tests for feature interest, concierge MVP (manually doing what the product would do), and Wizard of Oz tests. Define success metrics before running tests. Build only when there is sufficient evidence of problem-solution fit and market demand.",
+        "keywords": [
+            {
+                "term": "Customer discovery",
+                "weight": 20
+            },
+            {
+                "term": "Prototype testing",
+                "weight": 20
+            },
+            {
+                "term": "MVP experiment",
+                "weight": 25
+            },
+            {
+                "term": "Problem-solution fit",
+                "weight": 20
+            },
+            {
+                "term": "Fake door test",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "pm_003",
+        "role": "Product Manager",
+        "difficulty": "Hard",
+        "topic": "Metrics",
+        "question": "How would you define and measure success for a new product feature?",
+        "ideal_answer": "Define success using the HEART framework (Happiness, Engagement, Adoption, Retention, Task Success) or specific OKRs. Identify leading indicators (feature adoption rate, engagement depth) and lagging indicators (retention, revenue impact). Set a baseline before launch, run A/B tests where possible, define guardrail metrics to ensure you don't harm existing features, use cohort analysis to measure long-term retention, and establish a measurement cadence for reporting to stakeholders.",
+        "keywords": [
+            {
+                "term": "HEART framework",
+                "weight": 20
+            },
+            {
+                "term": "Leading lagging indicators",
+                "weight": 20
+            },
+            {
+                "term": "A/B testing",
+                "weight": 20
+            },
+            {
+                "term": "Guardrail metrics",
+                "weight": 20
+            },
+            {
+                "term": "Cohort analysis",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "ux_001",
+        "role": "UI/UX Designer",
+        "difficulty": "Easy",
+        "topic": "UX Fundamentals",
+        "question": "What is the difference between UX and UI design?",
+        "ideal_answer": "UX (User Experience) design focuses on the overall experience and journey of the user, including research, information architecture, user flows, wireframing, and usability testing. It answers 'Does this work for the user?' UI (User Interface) design focuses on the visual and interactive elements: color, typography, icons, and layout. It answers 'Does this look and feel good?' Good products need both: great UX with poor UI is frustrating; great UI with poor UX is beautiful but broken.",
+        "keywords": [
+            {
+                "term": "User experience journey",
+                "weight": 25
+            },
+            {
+                "term": "Visual interface design",
+                "weight": 25
+            },
+            {
+                "term": "Usability research",
+                "weight": 20
+            },
+            {
+                "term": "Information architecture",
+                "weight": 15
+            },
+            {
+                "term": "Wireframing prototyping",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "ux_002",
+        "role": "UI/UX Designer",
+        "difficulty": "Medium",
+        "topic": "Design Process",
+        "question": "Walk me through your UX design process for a new feature.",
+        "ideal_answer": "Follows the Design Thinking process: Empathize (user interviews, observations, existing analytics), Define (synthesize findings into problem statement and personas), Ideate (brainstorming, sketching multiple solutions), Prototype (lo-fi wireframes to hi-fi mockups in Figma), and Test (usability tests with real users, gather feedback). Iterate based on findings. Collaborate with PMs on requirements and engineers on feasibility throughout. Measure success post-launch with usability metrics.",
+        "keywords": [
+            {
+                "term": "Design thinking",
+                "weight": 20
+            },
+            {
+                "term": "User research interviews",
+                "weight": 20
+            },
+            {
+                "term": "Wireframe prototype",
+                "weight": 20
+            },
+            {
+                "term": "Usability testing",
+                "weight": 20
+            },
+            {
+                "term": "Iterate feedback",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "ux_003",
+        "role": "UI/UX Designer",
+        "difficulty": "Hard",
+        "topic": "Design Systems",
+        "question": "What is a design system and what are its key components?",
+        "ideal_answer": "A design system is a shared set of design principles, reusable components, and guidelines ensuring consistency across a product. Key components: Design tokens (primitive values like colors, typography, spacing), component library (buttons, inputs, modals with usage guidelines), pattern library (common UI patterns like forms, navigation), accessibility guidelines (WCAG compliance), design principles, and documentation. Maintained in Figma and code (Storybook). Reduces design-to-development friction and ensures brand consistency.",
+        "keywords": [
+            {
+                "term": "Design tokens",
+                "weight": 20
+            },
+            {
+                "term": "Component library",
+                "weight": 25
+            },
+            {
+                "term": "Storybook Figma",
+                "weight": 20
+            },
+            {
+                "term": "Accessibility WCAG",
+                "weight": 20
+            },
+            {
+                "term": "Consistency documentation",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "ba_001",
+        "role": "Business Analyst",
+        "difficulty": "Easy",
+        "topic": "Requirements",
+        "question": "What is the difference between functional and non-functional requirements?",
+        "ideal_answer": "Functional requirements describe what the system should do: features, behaviors, and functions (e.g., 'Users can reset their password via email'). Non-functional requirements describe how the system should perform: quality attributes like performance (response time under 200ms), scalability, security, reliability, usability, and maintainability. Functional requirements are captured in user stories or use cases; non-functional in acceptance criteria or system requirements. Both are critical for project success.",
+        "keywords": [
+            {
+                "term": "Functional features behavior",
+                "weight": 30
+            },
+            {
+                "term": "Non-functional quality attributes",
+                "weight": 30
+            },
+            {
+                "term": "Performance security scalability",
+                "weight": 20
+            },
+            {
+                "term": "User stories acceptance criteria",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "ba_002",
+        "role": "Business Analyst",
+        "difficulty": "Medium",
+        "topic": "Analysis",
+        "question": "How do you elicit requirements from stakeholders who don't know what they want?",
+        "ideal_answer": "Techniques: structured interviews with open-ended questions focused on current pain points, workshops and JAD (Joint Application Development) sessions, observation (shadow users doing current workflows), use case analysis, prototyping to make abstract ideas concrete, reviewing existing documentation and competitor analysis, surveys for larger groups. Use the 'Five Whys' to uncover root problems. Translate business problems into structured requirements and validate back with stakeholders through feedback cycles.",
+        "keywords": [
+            {
+                "term": "Stakeholder interviews",
+                "weight": 20
+            },
+            {
+                "term": "JAD workshops",
+                "weight": 20
+            },
+            {
+                "term": "User observation",
+                "weight": 20
+            },
+            {
+                "term": "Prototyping",
+                "weight": 20
+            },
+            {
+                "term": "Requirements validation",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "qa_001",
+        "role": "QA Engineer",
+        "difficulty": "Easy",
+        "topic": "Testing Fundamentals",
+        "question": "What is the difference between functional and non-functional testing?",
+        "ideal_answer": "Functional testing verifies the system does what it's supposed to do: unit tests, integration tests, system tests, and user acceptance testing (UAT). Non-functional testing verifies how well the system performs: performance testing (load, stress, soak), security testing, usability testing, accessibility testing, and compatibility testing. Both are essential: functional tests ensure correctness; non-functional tests ensure quality, resilience, and user experience.",
+        "keywords": [
+            {
+                "term": "Functional correctness",
+                "weight": 25
+            },
+            {
+                "term": "Performance load testing",
+                "weight": 25
+            },
+            {
+                "term": "UAT acceptance",
+                "weight": 20
+            },
+            {
+                "term": "Security usability",
+                "weight": 15
+            },
+            {
+                "term": "Test coverage",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "qa_002",
+        "role": "QA Engineer",
+        "difficulty": "Medium",
+        "topic": "Test Strategy",
+        "question": "Explain the Testing Pyramid and how it guides your test strategy.",
+        "ideal_answer": "The Testing Pyramid (Mike Cohn) shows that tests should be distributed as a pyramid: many fast unit tests at the base, fewer integration tests in the middle, and even fewer slow E2E (UI) tests at the top. Unit tests are cheap, fast, and isolated. Integration tests verify component interactions. E2E tests verify full user journeys but are slow and brittle. Following the pyramid reduces test execution time, improves reliability, and gives faster feedback. Anti-pattern: an inverted pyramid (ice cream cone) with mostly E2E tests.",
+        "keywords": [
+            {
+                "term": "Test pyramid",
+                "weight": 25
+            },
+            {
+                "term": "Unit integration E2E",
+                "weight": 25
+            },
+            {
+                "term": "Fast isolated tests",
+                "weight": 20
+            },
+            {
+                "term": "Feedback speed",
+                "weight": 15
+            },
+            {
+                "term": "Test coverage strategy",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "qa_003",
+        "role": "QA Engineer",
+        "difficulty": "Hard",
+        "topic": "Test Automation",
+        "question": "How do you design a maintainable test automation framework?",
+        "ideal_answer": "Key principles: Page Object Model (POM) to encapsulate UI interactions, separating test logic from page interactions for reusability. Use a data-driven approach for parameterized tests. Implement proper wait strategies (explicit waits over sleep). Organize tests with clear naming conventions and tagging. Use CI/CD integration for automatic execution. Implement centralized reporting (Allure, ExtentReports). Keep tests independent and idempotent. Regularly review and update tests as the application changes. Monitor flakiness and remove or fix flaky tests immediately.",
+        "keywords": [
+            {
+                "term": "Page Object Model",
+                "weight": 25
+            },
+            {
+                "term": "Data-driven testing",
+                "weight": 20
+            },
+            {
+                "term": "Explicit waits",
+                "weight": 20
+            },
+            {
+                "term": "CI/CD integration",
+                "weight": 20
+            },
+            {
+                "term": "Flaky tests",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "sdet_001",
+        "role": "SDET",
+        "difficulty": "Medium",
+        "topic": "Test Development",
+        "question": "What is the difference between white-box and black-box testing?",
+        "ideal_answer": "Black-box testing tests the system without knowledge of its internal implementation, based purely on inputs and expected outputs, mimicking end-user behavior. Techniques: equivalence partitioning, boundary value analysis, decision tables. White-box testing (glass-box) tests with full knowledge of the code, verifying internal paths, branches, and conditions. Techniques: statement coverage, branch coverage, path coverage. SDETs typically blend both: writing automated tests at multiple levels while also understanding code to improve testability.",
+        "keywords": [
+            {
+                "term": "Black-box input output",
+                "weight": 25
+            },
+            {
+                "term": "White-box code coverage",
+                "weight": 25
+            },
+            {
+                "term": "Boundary equivalence",
+                "weight": 20
+            },
+            {
+                "term": "Branch path coverage",
+                "weight": 20
+            },
+            {
+                "term": "Testability",
+                "weight": 10
+            }
+        ]
+    },
+    {
+        "id": "sdet_002",
+        "role": "SDET",
+        "difficulty": "Hard",
+        "topic": "API Testing",
+        "question": "How do you design and implement a comprehensive API testing strategy?",
+        "ideal_answer": "A comprehensive API strategy covers: contract testing (Pact/OpenAPI spec validation), functional tests (happy paths and edge cases for all endpoints), negative testing (invalid inputs, missing fields, wrong types), authentication and authorization tests (valid/invalid tokens, role-based access), performance testing (response times, load behavior), schema validation, idempotency tests for PUT/DELETE, error response format verification, and rate limit testing. Automate with tools like Rest Assured, Postman/Newman, or pytest. Integrate into CI/CD pipeline.",
+        "keywords": [
+            {
+                "term": "Contract testing",
+                "weight": 20
+            },
+            {
+                "term": "Negative testing",
+                "weight": 20
+            },
+            {
+                "term": "Authentication authorization",
+                "weight": 20
+            },
+            {
+                "term": "Schema validation",
+                "weight": 20
+            },
+            {
+                "term": "CI/CD pipeline",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "em_001",
+        "role": "Engineering Manager",
+        "difficulty": "Easy",
+        "topic": "People Management",
+        "question": "How do you approach 1-on-1 meetings with your direct reports?",
+        "ideal_answer": "1-on-1s should be employee-led and consistent (weekly or bi-weekly). Focus on: the employee's priorities, blockers, and wellbeing rather than status updates (which belong in team meetings). Use them to provide and receive feedback, discuss career development and growth, understand motivation and engagement levels, and build trust. Prepare by reviewing previous notes and action items. Ask open-ended questions like 'What's on your mind?' and 'What would make you more effective?' Document action items and follow through.",
+        "keywords": [
+            {
+                "term": "Employee-led",
+                "weight": 25
+            },
+            {
+                "term": "Career development",
+                "weight": 20
+            },
+            {
+                "term": "Feedback trust",
+                "weight": 25
+            },
+            {
+                "term": "Blockers wellbeing",
+                "weight": 15
+            },
+            {
+                "term": "Action items",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "em_002",
+        "role": "Engineering Manager",
+        "difficulty": "Medium",
+        "topic": "Team Performance",
+        "question": "How do you handle a low-performing engineer on your team?",
+        "ideal_answer": "Address performance issues early and directly. First, clarify expectations and understand root causes through open conversations (personal issues, unclear requirements, skill gaps, team fit, motivation). Provide specific, behavioral feedback with examples. Create a Performance Improvement Plan (PIP) with clear, measurable goals and a timeline. Offer support: mentorship, training, pairing with senior engineers. Hold regular check-ins to track progress. If no improvement occurs despite genuine support, have difficult conversations about transitions. Document everything.",
+        "keywords": [
+            {
+                "term": "Performance Improvement Plan",
+                "weight": 25
+            },
+            {
+                "term": "Specific feedback",
+                "weight": 20
+            },
+            {
+                "term": "Root cause understanding",
+                "weight": 20
+            },
+            {
+                "term": "Clear expectations",
+                "weight": 20
+            },
+            {
+                "term": "Documentation",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "em_003",
+        "role": "Engineering Manager",
+        "difficulty": "Hard",
+        "topic": "Engineering Excellence",
+        "question": "How do you balance technical debt reduction with feature delivery?",
+        "ideal_answer": "Frame technical debt as a business risk, not just a technical problem, to get stakeholder buy-in. Use metrics: track lead time, deployment frequency, change failure rate (DORA metrics) to quantify the debt's cost. Strategies: allocate a fixed percentage of each sprint (20% rule) to debt reduction, introduce the 'boy scout rule' (always leave code better than you found it), tackle debt alongside related features (strangler fig pattern), prioritize debt that blocks delivery or causes incidents, and make debt visible in the roadmap rather than hiding it.",
+        "keywords": [
+            {
+                "term": "Technical debt business risk",
+                "weight": 20
+            },
+            {
+                "term": "DORA metrics",
+                "weight": 20
+            },
+            {
+                "term": "Sprint allocation",
+                "weight": 20
+            },
+            {
+                "term": "Strangler fig pattern",
+                "weight": 20
+            },
+            {
+                "term": "Stakeholder buy-in",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "tl_001",
+        "role": "Technical Lead",
+        "difficulty": "Easy",
+        "topic": "Leadership",
+        "question": "What is the difference between a Technical Lead and an Engineering Manager?",
+        "ideal_answer": "A Technical Lead is an individual contributor who provides technical direction, makes architectural decisions, sets coding standards, unblocks engineers on technical challenges, and is responsible for the technical quality of deliverables. An Engineering Manager focuses on people management: hiring, performance, career development, team dynamics, and organizational alignment. In many organizations these are separate roles; in smaller teams one person may do both. Technical Leads lead through technical influence; EMs lead through people and process.",
+        "keywords": [
+            {
+                "term": "Technical direction architecture",
+                "weight": 25
+            },
+            {
+                "term": "People management",
+                "weight": 25
+            },
+            {
+                "term": "Individual contributor",
+                "weight": 20
+            },
+            {
+                "term": "Coding standards",
+                "weight": 15
+            },
+            {
+                "term": "Career development",
+                "weight": 15
+            }
+        ]
+    },
+    {
+        "id": "tl_002",
+        "role": "Technical Lead",
+        "difficulty": "Medium",
+        "topic": "Architecture",
+        "question": "How do you drive adoption of a new technical standard or architecture within your team?",
+        "ideal_answer": "Effective adoption strategy: start with the 'why' - clearly articulate the problem the new standard solves and the business impact. Involve the team early in the decision (RFC/ADR process) to build ownership. Create proof of concepts showing practical benefits. Write comprehensive documentation and runbooks. Identify early adopters and create champions. Provide hands-on workshops and pair programming sessions. Set a clear migration timeline with milestones. Automate enforcement via linting rules or CI checks. Celebrate wins and remove blockers proactively.",
+        "keywords": [
+            {
+                "term": "RFC ADR process",
+                "weight": 20
+            },
+            {
+                "term": "Team buy-in",
+                "weight": 20
+            },
+            {
+                "term": "Proof of concept",
+                "weight": 20
+            },
+            {
+                "term": "Documentation standards",
+                "weight": 20
+            },
+            {
+                "term": "Automated enforcement",
+                "weight": 20
+            }
+        ]
+    },
+    {
+        "id": "tl_003",
+        "role": "Technical Lead",
+        "difficulty": "Hard",
+        "topic": "System Design",
+        "question": "How do you approach making a major architectural decision under uncertainty?",
+        "ideal_answer": "Use a structured decision-making framework: clearly define the problem and constraints. Gather data through spikes and proof-of-concepts. Document the decision using an Architecture Decision Record (ADR) with context, options considered, tradeoffs, and rationale. Apply the reversibility lens: prefer reversible decisions (two-way doors) when uncertain; save deep analysis for irreversible decisions (one-way doors). Consult with affected teams and subject matter experts. Set decision criteria upfront. Accept that some uncertainty is unavoidable and build systems that can evolve.",
+        "keywords": [
+            {
+                "term": "Architecture Decision Record",
+                "weight": 25
+            },
+            {
+                "term": "Reversible irreversible decisions",
+                "weight": 25
+            },
+            {
+                "term": "Proof of concept spike",
+                "weight": 20
+            },
+            {
+                "term": "Tradeoff analysis",
+                "weight": 15
+            },
+            {
+                "term": "Stakeholder consultation",
+                "weight": 15
+            }
+        ]
+    }
+]

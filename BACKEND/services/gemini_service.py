@@ -241,6 +241,59 @@ class GeminiService:
         
         return "Great effort! Focus on maintaining consistent eye contact and structured delivery using the STAR method for your next response."
 
+    def generate_coach_feedback(self, question: str, transcript: str, mode: str) -> dict:
+        """
+        Phase 3 - Comprehensive coaching evaluation.
+        Returns a detailed JSON with scores (0-100) and actionable lists.
+        """
+        if not self.api_key or not transcript or len(transcript.strip()) < 5:
+            return self._get_default_coach_feedback()
+
+        prompt = (
+            f"You are an expert Interview Coach. Evaluate the candidate's answer.\n"
+            f"MODE: {mode}\n"
+            f"QUESTION: {question}\n"
+            f"ANSWER: {transcript}\n\n"
+            "Analyze the response on 5 dimensions: relevance, clarity, structure, confidence, correctness.\n"
+            "Return ONLY a JSON object exactly matching this structure:\n"
+            "{\n"
+            '  "relevance": 80,\n'
+            '  "clarity": 75,\n'
+            '  "structure": 70,\n'
+            '  "confidence": 85,\n'
+            '  "correctness": 90,\n'
+            '  "strengths": ["Clear opening", "Good use of examples"],\n'
+            '  "improvements": ["Lacked a measurable result", "A bit repetitive"],\n'
+            '  "sample_answer": "A strong answer would sound like..."\n'
+            "}"
+        )
+
+        for version, model in GEMINI_MODELS:
+            data, http_err = self._post_to_model(version, model, prompt, json_mode=True)
+            if data:
+                try:
+                    text = data["candidates"][0]["content"]["parts"][0]["text"]
+                    result = _extract_json_object(text)
+                    if result and "relevance" in result and "strengths" in result:
+                        return result
+                except Exception:
+                    continue
+        
+        return self._get_default_coach_feedback()
+
+    def _get_default_coach_feedback(self) -> dict:
+        """Fallback for coach feedback."""
+        return {
+            "relevance": 70,
+            "clarity": 70,
+            "structure": 70,
+            "confidence": 70,
+            "correctness": 70,
+            "strengths": ["You provided an answer."],
+            "improvements": ["Try to be more specific next time.", "Check AI service connection."],
+            "sample_answer": "A model answer would directly address the core topic with clear examples."
+        }
+
 
     def generate_hint(self, question_text: str, role: str, difficulty: str) -> dict:
         """
@@ -439,6 +492,31 @@ class GeminiService:
             "_evaluation_source": "fallback",
         }
 
+
+    def generate_keywords(self, question_text: str) -> list[str]:
+        """
+        Generate 5-8 key technical terms or concepts associated with a question.
+        Used for real-time frontend matching.
+        """
+        if not self.api_key:
+            return []
+
+        prompt = (
+            f"For the interview question: '{question_text}'\n"
+            "List 5-8 essential technical keywords, concepts, or terms that a high-quality answer should mention.\n"
+            "Return ONLY a JSON array of strings. No preamble, no explanation."
+        )
+
+        for version, model in GEMINI_MODELS:
+            data, http_err = self._post_to_model(version, model, prompt, json_mode=True)
+            if data:
+                try:
+                    text = data["candidates"][0]["content"]["parts"][0]["text"]
+                    result = _extract_json_object(text)
+                    if isinstance(result, list): return result
+                    if isinstance(result, dict) and "keywords" in result: return result["keywords"]
+                except Exception: continue
+        return []
 
 gemini_service = GeminiService()
 

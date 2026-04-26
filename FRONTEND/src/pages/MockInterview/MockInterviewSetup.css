@@ -15,6 +15,264 @@
   overflow-x: hidden;
 }
 
+.mi-device-popup-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.58);
+  backdrop-filter: blur(10px);
+}
+
+.mi-device-popup {
+  width: min(760px, 100%);
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  border-radius: 28px;
+  box-shadow: 0 30px 90px rgba(15, 23, 42, 0.18);
+  padding: 28px;
+  color: #0f172a;
+}
+
+.mi-device-popup-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+.mi-device-popup-kicker {
+  display: inline-block;
+  margin-bottom: 8px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #7c3aed;
+}
+
+.mi-device-popup-head h3 {
+  margin: 0 0 6px;
+  font-size: 1.6rem;
+  font-weight: 800;
+}
+
+.mi-device-popup-head p {
+  margin: 0;
+  color: #64748b;
+  line-height: 1.6;
+}
+
+.mi-device-popup-close {
+  width: 42px;
+  height: 42px;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  border-radius: 14px;
+  background: #fff;
+  color: #475569;
+  font-size: 28px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.mi-device-popup-body {
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr;
+  gap: 18px;
+  align-items: stretch;
+}
+
+.mi-device-preview {
+  position: relative;
+  min-height: 260px;
+  border-radius: 24px;
+  overflow: hidden;
+  background: linear-gradient(135deg, #0f172a, #1e293b);
+}
+
+.mi-device-preview-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transform: scaleX(-1);
+}
+
+.mi-device-preview-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: rgba(255, 255, 255, 0.92);
+  font-weight: 700;
+  text-align: center;
+  padding: 20px;
+}
+
+.mi-device-status-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.mi-device-status-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 18px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.mi-device-status-item.ready {
+  background: rgba(34, 197, 94, 0.08);
+  border-color: rgba(34, 197, 94, 0.28);
+}
+
+.mi-device-status-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(124, 58, 237, 0.08);
+  color: #7c3aed;
+  flex: 0 0 auto;
+}
+
+.mi-device-status-item.ready .mi-device-status-icon {
+  background: rgba(34, 197, 94, 0.14);
+  color: #16a34a;
+}
+
+.mi-device-status-item strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 0.98rem;
+}
+
+.mi-device-status-item span {
+  display: block;
+  color: #64748b;
+  line-height: 1.5;
+  font-size: 0.92rem;
+}
+
+.mi-mic-meter {
+  padding: 18px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.08), rgba(37, 99, 235, 0.05));
+  border: 1px solid rgba(124, 58, 237, 0.12);
+}
+
+.mi-mic-meter-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  font-size: 0.93rem;
+  color: #334155;
+}
+
+.mi-mic-meter-track {
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+  overflow: hidden;
+}
+
+.mi-mic-meter-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #7c3aed, #22c55e);
+}
+
+.mi-device-error {
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(239, 68, 68, 0.08);
+  border: 1px solid rgba(239, 68, 68, 0.18);
+  color: #b91c1c;
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.mi-device-popup-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 22px;
+}
+
+.mi-device-secondary-btn,
+.mi-device-primary-btn {
+  min-height: 50px;
+  padding: 0 18px;
+  border-radius: 16px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  cursor: pointer;
+  transition: all 0.25s ease;
+}
+
+.mi-device-secondary-btn {
+  background: #fff;
+  border: 1px solid #dbe2ea;
+  color: #475569;
+}
+
+.mi-device-primary-btn {
+  background: linear-gradient(135deg, #7c3aed, #4f46e5);
+  color: white;
+  border: none;
+  box-shadow: 0 14px 30px rgba(124, 58, 237, 0.22);
+}
+
+.mi-device-secondary-btn:disabled,
+.mi-device-primary-btn:disabled,
+.mi-device-popup-close:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.light-mode .mi-device-popup {
+  background: rgba(255, 255, 255, 0.96);
+}
+
+@media (max-width: 1024px) {
+  .mi-device-popup-body {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 768px) {
+  .mi-device-popup {
+    padding: 20px;
+    border-radius: 22px;
+  }
+
+  .mi-device-popup-actions {
+    flex-direction: column;
+  }
+
+  .mi-device-secondary-btn,
+  .mi-device-primary-btn {
+    width: 100%;
+  }
+}
+
 /* ════════════════════════════════════════════
    LIGHT MODE OVERRIDES (PREMIUM WHITE)
    ════════════════════════════════════════════ */

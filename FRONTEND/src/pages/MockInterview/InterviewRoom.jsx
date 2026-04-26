@@ -310,12 +310,20 @@ const InterviewRoom = () => {
                     companyTarget,
                     sessionMode || "practice",
                 );
+                console.log("[InterviewRoom] 🚀 Session Started Successfully:", data.session_id);
                 setSessionId(data.session_id);
-                setQuestions(data.questions);
-                setTimeLeft(data.questions[0]?.time_limit || 120);
+                
+                if (data.questions && data.questions.length > 0) {
+                    setQuestions(data.questions);
+                    setTimeLeft(data.questions[0].time_limit || 120);
+                } else {
+                    console.error("[InterviewRoom] ⚠️ No questions received from backend!");
+                    setError("The interview started, but no questions were generated. Please try again.");
+                }
                 setLoading(false);
-            } catch {
-                setError("Failed to start session. Make sure the Flask server is running.");
+            } catch (err) {
+                console.error("[InterviewRoom] ❌ Failed to start session:", err);
+                setError("Failed to connect to the interview server. Please ensure the Flask backend is running on port 5000.");
                 setLoading(false);
             }
         };
@@ -749,9 +757,14 @@ const InterviewRoom = () => {
     };
 
     const currentEmotionConfig = emotionConfig[liveEmotion] || emotionConfig.neutral;
-    const timerPercent = questions[currentIdx]
-        ? (timeLeft / (questions[currentIdx].time_limit || 120)) * 100
-        : 100;
+    
+    // Defensive calculation for timer percent to avoid Infinity/NaN
+    const currentQuestion = questions[currentIdx];
+    const totalTime = (currentQuestion?.time_limit && currentQuestion.time_limit > 0) ? currentQuestion.time_limit : 120;
+    const timerPercent = Math.max(0, Math.min(100, (timeLeft / totalTime) * 100));
+
+    const totalQuestionsCount = numQuestions || (questions.length > 0 ? questions.length : 1);
+    const progressPercent = Math.max(0, Math.min(100, ((currentIdx + 1) / totalQuestionsCount) * 100));
 
     // ─── Loading Screen ───
     if (loading) {
@@ -798,6 +811,21 @@ const InterviewRoom = () => {
                                 onUserMediaError={() => setWebcamReady(false)}
                                 className="ir-webcam-video"
                             />
+
+                            {!webcamReady && (
+                                <div className="ir-webcam-placeholder">
+                                    <div className="placeholder-icon">
+                                        <motion.div
+                                            animate={{ scale: [1, 1.1, 1] }}
+                                            transition={{ repeat: Infinity, duration: 2 }}
+                                        >
+                                            <Activity size={48} color="rgba(139, 92, 246, 0.4)" />
+                                        </motion.div>
+                                    </div>
+                                    <p>Initializing Webcam...</p>
+                                    <span>If this takes too long, check your browser permissions.</span>
+                                </div>
+                            )}
 
                             {/* Connection indicator */}
                             <div className={`ir-connection-badge ${socketConnected ? "connected" : "disconnected"}`}>
@@ -991,10 +1019,9 @@ const InterviewRoom = () => {
                         {/* Progress bar */}
                         <div className="ir-progress-bar">
                             <div className="progress-info">
-                            <div className="progress-info">
                                 <div className="progress-left-group">
                                     <span className="progress-text">
-                                        Question {currentIdx + 1} of {numQuestions || questions.length}
+                                        Question {currentIdx + 1} of {numQuestions || (questions.length > 0 ? questions.length : 1)}
                                     </span>
                                     <span className="progress-role">{role} • {difficulty}</span>
                                 </div>
@@ -1011,11 +1038,10 @@ const InterviewRoom = () => {
                                     </button>
                                 )}
                             </div>
-                            </div>
                             <div className="progress-track">
                                 <motion.div
                                     className="progress-fill"
-                                    animate={{ width: `${((currentIdx + 1) / questions.length) * 100}%` }}
+                                    animate={{ width: `${progressPercent}%` }}
                                 />
                             </div>
                         </div>
@@ -1031,7 +1057,9 @@ const InterviewRoom = () => {
                                 transition={{ duration: 0.3 }}
                             >
                                 <div className="question-number">Q{currentIdx + 1}</div>
-                                <p className="question-text">{questions[currentIdx]?.text}</p>
+                                <p className="question-text">
+                                    {currentQuestion?.text || "Preparing your next technical challenge..."}
+                                </p>
 
                                 {/* Timer */}
                                 <div className="ir-timer">

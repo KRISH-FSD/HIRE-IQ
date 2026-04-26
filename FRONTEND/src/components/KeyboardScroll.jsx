@@ -3,160 +3,202 @@ import { useScroll, useSpring } from 'framer-motion';
 import './KeyboardScroll.css';
 
 const TOTAL = 37;
-const fp = (i) => `/frames/upscaled-video_${String(i).padStart(3, '0')}.png`;
+const framePath = (index) =>
+    `/frames/upscaled-video_${String(index).padStart(3, '0')}.png`;
 
 function KeyboardScroll() {
     const boxRef = useRef(null);
-    const cvRef = useRef(null);
-    const ctxR = useRef(null);
-    const bitmaps = useRef([]);
-    const imgs = useRef([]);
-    const last = useRef(-1);
-    const raf = useRef(null);
-    const sz = useRef({ w: 0, h: 0 });
+    const canvasRef = useRef(null);
+    const contextRef = useRef(null);
+    const bitmapsRef = useRef([]);
+    const imagesRef = useRef([]);
+    const lastFrameRef = useRef(-1);
+    const rafRef = useRef(null);
+    const sizeRef = useRef({ w: 0, h: 0 });
 
     const { scrollYProgress } = useScroll({
         target: boxRef,
         offset: ['start start', 'end end'],
     });
 
-    /* Gently smooth the scroll for an ultra-fluid feel */
     const smoothScroll = useSpring(scrollYProgress, {
         damping: 60,
         stiffness: 400,
         mass: 0.1,
-        restDelta: 0.0001
+        restDelta: 0.0001,
     });
 
-    /* ── Ultra-fast draw ── */
-    const draw = useCallback((idx) => {
-        const c = cvRef.current;
-        if (!c) return;
-        if (!ctxR.current) {
-            ctxR.current = c.getContext('2d', { alpha: false, desynchronized: true });
+    const draw = useCallback((index) => {
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+
+        if (!contextRef.current) {
+            contextRef.current = canvas.getContext('2d', {
+                alpha: false,
+                desynchronized: true,
+            });
         }
-        const cx = ctxR.current;
-        if (!cx) return;
 
-        const fi = Math.max(0, Math.min(TOTAL - 1, Math.round(idx)));
-        if (fi === last.current) return;
-        last.current = fi;
+        const ctx = contextRef.current;
+        if (!ctx) return;
 
-        let src = bitmaps.current[fi] || imgs.current[fi];
-        if (!src || (src instanceof HTMLImageElement && (!src.complete || !src.naturalWidth))) {
-            for (let d = 1; d < TOTAL; d++) {
-                const lo = bitmaps.current[fi - d] || imgs.current[fi - d];
-                if (lo && (lo instanceof ImageBitmap || (lo.complete && lo.naturalWidth))) { src = lo; break; }
-                const hi = bitmaps.current[fi + d] || imgs.current[fi + d];
-                if (hi && (hi instanceof ImageBitmap || (hi.complete && hi.naturalWidth))) { src = hi; break; }
+        const frameIndex = Math.max(0, Math.min(TOTAL - 1, Math.round(index)));
+        if (frameIndex === lastFrameRef.current) return;
+        lastFrameRef.current = frameIndex;
+
+        let source = bitmapsRef.current[frameIndex] || imagesRef.current[frameIndex];
+        if (!source || (source instanceof HTMLImageElement && (!source.complete || !source.naturalWidth))) {
+            for (let distance = 1; distance < TOTAL; distance += 1) {
+                const lower = bitmapsRef.current[frameIndex - distance] || imagesRef.current[frameIndex - distance];
+                if (lower && (lower instanceof ImageBitmap || (lower.complete && lower.naturalWidth))) {
+                    source = lower;
+                    break;
+                }
+
+                const higher = bitmapsRef.current[frameIndex + distance] || imagesRef.current[frameIndex + distance];
+                if (higher && (higher instanceof ImageBitmap || (higher.complete && higher.naturalWidth))) {
+                    source = higher;
+                    break;
+                }
             }
-            if (!src) return; // Wait until an image is ready
+
+            if (!source) return;
         }
 
-        const w = c.clientWidth;
-        const h = c.clientHeight;
+        const width = canvas.clientWidth;
+        const height = canvas.clientHeight;
 
-        if (sz.current.w !== w || sz.current.h !== h) {
+        if (sizeRef.current.w !== width || sizeRef.current.h !== height) {
             const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-            c.width = w * dpr;
-            c.height = h * dpr;
-            cx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            sz.current = { w, h };
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            sizeRef.current = { w: width, h: height };
         }
 
-        /* Fill light background first */
-        cx.fillStyle = '#e8e4ed';
-        cx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#e8e4ed';
+        ctx.fillRect(0, 0, width, height);
 
-        const iw = src.width || src.naturalWidth;
-        const ih = src.height || src.naturalHeight;
+        const imageWidth = source.width || source.naturalWidth;
+        const imageHeight = source.height || source.naturalHeight;
+        const scale = Math.max(width / imageWidth, height / imageHeight);
+        const renderWidth = imageWidth * scale;
+        const renderHeight = imageHeight * scale;
 
-        /* COVER fit to fill the side space completely */
-        const scale = Math.max(w / iw, h / ih);
-        const rw = iw * scale, rh = ih * scale;
-
-        cx.drawImage(src, (w - rw) / 2, (h - rh) / 2, rw, rh);
+        ctx.drawImage(
+            source,
+            (width - renderWidth) / 2,
+            (height - renderHeight) / 2,
+            renderWidth,
+            renderHeight
+        );
     }, []);
 
-    /* ── Background Preload (Zero Loading Time) ── */
     useEffect(() => {
-        let dead = false;
+        let disposed = false;
         const images = new Array(TOTAL);
-        const bmps = new Array(TOTAL);
+        const bitmaps = new Array(TOTAL);
 
-        const q = [0];
-        for (let i = 3; i < TOTAL; i += 3) q.push(i);
-        for (let i = 0; i < TOTAL; i++) if (!q.includes(i)) q.push(i);
+        const priorityQueue = [0];
+        for (let index = 3; index < TOTAL; index += 3) priorityQueue.push(index);
+        for (let index = 0; index < TOTAL; index += 1) {
+            if (!priorityQueue.includes(index)) priorityQueue.push(index);
+        }
 
-        const loadNext = (indexQueue) => {
-            if (dead || indexQueue.length === 0) return;
-            const i = indexQueue.shift();
+        const loadNext = (queue) => {
+            if (disposed || queue.length === 0) return;
 
-            const im = new Image();
-            im.decoding = 'async';
-            im.src = fp(i);
+            const index = queue.shift();
+            const image = new Image();
+            image.decoding = 'async';
+            image.src = framePath(index);
 
-            const onloadObj = () => {
-                if (dead) return;
-                images[i] = im;
+            image.onload = () => {
+                if (disposed) return;
 
-                // Draw very first frame immediately so it shows instantly
-                if (i === 0) requestAnimationFrame(() => draw(0));
+                images[index] = image;
+                if (index === 0) requestAnimationFrame(() => draw(0));
 
                 if (typeof createImageBitmap === 'function') {
-                    createImageBitmap(im).then(bm => {
-                        if (!dead) bmps[i] = bm;
-                    }).catch(() => { });
+                    createImageBitmap(image)
+                        .then((bitmap) => {
+                            if (!disposed) bitmaps[index] = bitmap;
+                        })
+                        .catch(() => {});
                 }
-                loadNext(indexQueue);
+
+                loadNext(queue);
             };
 
-            im.onload = onloadObj;
-            im.onerror = () => loadNext(indexQueue);
+            image.onerror = () => loadNext(queue);
         };
 
-        // 3 background workers
-        const qCopy1 = [...q];
-        const w1 = qCopy1.splice(0, Math.ceil(q.length / 3));
-        const w2 = qCopy1.splice(0, Math.ceil(q.length / 2));
-        const w3 = qCopy1;
+        const queueCopy = [...priorityQueue];
+        const worker1 = queueCopy.splice(0, Math.ceil(priorityQueue.length / 3));
+        const worker2 = queueCopy.splice(0, Math.ceil(priorityQueue.length / 2));
+        const worker3 = queueCopy;
 
-        loadNext(w1);
-        loadNext(w2);
-        loadNext(w3);
+        loadNext(worker1);
+        loadNext(worker2);
+        loadNext(worker3);
 
-        imgs.current = images;
-        bitmaps.current = bmps;
-        return () => { dead = true; };
+        imagesRef.current = images;
+        bitmapsRef.current = bitmaps;
+
+        return () => {
+            disposed = true;
+        };
     }, [draw]);
 
-    /* ── Smooth Scroll map ── */
     useEffect(() => {
-        const unsub = smoothScroll.on('change', (v) => {
-            const fi = v * (TOTAL - 1);
-            if (raf.current) cancelAnimationFrame(raf.current);
-            raf.current = requestAnimationFrame(() => draw(fi));
+        const unsubscribe = smoothScroll.on('change', (value) => {
+            const frameIndex = value * (TOTAL - 1);
+            if (rafRef.current) cancelAnimationFrame(rafRef.current);
+            rafRef.current = requestAnimationFrame(() => draw(frameIndex));
         });
-        return () => { unsub(); if (raf.current) cancelAnimationFrame(raf.current); };
+
+        return () => {
+            unsubscribe();
+            if (rafRef.current) cancelAnimationFrame(rafRef.current);
+        };
     }, [smoothScroll, draw]);
 
     useEffect(() => {
-        let t;
-        const h = () => { clearTimeout(t); t = setTimeout(() => { sz.current = { w: 0, h: 0 }; last.current = -1; draw(smoothScroll.get() * (TOTAL - 1)); }, 50); };
-        window.addEventListener('resize', h, { passive: true });
-        return () => { clearTimeout(t); window.removeEventListener('resize', h); };
+        let resizeTimer;
+
+        const handleResize = () => {
+            clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(() => {
+                sizeRef.current = { w: 0, h: 0 };
+                lastFrameRef.current = -1;
+                draw(smoothScroll.get() * (TOTAL - 1));
+            }, 50);
+        };
+
+        window.addEventListener('resize', handleResize, { passive: true });
+        return () => {
+            clearTimeout(resizeTimer);
+            window.removeEventListener('resize', handleResize);
+        };
     }, [draw, smoothScroll]);
 
     const skip = useCallback(() => {
-        const s = boxRef.current;
-        if (s) window.scrollTo({ top: s.offsetTop + s.offsetHeight, behavior: 'smooth' });
+        const section = boxRef.current;
+        if (section) {
+            window.scrollTo({
+                top: section.offsetTop + section.offsetHeight,
+                behavior: 'smooth',
+            });
+        }
     }, []);
 
     return (
         <section className="ks" ref={boxRef} id="scrollytelling">
             <div className="ks__pin">
-                <canvas ref={cvRef} className="ks__cv" />
-                <button className="ks__skip" onClick={skip}>Skip ↓</button>
+                <canvas ref={canvasRef} className="ks__cv" />
+                <button className="ks__skip" onClick={skip}>
+                    Skip ↓
+                </button>
             </div>
         </section>
     );

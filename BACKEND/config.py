@@ -46,3 +46,9 @@ class Config:
     JWT_COOKIE_SECURE = False  # Set to True in production (HTTPS)
     JWT_COOKIE_HTTPONLY = False  # Set to False for local dev to debug headers/CSRF
     JWT_COOKIE_SAMESITE = None # Allow cross-port cookies on localhost
+
+    # ── AI Training Coach ─────────────────────────────────────────
+    TRAINING_MAX_QUESTIONS      = 10    # Hard cap per session
+    ADAPTIVE_DIFFICULTY_WINDOW  = 3     # Look at last N answers to decide next difficulty
+    COACH_FEEDBACK_TIMEOUT      = 8     # Seconds before fast-feedback fallback kicks in
+    SKILL_TREND_DELTA_THRESHOLD = 5.0   # Score delta to trigger improving/declining trend

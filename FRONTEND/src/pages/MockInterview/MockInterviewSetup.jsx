@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useMemo } from "react";
+import { useState, useRef, useCallback, useMemo, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { motion, AnimatePresence } from "framer-motion";
@@ -54,11 +54,9 @@ import "./MockInterviewSetup.css";
 
 // ── DATA ─────────────────────────────────────────────────────────
 const INTERVIEW_MODES = [
-    { id: "domain", icon: <Target size={22} />, title: "Domain Practice", subtitle: "Role-specific technical questions", badge: "Most Popular", color: "#7c3aed", colorRgb: "124 58 237", requiresResume: false },
-    { id: "resume", icon: <FileText size={22} />, title: "Resume-Based", subtitle: "Deep-dive on YOUR experience", badge: "Hyper-Personal", color: "#2563eb", colorRgb: "37 99 235", requiresResume: true },
-    { id: "behavioral", icon: <Users size={22} />, title: "Behavioral (STAR)", subtitle: "Situation-Task-Action-Result format", badge: "FAANG Standard", color: "#059669", colorRgb: "5 150 105", requiresResume: false },
-    { id: "hr", icon: <Briefcase size={22} />, title: "HR Round", subtitle: "Culture, motivation & compensation", badge: "Culture Fit", color: "#d97706", colorRgb: "217 119 6", requiresResume: false },
-    { id: "technical_hr", icon: <Code size={22} />, title: "Technical HR", subtitle: "Soft skills meets domain knowledge", badge: "Hybrid", color: "#dc2626", colorRgb: "220 38 38", requiresResume: false },
+    { id: "domain", icon: <Target size={22} />, title: "Domain Interview", subtitle: "Role-specific technical questions", badge: "Most Popular", color: "#7c3aed", colorRgb: "124 58 237", requiresResume: false },
+    { id: "resume", icon: <FileText size={22} />, title: "Resume-Based", subtitle: "Hyper-personalized from your experience", badge: "Smart AI", color: "#2563eb", colorRgb: "37 99 235", requiresResume: true },
+    { id: "hr", icon: <Users size={22} />, title: "HR Interview", subtitle: "Culture fit & behavioral questions", badge: "Soft Skills", color: "#059669", colorRgb: "5 150 105", requiresResume: false },
 ];
 
 const ROLE_CATEGORIES = [
@@ -190,6 +188,11 @@ const MockInterviewSetup = () => {
     const navigate = useNavigate();
     const { isLightMode } = useTheme();
     const { isAuthenticated } = useAuth();
+    const previewVideoRef = useRef(null);
+    const previewStreamRef = useRef(null);
+    const previewAudioContextRef = useRef(null);
+    const previewAnalyserRef = useRef(null);
+    const previewAnimationRef = useRef(null);
 
     const [role, setRole] = useState("Software Engineer");
     const [difficulty, setDifficulty] = useState("Medium");
@@ -206,6 +209,9 @@ const MockInterviewSetup = () => {
     const [micReady, setMicReady] = useState(false);
     const [checking, setChecking] = useState(false);
     const [toast, setToast] = useState(null);
+    const [showDevicePopup, setShowDevicePopup] = useState(false);
+    const [deviceError, setDeviceError] = useState("");
+    const [micLevel, setMicLevel] = useState(0);
     // Dual-mode system
     const [sessionMode, setSessionMode] = useState("practice");
     const toastTimerRef = useRef(null);
@@ -216,24 +222,117 @@ const MockInterviewSetup = () => {
         toastTimerRef.current = setTimeout(() => setToast(null), 4000);
     }, []);
 
-    const checkPermissions = async () => {
+    const stopPreviewSession = useCallback(() => {
+        if (previewAnimationRef.current) {
+            cancelAnimationFrame(previewAnimationRef.current);
+            previewAnimationRef.current = null;
+        }
+        if (previewAudioContextRef.current) {
+            previewAudioContextRef.current.close().catch(() => {});
+            previewAudioContextRef.current = null;
+        }
+        if (previewStreamRef.current) {
+            previewStreamRef.current.getTracks().forEach((track) => track.stop());
+            previewStreamRef.current = null;
+        }
+        previewAnalyserRef.current = null;
+        setMicLevel(0);
+        if (previewVideoRef.current) {
+            previewVideoRef.current.srcObject = null;
+        }
+    }, []);
+
+    const startMicMeter = useCallback((stream) => {
+        const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextCtor) return;
+
+        const audioContext = new AudioContextCtor();
+        const analyser = audioContext.createAnalyser();
+        analyser.fftSize = 256;
+        const source = audioContext.createMediaStreamSource(stream);
+        source.connect(analyser);
+
+        const data = new Uint8Array(analyser.frequencyBinCount);
+        previewAudioContextRef.current = audioContext;
+        previewAnalyserRef.current = analyser;
+
+        const tick = () => {
+            if (!previewAnalyserRef.current) return;
+            analyser.getByteFrequencyData(data);
+            const avg = data.reduce((sum, value) => sum + value, 0) / data.length;
+            setMicLevel(Math.min(100, Math.round((avg / 255) * 100)));
+            previewAnimationRef.current = requestAnimationFrame(tick);
+        };
+
+        tick();
+    }, []);
+
+    const runDeviceCheck = useCallback(async ({ silent = false } = {}) => {
         setChecking(true);
+        setDeviceError("");
         try {
-            const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-            setCameraReady(true); setMicReady(true);
-            s.getTracks().forEach(t => t.stop());
-        } catch {
-            try { const v = await navigator.mediaDevices.getUserMedia({ video: true }); setCameraReady(true); v.getTracks().forEach(t => t.stop()); } catch { setCameraReady(false); }
-            try { const a = await navigator.mediaDevices.getUserMedia({ audio: true }); setMicReady(true); a.getTracks().forEach(t => t.stop()); } catch { setMicReady(false); }
+            stopPreviewSession();
+            const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+            previewStreamRef.current = stream;
+            setCameraReady(true);
+            setMicReady(true);
+
+            if (previewVideoRef.current) {
+                previewVideoRef.current.srcObject = stream;
+                previewVideoRef.current.play().catch(() => {});
+            }
+
+            if (showDevicePopup) {
+                startMicMeter(stream);
+            } else {
+                stream.getTracks().forEach((track) => track.stop());
+                previewStreamRef.current = null;
+            }
+        } catch (error) {
+            stopPreviewSession();
+            setCameraReady(false);
+            setMicReady(false);
+            const fallbackMessage = "Unable to access camera or microphone. Please allow permissions and try again.";
+            const message = error?.name === "NotAllowedError"
+                ? "Camera and microphone permission was blocked. Please allow access and try again."
+                : fallbackMessage;
+            setDeviceError(message);
+            if (!silent) showToast(message, "error");
         }
         setChecking(false);
-    };
+    }, [showDevicePopup, showToast, startMicMeter, stopPreviewSession]);
 
     const handleStart = () => {
         if (!isAuthenticated) { showToast("Please log in to start a mock interview.", "error"); return; }
         if (interviewMode === "resume" && !resumeFile) { showToast("Please upload your resume for Resume-Based mode.", "error"); return; }
+        setShowDevicePopup(true);
+    };
+
+    const handleEnterInterviewRoom = () => {
+        if (!cameraReady || !micReady) {
+            showToast("Please complete the camera and microphone check before entering.", "error");
+            return;
+        }
+        stopPreviewSession();
+        setShowDevicePopup(false);
         navigate("/interview/room", { state: { role, difficulty, numQuestions, feedbackStyle, resumeFile, jobDescription, interviewMode, experienceLevel, interviewRound, companyTarget, sessionMode } });
     };
+
+    const handleCloseDevicePopup = useCallback(() => {
+        stopPreviewSession();
+        setShowDevicePopup(false);
+        setDeviceError("");
+    }, [stopPreviewSession]);
+
+    useEffect(() => {
+        if (showDevicePopup) {
+            runDeviceCheck({ silent: true });
+        } else {
+            stopPreviewSession();
+        }
+    }, [showDevicePopup, runDeviceCheck, stopPreviewSession]);
+
+    useEffect(() => () => stopPreviewSession(), [stopPreviewSession]);
 
     const filteredCategories = useMemo(() => {
         if (!roleSearch.trim()) return ROLE_CATEGORIES;
@@ -601,7 +700,7 @@ const MockInterviewSetup = () => {
                                     <span style={{ fontWeight: 800, fontSize: "10.5px" }}>{micReady ? "Ready" : "Not checked"}</span>
                                 </div>
                             </div>
-                            <button className="mi-check-btn" onClick={checkPermissions} disabled={checking} id="check-permissions-btn">
+                            <button className="mi-check-btn" onClick={() => runDeviceCheck()} disabled={checking} id="check-permissions-btn">
                                 {checking
                                     ? <><span className="spinner-sm" /> Checking...</>
                                     : cameraReady && micReady
@@ -652,6 +751,105 @@ const MockInterviewSetup = () => {
 
                 </section>
             </div>
+            <AnimatePresence>
+                {showDevicePopup && (
+                    <motion.div
+                        className="mi-device-popup-backdrop"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                    >
+                        <motion.div
+                            className="mi-device-popup"
+                            initial={{ opacity: 0, y: 30, scale: 0.96 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            exit={{ opacity: 0, y: 20, scale: 0.98 }}
+                            transition={{ type: "spring", stiffness: 240, damping: 24 }}
+                        >
+                            <div className="mi-device-popup-head">
+                                <div>
+                                    <span className="mi-device-popup-kicker">Pre-flight Check</span>
+                                    <h3>Test your camera and microphone</h3>
+                                    <p>Make sure both devices are working before you enter the interview room.</p>
+                                </div>
+                                <button className="mi-device-popup-close" onClick={handleCloseDevicePopup} aria-label="Close device check">
+                                    ×
+                                </button>
+                            </div>
+
+                            <div className="mi-device-popup-body">
+                                <div className="mi-device-preview">
+                                    <video
+                                        ref={previewVideoRef}
+                                        className="mi-device-preview-video"
+                                        autoPlay
+                                        muted
+                                        playsInline
+                                    />
+                                    {!cameraReady && (
+                                        <div className="mi-device-preview-empty">
+                                            <Camera size={26} />
+                                            <span>{checking ? "Starting camera preview..." : "Camera preview unavailable"}</span>
+                                        </div>
+                                    )}
+                                </div>
+
+                                <div className="mi-device-status-panel">
+                                    <div className={`mi-device-status-item ${cameraReady ? "ready" : ""}`}>
+                                        <div className="mi-device-status-icon">
+                                            {cameraReady ? <CheckCircle size={18} /> : <Camera size={18} />}
+                                        </div>
+                                        <div>
+                                            <strong>Camera</strong>
+                                            <span>{cameraReady ? "Preview is live and ready." : "Waiting for permission."}</span>
+                                        </div>
+                                    </div>
+
+                                    <div className={`mi-device-status-item ${micReady ? "ready" : ""}`}>
+                                        <div className="mi-device-status-icon">
+                                            {micReady ? <CheckCircle size={18} /> : <Mic size={18} />}
+                                        </div>
+                                        <div>
+                                            <strong>Microphone</strong>
+                                            <span>{micReady ? "Input detected successfully." : "Waiting for permission."}</span>
+                                        </div>
+                                    </div>
+
+                                    <div className="mi-mic-meter">
+                                        <div className="mi-mic-meter-label">
+                                            <span>Mic activity</span>
+                                            <strong>{micLevel}%</strong>
+                                        </div>
+                                        <div className="mi-mic-meter-track">
+                                            <motion.div
+                                                className="mi-mic-meter-fill"
+                                                animate={{ width: `${micLevel}%` }}
+                                                transition={{ duration: 0.18 }}
+                                            />
+                                        </div>
+                                    </div>
+
+                                    {deviceError && <div className="mi-device-error">{deviceError}</div>}
+                                </div>
+                            </div>
+
+                            <div className="mi-device-popup-actions">
+                                <button className="mi-device-secondary-btn" onClick={() => runDeviceCheck()} disabled={checking}>
+                                    {checking ? "Checking..." : "Retry Test"}
+                                </button>
+                                <button
+                                    className="mi-device-primary-btn"
+                                    onClick={handleEnterInterviewRoom}
+                                    disabled={checking || !cameraReady || !micReady}
+                                >
+                                    Continue to Interview
+                                    <ArrowRight size={18} />
+                                </button>
+                            </div>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
             <Footer />
         </>
     );
