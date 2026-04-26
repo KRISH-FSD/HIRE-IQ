@@ -135,6 +135,61 @@ def has_meaningful_audio_signal(audio_path: str | None, voice_stats: dict | None
     return duration >= 1.25 or size_bytes >= 8 * 1024
 
 
+def build_insufficient_answer_analysis(reason: str, duration_secs: float = 0.0) -> dict:
+    """Static low-score response for silence / rushed / unusable answers."""
+    duration_note = f"Detected answer length: about {duration_secs:.1f}s." if duration_secs > 0 else "No usable answer audio was detected."
+
+    if reason == "silent":
+        return {
+            "relevance": 5,
+            "depth": 0,
+            "communication": 5,
+            "feedback": (
+                "No meaningful spoken answer was detected, so this attempt is being scored as silence. "
+                f"{duration_note} The evaluator cannot judge your actual knowledge until you provide a spoken response."
+            ),
+            "tips": [
+                "Start speaking after the recording indicator appears",
+                "Keep your microphone close and check browser mic permission",
+                "Answer in full sentences instead of leaving the response blank",
+            ],
+            "hint": "A valid interview answer should clearly address the question in a complete spoken response.",
+        }
+
+    if reason == "too_short":
+        return {
+            "relevance": 20,
+            "depth": 10,
+            "communication": 25,
+            "feedback": (
+                "Your answer was too short to evaluate properly, so this attempt is being scored as an incomplete response. "
+                f"{duration_note} Very short answers usually miss explanation, structure, and supporting detail."
+            ),
+            "tips": [
+                "Speak for at least 10 seconds and explain your reasoning",
+                "Include a definition, example, or outcome instead of a one-line reply",
+                "Use a simple structure: answer -> explanation -> example",
+            ],
+            "hint": "A stronger answer should explain the concept, expand with details, and include at least one clear example or breakdown.",
+        }
+
+    return {
+        "relevance": 15,
+        "depth": 10,
+        "communication": 20,
+        "feedback": (
+            "The response quality was too weak for reliable evaluation, so a low static score was assigned instead of a normal AI score. "
+            f"{duration_note}"
+        ),
+        "tips": [
+            "Speak clearly and avoid stopping immediately after starting",
+            "Give a complete response, not just keywords",
+            "Stay on the question and support your answer with at least one detail",
+        ],
+        "hint": "A complete spoken answer gives the evaluator enough content to judge relevance, depth, and communication.",
+    }
+
+
 def get_questions_for_session(job_role, difficulty, num_questions):
     """Select questions from the bank based on role and difficulty."""
     role_questions = QUESTION_BANK.get(job_role, {})
@@ -168,7 +223,7 @@ def start_session():
     job_description = data.get("job_description", "")
 
     # Phase 2 — New fields
-    interview_mode   = data.get("interview_mode", "domain")       # domain|resume|behavioral|hr|technical_hr
+    interview_mode   = data.get("interview_mode", "domain")       # domain|resume|hr
     experience_level = data.get("experience_level", "mid")        # fresher|mid|senior
     interview_round  = data.get("interview_round", "technical")   # screening|technical|system_design|final
     company_target   = data.get("company_target", "FAANG")        # FAANG|Startup|Product MNC|...
@@ -183,30 +238,13 @@ def start_session():
 
     try:
         # ── Question generation routing by mode ──
-        if interview_mode == "resume" and (resume_text or job_description):
-            log_step(f"[Mode: resume] Generating contextual first question from Resume/JD")
-            questions = gemini_service.generate_contextual_questions(
-                job_role, difficulty, 1, resume_text, job_description
-            )
-            first_q_text = questions[0] if questions else f"Walk me through your resume and your experience relevant to a {job_role} role."
-
-        elif interview_mode == "behavioral":
-            log_step(f"[Mode: behavioral] Generating STAR behavioral question")
-            first_q_text = gemini_service.generate_mode_question(
-                job_role, difficulty, "behavioral", experience_level, company_target
-            )
+        if interview_mode == "resume":
+            log_step("[Mode: resume] Using fixed intro question")
+            first_q_text = "Tell me about yourself."
 
         elif interview_mode == "hr":
-            log_step(f"[Mode: hr] Generating HR culture-fit question")
-            first_q_text = gemini_service.generate_mode_question(
-                job_role, difficulty, "hr", experience_level, company_target
-            )
-
-        elif interview_mode == "technical_hr":
-            log_step(f"[Mode: technical_hr] Generating hybrid technical-HR question")
-            first_q_text = gemini_service.generate_mode_question(
-                job_role, difficulty, "technical_hr", experience_level, company_target
-            )
+            log_step("[Mode: hr] Using fixed intro question")
+            first_q_text = "Tell me about yourself."
 
         else:
             # domain mode — use static bank (save LLM quota!)
@@ -529,21 +567,18 @@ def submit_answer():
     # 4. Semantic Analysis via LLM
     transcript_word_count = len(final_transcript.split()) if final_transcript not in ("No audio detected.", "") else 0
     meaningful_audio = has_meaningful_audio_signal(wav_path or audio_path, voice_stats)
+    detected_duration = float((voice_stats or {}).get("duration", 0) or 0)
     no_audio = transcript_word_count == 0 and not meaningful_audio
-    transcript_unclear = transcript_word_count < 3 and meaningful_audio
+    too_short_answer = meaningful_audio and detected_duration > 0 and detected_duration < 10
+    transcript_unclear = transcript_word_count < 3 and meaningful_audio and not too_short_answer
 
     try:
         if no_audio:
-            # No meaningful transcript — skip AI call and use informative defaults
-            print(f"[SubmitAnswer] ⚠️  Transcript missing or too short — skipping Gemini, using zero-scores.")
-            ai_analysis = {
-                "relevance": 0,
-                "depth": 0,
-                "communication": 0,
-                "feedback": "⚠️ No significant speech detected. We couldn't analyze the content or quality of your answer. Please ensure your microphone is working and you speak clearly.",
-                "tips": ["Speak louder or check mic input", "Ensure you address the question fully", "Try recording again"],
-                "hint": "A good answer should be at least 2-3 sentences long."
-            }
+            print("[SubmitAnswer] ⚠️ No meaningful answer audio detected. Returning static silence score.")
+            ai_analysis = build_insufficient_answer_analysis("silent", detected_duration)
+        elif too_short_answer:
+            print(f"[SubmitAnswer] ⚠️ Answer too short ({detected_duration:.1f}s). Returning static short-answer score.")
+            ai_analysis = build_insufficient_answer_analysis("too_short", detected_duration)
         elif transcript_unclear:
             print("[SubmitAnswer] ⚠️ Speech captured, but transcript was too weak for reliable semantic scoring. Using fallback scores.")
             ai_analysis = gemini_service._get_default_analysis()
@@ -615,16 +650,28 @@ OUTPUT REQUIREMENTS:
 
         if no_audio:
             ai_feedback = (
-                "We could not get enough clear speech in the transcript (too short, unclear, or not captured). "
-                "Speak closer to the mic, reduce background noise, and answer in full sentences."
+                ai_analysis.get("feedback")
+                or "No meaningful spoken answer was detected, so this attempt was scored as silence."
             )
-            tips = [
+            tips = ai_analysis.get("tips") or [
                 "Check the browser mic permission and input level",
                 "Record in a quiet space and wait for the recording indicator before speaking",
                 "Finish with Stop only after you have completed your thought",
             ]
-            hint = (
+            hint = ai_analysis.get("hint") or (
                 "Once speech is recognized, scores will reflect how well your answer matches the question asked."
+            )
+        elif too_short_answer:
+            ai_feedback = ai_analysis.get("feedback") or (
+                "Your answer was too short to evaluate properly, so a low static score was assigned."
+            )
+            tips = ai_analysis.get("tips") or [
+                "Speak for at least 10 seconds",
+                "Explain your answer instead of stopping after a keyword",
+                "Give one example or reason to support your answer",
+            ]
+            hint = ai_analysis.get("hint") or (
+                "A complete answer should include explanation and supporting detail, not just a short phrase."
             )
         elif transcript_unclear:
             ai_feedback = ai_analysis.get("feedback") or (
@@ -715,7 +762,7 @@ OUTPUT REQUIREMENTS:
             # Dynamic question generation logic
             next_q_text = "Could you elaborate more on how you'd apply your skills to a similar challenge in this role?" # Absolute fallback
             
-            if session.resume_text or session.job_description:
+            if interview_mode == "resume" and (session.resume_text or session.job_description):
                 # Flow A: Hyper-Personalized Contextual Question
                 print(f"🧬 [Flow] Generating contextual next question (Resume/JD)")
                 try:
@@ -729,6 +776,18 @@ OUTPUT REQUIREMENTS:
                             break
                 except Exception as ctx_e:
                     print(f"⚠️ [Flow] Contextual generation failed: {ctx_e}. Falling back to bank.")
+            elif interview_mode == "hr":
+                print("💼 [Flow] Generating next HR question")
+                try:
+                    next_q_text = gemini_service.generate_mode_question(
+                        session.job_role,
+                        next_diff,
+                        "hr",
+                        (session.improvement_roadmap or {}).get("experience_level", "mid"),
+                        (session.improvement_roadmap or {}).get("company_target", "FAANG"),
+                    )
+                except Exception as hr_e:
+                    print(f"⚠️ [Flow] HR generation failed: {hr_e}. Falling back to bank.")
             
             # If no contextual question was picked, use static bank (Save LLM Quota!)
             if next_q_text == "Could you elaborate more on how you'd apply your skills to a similar challenge in this role?":

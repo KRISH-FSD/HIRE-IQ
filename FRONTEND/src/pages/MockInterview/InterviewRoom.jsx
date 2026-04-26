@@ -501,8 +501,8 @@ const InterviewRoom = () => {
                 if (audioBlob.size > 1000) {
                     await submitAudio(audioBlob, browserTranscriptRef.current.trim());
                 } else {
-                    console.warn("[InterviewRoom] ⚠️ Audio blob too small. Did you speak?");
-                    setError("Audio recording was too short. Please try again.");
+                    console.warn("[InterviewRoom] ⚠️ Audio blob too small. Submitting as short/silent attempt.");
+                    await submitAudio(null, browserTranscriptRef.current.trim());
                 }
             };
 
@@ -638,6 +638,10 @@ const InterviewRoom = () => {
     const timerPercent = questions[currentIdx]
         ? (timeLeft / (questions[currentIdx].time_limit || 120)) * 100
         : 100;
+    const interviewSubLabel =
+        interviewMode === "resume"
+            ? `Resume Context • ${difficulty}`
+            : `${role} • ${difficulty}`;
 
     // ─── Loading Screen ───
     if (loading) {
@@ -648,7 +652,11 @@ const InterviewRoom = () => {
                     <div className="ir-loading">
                         <div className="ir-loading-spinner"></div>
                         <h2>Preparing Your Interview...</h2>
-                        <p>Generating questions for {role} ({difficulty})</p>
+                        <p>
+                            {interviewMode === "resume"
+                                ? `Generating resume-based questions (${difficulty})`
+                                : `Generating questions for ${role} (${difficulty})`}
+                        </p>
                     </div>
                 </div>
         );
@@ -846,7 +854,7 @@ const InterviewRoom = () => {
                                     <span className="progress-text">
                                         Question {currentIdx + 1} of {numQuestions || questions.length}
                                     </span>
-                                    <span className="progress-role">{role} • {difficulty}</span>
+                                    <span className="progress-role">{interviewSubLabel}</span>
                                 </div>
                                 
                                 {!ending && (

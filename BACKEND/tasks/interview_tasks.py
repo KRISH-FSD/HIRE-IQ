@@ -115,6 +115,60 @@ def _has_meaningful_audio_signal(audio_path: str | None, voice_stats: dict | Non
     return duration >= 1.25 or size_bytes >= 8 * 1024
 
 
+def _build_insufficient_answer_analysis(reason: str, duration_secs: float = 0.0) -> dict:
+    duration_note = f"Detected answer length: about {duration_secs:.1f}s." if duration_secs > 0 else "No usable answer audio was detected."
+
+    if reason == "silent":
+        return {
+            "relevance": 5,
+            "depth": 0,
+            "communication": 5,
+            "feedback": (
+                "No meaningful spoken answer was detected, so this attempt is being scored as silence. "
+                f"{duration_note} The evaluator cannot judge your actual knowledge until you provide a spoken response."
+            ),
+            "tips": [
+                "Start speaking after the recording indicator appears",
+                "Keep your microphone close and check browser mic permission",
+                "Answer in full sentences instead of leaving the response blank",
+            ],
+            "hint": "A valid interview answer should clearly address the question in a complete spoken response.",
+        }
+
+    if reason == "too_short":
+        return {
+            "relevance": 20,
+            "depth": 10,
+            "communication": 25,
+            "feedback": (
+                "Your answer was too short to evaluate properly, so this attempt is being scored as an incomplete response. "
+                f"{duration_note} Very short answers usually miss explanation, structure, and supporting detail."
+            ),
+            "tips": [
+                "Speak for at least 10 seconds and explain your reasoning",
+                "Include a definition, example, or outcome instead of a one-line reply",
+                "Use a simple structure: answer -> explanation -> example",
+            ],
+            "hint": "A stronger answer should explain the concept, expand with details, and include at least one clear example or breakdown.",
+        }
+
+    return {
+        "relevance": 15,
+        "depth": 10,
+        "communication": 20,
+        "feedback": (
+            "The response quality was too weak for reliable evaluation, so a low static score was assigned instead of a normal AI score. "
+            f"{duration_note}"
+        ),
+        "tips": [
+            "Speak clearly and avoid stopping immediately after starting",
+            "Give a complete response, not just keywords",
+            "Stay on the question and support your answer with at least one detail",
+        ],
+        "hint": "A complete spoken answer gives the evaluator enough content to judge relevance, depth, and communication.",
+    }
+
+
 @celery.task(bind=True, name="tasks.process_answer", max_retries=2, default_retry_delay=5)
 def process_answer(
     self,
@@ -208,17 +262,14 @@ def process_answer(
         # ─────────────────────────────────────────────────────────
         transcript_word_count = len(final_transcript.split()) if final_transcript not in ("No audio detected.", "") else 0
         meaningful_audio = _has_meaningful_audio_signal(wav_path or audio_path, voice_stats)
+        detected_duration = float((voice_stats or {}).get("duration", 0) or 0)
         no_audio = transcript_word_count == 0 and not meaningful_audio
-        transcript_unclear = transcript_word_count < 3 and meaningful_audio
+        too_short_answer = meaningful_audio and detected_duration > 0 and detected_duration < 10
+        transcript_unclear = transcript_word_count < 3 and meaningful_audio and not too_short_answer
         if no_audio:
-            ai_analysis = {
-                "relevance":      0,
-                "depth":          0,
-                "communication":  0,
-                "feedback":       "⚠️ No significant speech detected. Please check your microphone and try again.",
-                "tips":           ["Speak louder or check mic input", "Ensure you address the question fully", "Try recording again"],
-                "hint":           "A good answer should be at least 2-3 sentences long.",
-            }
+            ai_analysis = _build_insufficient_answer_analysis("silent", detected_duration)
+        elif too_short_answer:
+            ai_analysis = _build_insufficient_answer_analysis("too_short", detected_duration)
         elif transcript_unclear:
             ai_analysis = gemini_service._get_default_analysis()
             ai_analysis["feedback"] = (
@@ -349,9 +400,9 @@ OUTPUT (JSON only):
             from routes.mock_interview import get_questions_for_session
             difficulty = session.difficulty
 
-            if interview_mode in ("behavioral", "hr", "technical_hr"):
+            if interview_mode == "hr":
                 next_q_text = gemini_service.generate_mode_question(
-                    session.job_role, difficulty, interview_mode, experience_level, company_target
+                    session.job_role, difficulty, "hr", experience_level, company_target
                 )
             elif interview_mode == "resume" and (session.resume_text or session.job_description):
                 qs = gemini_service.generate_contextual_questions(

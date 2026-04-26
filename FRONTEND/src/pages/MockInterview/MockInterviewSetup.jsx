@@ -56,9 +56,7 @@ import "./MockInterviewSetup.css";
 const INTERVIEW_MODES = [
     { id: "domain", icon: <Target size={22} />, title: "Domain Practice", subtitle: "Role-specific technical questions", badge: "Most Popular", color: "#7c3aed", colorRgb: "124 58 237", requiresResume: false },
     { id: "resume", icon: <FileText size={22} />, title: "Resume-Based", subtitle: "Deep-dive on YOUR experience", badge: "Hyper-Personal", color: "#2563eb", colorRgb: "37 99 235", requiresResume: true },
-    { id: "behavioral", icon: <Users size={22} />, title: "Behavioral (STAR)", subtitle: "Situation-Task-Action-Result format", badge: "FAANG Standard", color: "#059669", colorRgb: "5 150 105", requiresResume: false },
     { id: "hr", icon: <Briefcase size={22} />, title: "HR Round", subtitle: "Culture, motivation & compensation", badge: "Culture Fit", color: "#d97706", colorRgb: "217 119 6", requiresResume: false },
-    { id: "technical_hr", icon: <Code size={22} />, title: "Technical HR", subtitle: "Soft skills meets domain knowledge", badge: "Hybrid", color: "#dc2626", colorRgb: "220 38 38", requiresResume: false },
 ];
 
 const ROLE_CATEGORIES = [
@@ -277,7 +275,9 @@ const MockInterviewSetup = () => {
                     {/* ═══════════════════════════════════════════
                         2-COLUMN BENTO GRID
                     ═══════════════════════════════════════════ */}
-                    <div className="mi-bento-grid">
+                    <div className="mi-config-layout">
+                        <div className="mi-config-main">
+                            <div className="mi-bento-grid">
 
                         {/* STEP 1 — ROLE */}
                         <motion.div
@@ -493,74 +493,85 @@ const MockInterviewSetup = () => {
                             )}
                         </AnimatePresence>
 
+                            </div>
+
+                            {/* PERMISSIONS */}
+                            <motion.div className="mi-permissions" {...fadeUp(0.28)}>
+                                <div className="mi-permissions-card">
+                                    <div className="permissions-hint">
+                                        <strong>Device Permissions</strong>
+                                        <span>Camera and mic needed for face + voice analysis</span>
+                                    </div>
+                                    <div className="permissions-badges">
+                                        <div className={`permission-badge ${cameraReady ? "ready" : ""}`}>
+                                            {cameraReady ? <CheckCircle size={18} color="#22c55e" /> : <Camera size={18} />}
+                                            Camera&nbsp;
+                                            <span style={{ fontWeight: 800, fontSize: "10.5px" }}>{cameraReady ? "Ready" : "Not checked"}</span>
+                                        </div>
+                                        <div className={`permission-badge ${micReady ? "ready" : ""}`}>
+                                            {micReady ? <CheckCircle size={18} color="#22c55e" /> : <Mic size={18} />}
+                                            Microphone&nbsp;
+                                            <span style={{ fontWeight: 800, fontSize: "10.5px" }}>{micReady ? "Ready" : "Not checked"}</span>
+                                        </div>
+                                    </div>
+                                    <button className="mi-check-btn" onClick={checkPermissions} disabled={checking} id="check-permissions-btn">
+                                        {checking
+                                            ? <><span className="spinner-sm" /> Checking...</>
+                                            : cameraReady && micReady
+                                                ? <><CheckCircle size={18} /> All Ready</>
+                                                : <><Search size={18} /> Check Permissions</>
+                                        }
+                                    </button>
+                                </div>
+                            </motion.div>
+                        </div>
+
+                        {/* SUMMARY + START */}
+                        <motion.aside className="mi-start-section" {...fadeUp(0.32)}>
+                            <div className="mi-start-card">
+                                <div className="mi-start-card-head">
+                                    <span className="mi-start-card-kicker">Current Setup</span>
+                                    <h3 className="mi-start-card-title">Review Before You Start</h3>
+                                </div>
+                                <div className="mi-summary">
+                                    {[
+                                        { label: "Role", value: role, wide: true },
+                                        { label: "Mode", value: activeMode?.title },
+                                        { label: "Level", value: EXPERIENCE_LEVELS.find(e => e.value === experienceLevel)?.label },
+                                        { label: "Round", value: INTERVIEW_ROUNDS.find(r => r.value === interviewRound)?.label },
+                                        { label: "Difficulty", value: difficulty },
+                                        { label: "Questions", value: numQuestions },
+                                        { label: "Target", value: companyTarget },
+                                    ].map(chip => (
+                                        <div
+                                            key={chip.label}
+                                            className={`summary-chip ${chip.wide ? "summary-chip-wide" : ""}`}
+                                        >
+                                            <span className="summary-label">{chip.label}</span>
+                                            <span className="summary-value">{chip.value}</span>
+                                        </div>
+                                    ))}
+                                </div>
+
+                                <motion.button
+                                    className="mi-start-btn"
+                                    onClick={handleStart}
+                                    id="start-interview-btn"
+                                    whileHover={{ scale: 1.03 }}
+                                    whileTap={{ scale: 0.97 }}
+                                >
+                                    <span className="start-icon"><Rocket size={22} /></span>
+                                    Start Interview
+                                    <span className="start-arrow"><ArrowRight size={22} /></span>
+                                </motion.button>
+
+                                <p className="mi-disclaimer">
+                                    AI analyzes your expressions, voice, and answer quality in real-time.
+                                    No recordings are stored permanently.
+                                </p>
+                            </div>
+                        </motion.aside>
                     </div>
-
-                    {/* PERMISSIONS */}
-                    <motion.div className="mi-permissions" {...fadeUp(0.28)}>
-                        <div className="mi-permissions-card">
-                            <div className="permissions-hint">
-                                <strong>Device Permissions</strong>
-                                <span>Camera and mic needed for face + voice analysis</span>
-                            </div>
-                            <div className="permissions-badges">
-                                <div className={`permission-badge ${cameraReady ? "ready" : ""}`}>
-                                    {cameraReady ? <CheckCircle size={18} color="#22c55e" /> : <Camera size={18} />}
-                                    Camera&nbsp;
-                                    <span style={{ fontWeight: 800, fontSize: "10.5px" }}>{cameraReady ? "Ready" : "Not checked"}</span>
-                                </div>
-                                <div className={`permission-badge ${micReady ? "ready" : ""}`}>
-                                    {micReady ? <CheckCircle size={18} color="#22c55e" /> : <Mic size={18} />}
-                                    Microphone&nbsp;
-                                    <span style={{ fontWeight: 800, fontSize: "10.5px" }}>{micReady ? "Ready" : "Not checked"}</span>
-                                </div>
-                            </div>
-                            <button className="mi-check-btn" onClick={checkPermissions} disabled={checking} id="check-permissions-btn">
-                                {checking
-                                    ? <><span className="spinner-sm" /> Checking...</>
-                                    : cameraReady && micReady
-                                        ? <><CheckCircle size={18} /> All Ready</>
-                                        : <><Search size={18} /> Check Permissions</>
-                                }
-                            </button>
-                        </div>
-                    </motion.div>
-
-                    {/* SUMMARY + START */}
-                    <motion.div className="mi-start-section" {...fadeUp(0.32)}>
-                        <div className="mi-summary">
-                            {[
-                                { label: "Mode", value: activeMode?.title },
-                                { label: "Role", value: role },
-                                { label: "Level", value: EXPERIENCE_LEVELS.find(e => e.value === experienceLevel)?.label },
-                                { label: "Round", value: INTERVIEW_ROUNDS.find(r => r.value === interviewRound)?.label },
-                                { label: "Difficulty", value: difficulty },
-                                { label: "Questions", value: numQuestions },
-                                { label: "Target", value: companyTarget },
-                            ].map(chip => (
-                                <div key={chip.label} className="summary-chip">
-                                    <span className="summary-label">{chip.label}</span>
-                                    <span className="summary-value">{chip.value}</span>
-                                </div>
-                            ))}
-                        </div>
-
-                        <motion.button
-                            className="mi-start-btn"
-                            onClick={handleStart}
-                            id="start-interview-btn"
-                            whileHover={{ scale: 1.03 }}
-                            whileTap={{ scale: 0.97 }}
-                        >
-                            <span className="start-icon"><Rocket size={22} /></span>
-                            Start Interview
-                            <span className="start-arrow"><ArrowRight size={22} /></span>
-                        </motion.button>
-
-                        <p className="mi-disclaimer">
-                            AI analyzes your expressions, voice, and answer quality in real-time.
-                            No recordings are stored permanently.
-                        </p>
-                    </motion.div>
 
                 </section>
             </div>
