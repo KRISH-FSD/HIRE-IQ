@@ -66,6 +66,75 @@ DEFAULT_QUESTIONS = {
 }
 
 
+def _transcript_quality_score(text: str) -> float:
+    """Heuristic quality score used to prefer cleaner transcripts for evaluation."""
+    if not text:
+        return 0.0
+
+    cleaned = " ".join(text.split()).strip()
+    if not cleaned:
+        return 0.0
+
+    words = cleaned.split()
+    alpha_chars = sum(ch.isalpha() for ch in cleaned)
+    total_chars = max(len(cleaned), 1)
+    unique_ratio = len(set(w.lower() for w in words)) / max(len(words), 1)
+    alpha_ratio = alpha_chars / total_chars
+
+    score = min(len(words), 40) * 1.5
+    score += alpha_ratio * 35
+    score += unique_ratio * 20
+
+    if len(words) < 3:
+        score -= 40
+    if alpha_ratio < 0.55:
+        score -= 20
+
+    return round(score, 2)
+
+
+def choose_best_transcript(whisper_text: str, provided_text: str) -> tuple[str, str]:
+    """
+    Pick the more trustworthy transcript between Whisper output and browser fallback.
+    Returns (transcript, source).
+    """
+    whisper_text = (whisper_text or "").strip()
+    provided_text = (provided_text or "").strip()
+
+    if not whisper_text and not provided_text:
+        return "No audio detected.", "none"
+    if whisper_text and not provided_text:
+        return whisper_text, "whisper"
+    if provided_text and not whisper_text:
+        return provided_text, "browser"
+
+    whisper_score = _transcript_quality_score(whisper_text)
+    provided_score = _transcript_quality_score(provided_text)
+
+    if provided_score >= whisper_score + 8:
+        return provided_text, "browser"
+    return whisper_text, "whisper"
+
+
+def has_meaningful_audio_signal(audio_path: str | None, voice_stats: dict | None = None) -> bool:
+    """Decide whether we captured real answer audio even if transcript quality is poor."""
+    duration = 0.0
+    if voice_stats:
+        try:
+            duration = float(voice_stats.get("duration", 0) or 0)
+        except (TypeError, ValueError):
+            duration = 0.0
+
+    size_bytes = 0
+    if audio_path and os.path.exists(audio_path):
+        try:
+            size_bytes = os.path.getsize(audio_path)
+        except OSError:
+            size_bytes = 0
+
+    return duration >= 1.25 or size_bytes >= 8 * 1024
+
+
 def get_questions_for_session(job_role, difficulty, num_questions):
     """Select questions from the bank based on role and difficulty."""
     role_questions = QUESTION_BANK.get(job_role, {})
@@ -396,7 +465,15 @@ def submit_answer():
         print(f"[SubmitAnswer] ⚠️  No audio file to process — skipping voice analysis.")
 
     # Fallback to provided transcript if Whisper fails or no audio
-    final_transcript = transcript or placeholder_transcript or "No audio detected."
+    final_transcript, transcript_source = choose_best_transcript(
+        transcript,
+        placeholder_transcript,
+    )
+    print(
+        f"[SubmitAnswer] 📝 Using {transcript_source} transcript "
+        f"(whisper_score={_transcript_quality_score(transcript):.1f}, "
+        f"browser_score={_transcript_quality_score(placeholder_transcript):.1f})"
+    )
 
     voice_data = VoiceAnalysis(
         session_id=int(session_id),
@@ -450,8 +527,10 @@ def submit_answer():
     db.session.add(facial_data)
 
     # 4. Semantic Analysis via LLM
-    # Only call Gemini if we have a real transcript to analyze
-    no_audio = final_transcript in ("No audio detected.", "") or len(final_transcript.split()) < 3
+    transcript_word_count = len(final_transcript.split()) if final_transcript not in ("No audio detected.", "") else 0
+    meaningful_audio = has_meaningful_audio_signal(wav_path or audio_path, voice_stats)
+    no_audio = transcript_word_count == 0 and not meaningful_audio
+    transcript_unclear = transcript_word_count < 3 and meaningful_audio
 
     try:
         if no_audio:
@@ -465,6 +544,21 @@ def submit_answer():
                 "tips": ["Speak louder or check mic input", "Ensure you address the question fully", "Try recording again"],
                 "hint": "A good answer should be at least 2-3 sentences long."
             }
+        elif transcript_unclear:
+            print("[SubmitAnswer] ⚠️ Speech captured, but transcript was too weak for reliable semantic scoring. Using fallback scores.")
+            ai_analysis = gemini_service._get_default_analysis()
+            ai_analysis["feedback"] = (
+                "We captured your answer audio, but the transcript was too incomplete for precise AI content scoring. "
+                "Showing a fallback score instead of zero so the attempt is not treated as silence."
+            )
+            ai_analysis["tips"] = [
+                "Speak a little slower and closer to the microphone",
+                "Wait half a second after pressing record before you begin speaking",
+                "Answer in complete sentences so transcription has more context",
+            ]
+            ai_analysis["hint"] = (
+                "Clearer transcription will let the evaluator score relevance, depth, and communication more accurately."
+            )
         else:
             prompt = f"""
 You are a strict mock interview evaluator. Score the candidate's answer **only** against the QUESTION below — not generic interview advice.
@@ -531,6 +625,18 @@ OUTPUT REQUIREMENTS:
             ]
             hint = (
                 "Once speech is recognized, scores will reflect how well your answer matches the question asked."
+            )
+        elif transcript_unclear:
+            ai_feedback = ai_analysis.get("feedback") or (
+                "Speech was detected, but transcription quality was too low for exact semantic scoring."
+            )
+            tips = ai_analysis.get("tips") or [
+                "Speak more clearly into the mic",
+                "Use full sentences instead of very short fragments",
+                "Reduce background noise before retrying",
+            ]
+            hint = ai_analysis.get("hint") or (
+                "Longer, clearer speech gives the AI enough context to score your answer properly."
             )
         elif eval_source == "fallback":
             ai_feedback = ai_analysis.get("feedback") or (

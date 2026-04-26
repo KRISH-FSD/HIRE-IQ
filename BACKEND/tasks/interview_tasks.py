@@ -52,6 +52,69 @@ def _convert_to_wav(audio_path: str) -> str | None:
         return None
 
 
+def _transcript_quality_score(text: str) -> float:
+    if not text:
+        return 0.0
+
+    cleaned = " ".join(text.split()).strip()
+    if not cleaned:
+        return 0.0
+
+    words = cleaned.split()
+    alpha_chars = sum(ch.isalpha() for ch in cleaned)
+    total_chars = max(len(cleaned), 1)
+    unique_ratio = len(set(w.lower() for w in words)) / max(len(words), 1)
+    alpha_ratio = alpha_chars / total_chars
+
+    score = min(len(words), 40) * 1.5
+    score += alpha_ratio * 35
+    score += unique_ratio * 20
+
+    if len(words) < 3:
+        score -= 40
+    if alpha_ratio < 0.55:
+        score -= 20
+
+    return round(score, 2)
+
+
+def _choose_best_transcript(whisper_text: str, provided_text: str) -> tuple[str, str]:
+    whisper_text = (whisper_text or "").strip()
+    provided_text = (provided_text or "").strip()
+
+    if not whisper_text and not provided_text:
+        return "No audio detected.", "none"
+    if whisper_text and not provided_text:
+        return whisper_text, "whisper"
+    if provided_text and not whisper_text:
+        return provided_text, "browser"
+
+    whisper_score = _transcript_quality_score(whisper_text)
+    provided_score = _transcript_quality_score(provided_text)
+
+    if provided_score >= whisper_score + 8:
+        return provided_text, "browser"
+    return whisper_text, "whisper"
+
+
+def _has_meaningful_audio_signal(audio_path: str | None, voice_stats: dict | None = None) -> bool:
+    duration = 0.0
+    if voice_stats:
+        try:
+            duration = float(voice_stats.get("duration", 0) or 0)
+        except (TypeError, ValueError):
+            duration = 0.0
+
+    size_bytes = 0
+    if audio_path and os.path.exists(audio_path):
+        try:
+            size_bytes = os.path.getsize(audio_path)
+        except OSError:
+            size_bytes = 0
+
+    return duration >= 1.25 or size_bytes >= 8 * 1024
+
+
 @celery.task(bind=True, name="tasks.process_answer", max_retries=2, default_retry_delay=5)
 def process_answer(
     self,
@@ -109,7 +172,16 @@ def process_answer(
             except Exception as e:
                 logger.warning(f"[Task] Whisper failed: {e}")
 
-        final_transcript = transcript or provided_transcript or "No audio detected."
+        final_transcript, transcript_source = _choose_best_transcript(
+            transcript,
+            provided_transcript,
+        )
+        logger.info(
+            "[Task] Using %s transcript (whisper_score=%.1f, browser_score=%.1f)",
+            transcript_source,
+            _transcript_quality_score(transcript),
+            _transcript_quality_score(provided_transcript),
+        )
 
         # ─────────────────────────────────────────────────────────
         #  STAGE 3 — Librosa Prosody
@@ -134,7 +206,10 @@ def process_answer(
         # ─────────────────────────────────────────────────────────
         #  STAGE 4 — Gemini Semantic Evaluation
         # ─────────────────────────────────────────────────────────
-        no_audio = final_transcript in ("No audio detected.", "") or len(final_transcript.split()) < 3
+        transcript_word_count = len(final_transcript.split()) if final_transcript not in ("No audio detected.", "") else 0
+        meaningful_audio = _has_meaningful_audio_signal(wav_path or audio_path, voice_stats)
+        no_audio = transcript_word_count == 0 and not meaningful_audio
+        transcript_unclear = transcript_word_count < 3 and meaningful_audio
         if no_audio:
             ai_analysis = {
                 "relevance":      0,
@@ -144,6 +219,20 @@ def process_answer(
                 "tips":           ["Speak louder or check mic input", "Ensure you address the question fully", "Try recording again"],
                 "hint":           "A good answer should be at least 2-3 sentences long.",
             }
+        elif transcript_unclear:
+            ai_analysis = gemini_service._get_default_analysis()
+            ai_analysis["feedback"] = (
+                "We captured your answer audio, but the transcript was too incomplete for precise AI content scoring. "
+                "Showing a fallback score instead of zero so the attempt is not treated as silence."
+            )
+            ai_analysis["tips"] = [
+                "Speak a little slower and closer to the microphone",
+                "Wait half a second after pressing record before you begin speaking",
+                "Answer in complete sentences so transcription has more context",
+            ]
+            ai_analysis["hint"] = (
+                "Clearer transcription will let the evaluator score relevance, depth, and communication more accurately."
+            )
         else:
             self.update_state(state="STARTED", meta={"stage": "Gemini evaluating your answer…", "progress": 55})
             prompt = f"""

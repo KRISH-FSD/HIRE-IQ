@@ -54,6 +54,9 @@ const InterviewRoom = () => {
     const animationFrameRef = useRef(null);
     const waveformSmoothRef = useRef(null);
     const isInitializedRef = useRef(false);
+    const speechRecognitionRef = useRef(null);
+    const browserTranscriptRef = useRef("");
+    const isRecordingRef = useRef(false);
 
     const VIS_BAR_COUNT = 12;
 
@@ -108,6 +111,76 @@ const InterviewRoom = () => {
     const [socketConnected, setSocketConnected] = useState(false);
     const [ending, setEnding] = useState(false);
     const [webcamReady, setWebcamReady] = useState(false);
+
+    const cleanupSpeechRecognition = useCallback(() => {
+        const recognition = speechRecognitionRef.current;
+        if (!recognition) return;
+        recognition.onresult = null;
+        recognition.onerror = null;
+        recognition.onend = null;
+        try {
+            recognition.stop();
+        } catch {
+            // Ignore stop errors when recognition is already inactive.
+        }
+        speechRecognitionRef.current = null;
+    }, []);
+
+    const startSpeechRecognition = useCallback(() => {
+        const SpeechRecognition =
+            window.SpeechRecognition || window.webkitSpeechRecognition;
+
+        browserTranscriptRef.current = "";
+        if (!SpeechRecognition) return;
+
+        const recognition = new SpeechRecognition();
+        recognition.lang = "en-US";
+        recognition.continuous = true;
+        recognition.interimResults = true;
+
+        recognition.onresult = (event) => {
+            let finalText = "";
+            let interimText = "";
+
+            for (let i = 0; i < event.results.length; i += 1) {
+                const result = event.results[i];
+                const transcriptChunk = result[0]?.transcript?.trim() || "";
+                if (!transcriptChunk) continue;
+
+                if (result.isFinal) {
+                    finalText += `${transcriptChunk} `;
+                } else {
+                    interimText += `${transcriptChunk} `;
+                }
+            }
+
+            const mergedTranscript = `${finalText}${interimText}`.trim();
+            if (mergedTranscript) {
+                browserTranscriptRef.current = mergedTranscript;
+            }
+        };
+
+        recognition.onerror = (event) => {
+            console.warn("[InterviewRoom] Browser speech recognition error:", event.error);
+        };
+
+        recognition.onend = () => {
+            if (isRecordingRef.current && speechRecognitionRef.current === recognition) {
+                try {
+                    recognition.start();
+                } catch {
+                    // Ignore restart failures from browser throttling.
+                }
+            }
+        };
+
+        try {
+            recognition.start();
+            speechRecognitionRef.current = recognition;
+        } catch (error) {
+            console.warn("[InterviewRoom] Failed to start browser speech recognition:", error);
+        }
+    }, []);
 
     // ─── Socket.IO Connection ───
     useEffect(() => {
@@ -174,8 +247,9 @@ const InterviewRoom = () => {
             socket.disconnect();
             if (audioContextRef.current) audioContextRef.current.close();
             if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
+            cleanupSpeechRecognition();
         };
-    }, [sessionId]);
+    }, [sessionId, cleanupSpeechRecognition]);
 
     // ─── Initialize Session ───
     useEffect(() => {
@@ -425,7 +499,7 @@ const InterviewRoom = () => {
                 });
 
                 if (audioBlob.size > 1000) {
-                    await submitAudio(audioBlob);
+                    await submitAudio(audioBlob, browserTranscriptRef.current.trim());
                 } else {
                     console.warn("[InterviewRoom] ⚠️ Audio blob too small. Did you speak?");
                     setError("Audio recording was too short. Please try again.");
@@ -444,9 +518,12 @@ const InterviewRoom = () => {
             setAnalysisType(socketRef.current?.connected ? "live" : "connecting...");
             mediaRecorder.start(1000); // 1-second timeslices
             setIsRecording(true);
+            isRecordingRef.current = true;
             setAnswering(true);
             setLiveFillers(0);
             setEmotionHistory([]);
+            browserTranscriptRef.current = "";
+            startSpeechRecognition();
             startVisualizer(stream);
 
             const q = questions[currentIdx];
@@ -458,7 +535,7 @@ const InterviewRoom = () => {
         }
     };
 
-    const submitAudio = async (audioBlob) => {
+    const submitAudio = async (audioBlob, browserTranscript = "") => {
         setSubmitting(true);
         try {
             const q = questions[currentIdx];
@@ -466,7 +543,7 @@ const InterviewRoom = () => {
                 sessionId,
                 q.id,
                 audioBlob,
-                "",
+                browserTranscript,
                 (stage, progress) => {
                     if (stage) {
                         setAnalysisMessage(stage);
@@ -502,11 +579,13 @@ const InterviewRoom = () => {
 
     const handleStopRecording = useCallback(() => {
         if (mediaRecorderRef.current && isRecording) {
+            cleanupSpeechRecognition();
             mediaRecorderRef.current.stop();
             setIsRecording(false);
+            isRecordingRef.current = false;
             if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
         }
-    }, [isRecording]);
+    }, [cleanupSpeechRecognition, isRecording]);
 
     const handleNextQuestion = () => {
         if (currentIdx + 1 >= questions.length) {
@@ -517,6 +596,7 @@ const InterviewRoom = () => {
         setAnswerSubmitted(false);
         setCurrentFeedback(null);
         setIsRecording(false);
+        isRecordingRef.current = false;
         setAnswering(false);
         setLiveFillers(0);
         setEmotionHistory([]);
@@ -527,7 +607,9 @@ const InterviewRoom = () => {
     const handleEndSession = async () => {
         if ("speechSynthesis" in window) window.speechSynthesis.cancel();
         setEnding(true);
+        isRecordingRef.current = false;
         stopFrameCapture();
+        cleanupSpeechRecognition();
         try {
             await endSession(sessionId);
             navigate(`/interview/report/${sessionId}`);
