@@ -688,88 +688,8 @@ def submit_answer():
     if not question:
         return jsonify({"error": "Question not found"}), 404
 
-    # ══════════════════════════════════════════════════════════════
-    #  PHASE 3 — ASYNC DISPATCH via Celery + Redis
-    #  If Redis is running → dispatch task and return task_id
-    #  If Redis is down   → fall through to synchronous processing
-    # ══════════════════════════════════════════════════════════════
-    from flask import current_app
-    celery_app = current_app.extensions.get("celery")
-
-    if celery_app is not None:
-        try:
-            # Test Redis connectivity (cheap ping)
-            celery_app.backend.client.ping()
-
-            # ── Save audio immediately (before dispatching) ────────
-            audio_file = request.files.get("audio")
-            audio_path = None
-            if audio_file:
-                upload_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "uploads", "audio")
-                os.makedirs(upload_dir, exist_ok=True)
-                ts = datetime.utcnow().strftime('%Y%m%d%H%M%S')
-                fname = f"session_{session_id}_q{question_id}_{ts}.webm"
-                audio_path = os.path.join(upload_dir, fname)
-                audio_file.save(audio_path)
-                if os.path.getsize(audio_path) < 1000:
-                    os.remove(audio_path)
-                    audio_path = None  # too small — skip
-
-            provided_transcript = (
-                request.form.get("transcript", "")
-                or data.get("transcript", "")
-            )
-
-            # ── Snapshot facial cache for the task ────────────────
-            from extensions import session_analytics_cache
-            session_id_int = int(session_id)
-            cached_frames  = session_analytics_cache.get(session_id_int, [])
-            avg_conf = avg_eye = avg_post = 70.0
-            dominant_emotion = "neutral"
-            if cached_frames:
-                avg_conf = sum(f["confidence"] for f in cached_frames) / len(cached_frames)
-                avg_eye  = sum(f["eye_contact"] for f in cached_frames) / len(cached_frames)
-                avg_post = sum(f["posture"]     for f in cached_frames) / len(cached_frames)
-                emotions = [f["emotion"] for f in cached_frames if f.get("emotion")]
-                if emotions:
-                    dominant_emotion = max(set(emotions), key=emotions.count)
-                session_analytics_cache[session_id_int] = []   # clear after snapshot
-
-            cached_facial_data = {
-                "avg_conf":        round(avg_conf, 1),
-                "avg_eye":         round(avg_eye,  1),
-                "avg_post":        round(avg_post, 1),
-                "dominant_emotion": dominant_emotion,
-            }
-
-            # ── Dispatch to Celery worker ──────────────────────────
-            from tasks.interview_tasks import process_answer
-            task = process_answer.delay(
-                session_id          = int(session_id),
-                question_id         = int(question_id),
-                audio_path          = audio_path,
-                provided_transcript = provided_transcript,
-                cached_facial_data  = cached_facial_data,
-            )
-
-            log_step(f"[Async] Task dispatched: {task.id}  (session={session_id}, q={question_id})")
-
-            # Return immediately — frontend will poll for results
-            return jsonify({
-                "task_id":    task.id,
-                "status":     "pending",
-                "session_id": int(session_id),
-                "question_id": int(question_id),
-                "async":      True,
-                "message":    "Answer queued for processing. Poll /task-status/<task_id> for updates.",
-            }), 202
-
-        except Exception as dispatch_err:
-            # Redis ping failed or dispatch failed → fall through to sync path
-            log_step(f"[Async] Celery dispatch failed ({dispatch_err}), falling back to sync processing")
-            # Continue to the synchronous code below
-
-
+    # Demo mode keeps answer processing synchronous so the project runs
+    # with just frontend + backend + database.
     # Save audio file if provided
 
     audio_file = request.files.get("audio")
@@ -1238,67 +1158,28 @@ OUTPUT REQUIREMENTS:
 
 # ══════════════════════════════════════════════════════════════════
 #  ROUTE 2b: GET /api/mock/task-status/<task_id> — Async Poll
-# ══════════════════════════════════════════════════════════════════
-
 @mock_bp.route("/task-status/<task_id>", methods=["GET"])
 @jwt_required()
 def get_task_status(task_id):
-    """
-    Poll the Celery task state.
-    Returns: {status, stage, progress}  (frontend uses for progress UI)
-    state values: PENDING | STARTED | SUCCESS | FAILURE | RETRY
-    """
-    from flask import current_app
-    celery_app = current_app.extensions.get("celery")
-    if celery_app is None:
-        return jsonify({"error": "Async pipeline not available"}), 503
-
-    from celery.result import AsyncResult
-    result = AsyncResult(task_id, app=celery_app)
-
-    meta = result.info or {}
-    if isinstance(meta, Exception):
-        meta = {"error": str(meta)}
-
     return jsonify({
-        "task_id":  task_id,
-        "status":   result.state,             # PENDING|STARTED|SUCCESS|FAILURE
-        "stage":    meta.get("stage", ""),    # Human-readable progress label
-        "progress": meta.get("progress", 0),  # 0-100
-        "ready":    result.ready(),
-        "successful": result.successful() if result.ready() else False,
-    })
+        "task_id": task_id,
+        "status": "disabled",
+        "ready": True,
+        "successful": False,
+        "message": "Async answer processing is disabled in demo mode. Submit answers synchronously.",
+    }), 410
 
-
-# ══════════════════════════════════════════════════════════════════
-#  ROUTE 2c: GET /api/mock/task-result/<task_id> — Fetch Result
-# ══════════════════════════════════════════════════════════════════
 
 @mock_bp.route("/task-result/<task_id>", methods=["GET"])
 @jwt_required()
 def get_task_result(task_id):
-    """
-    Retrieve the completed task result once status == SUCCESS.
-    Returns the identical payload shape as the old sync /submit-answer.
-    """
-    from flask import current_app
-    celery_app = current_app.extensions.get("celery")
-    if celery_app is None:
-        return jsonify({"error": "Async pipeline not available"}), 503
+    return jsonify({
+        "task_id": task_id,
+        "message": "Async answer processing is disabled in demo mode. Results are returned directly by /submit-answer.",
+    }), 410
 
-    from celery.result import AsyncResult
-    result = AsyncResult(task_id, app=celery_app)
 
-    if not result.ready():
-        return jsonify({"error": "Task not complete yet", "status": result.state}), 425
 
-    if result.failed():
-        return jsonify({"error": "Task failed", "detail": str(result.result)}), 500
-
-    payload = result.get()
-    # Mark task result consumed (free Redis memory immediately)
-    result.forget()
-    return jsonify(payload)
 
 
 # ══════════════════════════════════════════════════════════════════

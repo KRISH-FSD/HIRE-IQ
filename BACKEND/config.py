@@ -31,9 +31,6 @@ class Config:
     GOOGLE_SAFE_BROWSING_KEY = os.environ.get("GOOGLE_SAFE_BROWSING_KEY", "")
     GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
 
-    # ── Redis (background tasks) ──────────────────────────────
-    REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
-
     # ── JWT Advanced Security ─────────────────────────────────
     JWT_TOKEN_LOCATION = ['cookies']
     JWT_ACCESS_COOKIE_PATH = '/'

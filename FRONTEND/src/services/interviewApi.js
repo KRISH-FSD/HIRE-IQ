@@ -45,8 +45,7 @@ export const startSession = async (
 
 
 /**
- * Submit an answer for a question (raw HTTP — sync response).
- * For async behaviour with progress use submitAnswerAsync() below.
+ * Submit an answer for a question. Demo mode uses direct sync responses.
  */
 export const submitAnswer = async (sessionId, questionId, audioBlob = null, transcript = '') => {
     if (audioBlob) {
@@ -70,81 +69,15 @@ export const submitAnswer = async (sessionId, questionId, audioBlob = null, tran
    PHASE 3 — Async Task Helpers
 ───────────────────────────────────────────────────────────── */
 
-/**
- * Poll the Celery task state once.
- * Returns: {task_id, status, stage, progress, ready, successful}
- */
-export const pollTaskStatus = async (taskId) => {
-    const res = await api.get(`/api/mock/task-status/${taskId}`);
-    return res.data;
-};
-
-/**
- * Retrieve the result of a completed Celery task.
- * Only call after pollTaskStatus returns ready === true && successful === true.
- */
-export const getTaskResult = async (taskId) => {
-    const res = await api.get(`/api/mock/task-result/${taskId}`);
-    return res.data;
-};
-
-/**
- * Smart submit — handles BOTH async (202 + polling) and sync (200) modes.
- *
- * When Redis/Celery is running the backend returns 202 with {task_id, async:true}.
- * This polls /task-status/<task_id> every `intervalMs` ms until done, calling
- * onProgress(stage, pct) at each tick so the UI shows live processing stages.
- *
- * When Redis is NOT running the backend returns 200 with the full result
- * and this function returns it immediately — zero behaviour change for user.
- *
- * @param {number}   sessionId
- * @param {number}   questionId
- * @param {Blob}     audioBlob
- * @param {string}   transcript       - browser fallback text
- * @param {function} onProgress       - (stage:string, pct:number) => void
- * @param {number}   intervalMs       - poll interval (default 1500ms)
- * @param {number}   timeoutMs        - hard timeout (default 90s)
- * @returns {object} - full answer payload identical to old sync route
- */
 export const submitAnswerAsync = async (
     sessionId,
     questionId,
     audioBlob  = null,
     transcript = '',
     onProgress = null,
-    intervalMs = 1500,
-    timeoutMs  = 90_000,
 ) => {
-    const submitted = await submitAnswer(sessionId, questionId, audioBlob, transcript);
-
-    // Sync mode — backend returned full result immediately
-    if (!submitted.async || !submitted.task_id) {
-        return submitted;
-    }
-
-    // Async mode — poll until task completes
-    const { task_id } = submitted;
-    const deadline = Date.now() + timeoutMs;
-
-    while (Date.now() < deadline) {
-        await new Promise(r => setTimeout(r, intervalMs));
-
-        const status = await pollTaskStatus(task_id);
-
-        if (onProgress && status.stage) {
-            onProgress(status.stage, status.progress ?? 0);
-        }
-
-        if (status.ready) {
-            if (status.successful) {
-                return await getTaskResult(task_id);
-            }
-            throw new Error(`Task ${task_id} failed during processing.`);
-        }
-    }
-
-    throw new Error('Answer processing timed out (90s). Please try again.');
+    void onProgress;
+    return submitAnswer(sessionId, questionId, audioBlob, transcript);
 };
 
 /* ─────────────────────────────────────────────────────────────

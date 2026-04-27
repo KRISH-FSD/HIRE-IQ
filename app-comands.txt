@@ -1,14 +1,5 @@
 cd BACKEND
 venv\Scripts\activate
-celery -A celery_app.celery worker --loglevel=info --pool=solo
-
-E:
-cd E:\redis
-redis-server.exe
-
-cd "backend"
-venv/Scripts/activate
-
 python app.py
 
 
