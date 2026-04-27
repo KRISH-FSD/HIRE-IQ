@@ -33,8 +33,6 @@ pydub>=0.25.1
 mediapipe>=0.10
 
 # Mock Interview — Background Tasks
-celery>=5.3
-redis
 
 # Mock Interview — PDF Reports
 reportlab>=4.0

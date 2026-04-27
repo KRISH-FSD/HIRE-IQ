@@ -1,9 +1,7 @@
 import { Link } from "react-router-dom";
 import "./Footer.css";
 import { 
-  Twitter, Linkedin, Github, 
-  Layers, Rocket, GraduationCap, 
-  Layout, BarChart3, HelpCircle 
+  Twitter, Linkedin, Github, Layers
 } from "lucide-react";
 
 const Footer = () => {
@@ -78,7 +76,7 @@ const Footer = () => {
                         <div className="hq-footer__col">
                             <h4>Company</h4>
                             <ul>
-                                <li><a href="#">About</a></li>
+                                <li><Link to="/about">About Us</Link></li>
                                 <li><a href="#">Careers</a></li>
                                 <li><a href="#">Press</a></li>
                                 <li><a href="#">Contact</a></li>
@@ -91,11 +89,11 @@ const Footer = () => {
                 <div className="hq-footer__bottom">
                     <p>© {currentYear} HireIQ. Engineered for your success.</p>
                     <div className="hq-footer__legal">
-                        <a href="#">Privacy</a>
+                        <Link to="/privacy-policy">Privacy Policy</Link>
                         <span>·</span>
                         <a href="#">Terms</a>
                         <span>·</span>
-                        <a href="#">Cookies</a>
+                        <Link to="/about">About Us</Link>
                     </div>
                 </div>
             </div>

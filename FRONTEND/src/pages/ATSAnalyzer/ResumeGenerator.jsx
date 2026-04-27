@@ -77,18 +77,66 @@ const STEPS = [
 // ─── Default Form Data ─────────────────────────────────────────────────────────
 const defaultData = () => ({
   personal: {
-    name: '', subtitle: '', email: '', phone: '',
-    location: '', linkedin: '', portfolio: '',
+    name: 'Krishnakanth S',
+    subtitle: 'Aspiring Full Stack Developer | BCA Student',
+    email: 'krishnakant.demo@gmail.com',
+    phone: '+91 90036 57036',
+    location: 'Kumbakonam, Tamil Nadu',
+    linkedin: 'linkedin.com/in/krishnakanth-s',
+    portfolio: 'github.com/krishnakanth-demo',
   },
-  objective: '',
+  objective: 'Motivated BCA student with hands-on experience in React, Flask, MySQL, and AI-powered web applications. Passionate about building user-friendly software, solving real-world problems, and contributing as a full stack developer in a growth-focused tech team.',
   skills: {
-    technical: [{ label: 'Languages', value: '' }],
-    soft: '',
+    technical: [
+      { label: 'Languages', value: 'JavaScript | Python | Java | SQL' },
+      { label: 'Frontend', value: 'React | HTML | CSS | Tailwind CSS' },
+      { label: 'Backend', value: 'Flask | REST APIs | Node.js (Basics)' },
+      { label: 'Database & Tools', value: 'MySQL | Git | GitHub | VS Code' },
+    ],
+    soft: 'Problem Solving | Teamwork | Communication | Time Management | Adaptability',
   },
-  education: [{ degree: '', school: '', year: '', grade: '' }],
-  projects: [{ name: '', links: '', tech: '', description: '' }],
-  experience: [{ title: '', company: '', period: '', description: '', achievements: '' }],
-  certifications: [''],
+  education: [
+    {
+      degree: 'Bachelor of Computer Applications (BCA)',
+      school: 'Government Arts College, Kumbakonam',
+      year: '2023 - 2026',
+      grade: 'CGPA: 8.2 / 10',
+    },
+    {
+      degree: 'Higher Secondary Education',
+      school: 'Town Higher Secondary School, Kumbakonam',
+      year: '2021 - 2023',
+      grade: 'Percentage: 87%',
+    },
+  ],
+  projects: [
+    {
+      name: 'HireIQ - AI Career Assistant Platform',
+      links: 'github.com/krishnakanth-demo/hireiq',
+      tech: 'React, Flask, MySQL, Socket.IO, Gemini API',
+      description: 'Built an AI-powered platform featuring ATS resume analysis, mock interviews, roadmap generation, and fake job detection.',
+    },
+    {
+      name: 'Agro AI - Crop Monitoring Dashboard',
+      links: 'github.com/krishnakanth-demo/agro-ai',
+      tech: 'HTML, CSS, JavaScript, Python, Flask, Chart.js',
+      description: 'Developed a crop monitoring and analytics dashboard to visualize farm data and support better yield decisions.',
+    },
+  ],
+  experience: [
+    {
+      title: 'Web Development Intern',
+      company: 'LearnFlu Technologies',
+      period: 'Jun 2024 - Aug 2024',
+      description: 'Worked on frontend components, integrated backend APIs, and supported testing for a student-focused learning platform.',
+      achievements: 'Delivered responsive UI improvements and helped reduce page load issues in core student workflows.',
+    },
+  ],
+  certifications: [
+    'Python Programming Certification - Infosys Springboard',
+    'Frontend Development Workshop - GUVI',
+    'Project Presentation Winner - College Technical Symposium',
+  ],
   isReady: false,
 });
 

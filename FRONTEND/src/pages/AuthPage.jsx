@@ -28,6 +28,7 @@ export default function AuthPage() {
     const [errorMsg, setErrorMsg] = useState("");
     const [successMsg, setSuccessMsg] = useState("");
     const [showPassword, setShowPassword] = useState(false);
+    const [acceptedPrivacyPolicy, setAcceptedPrivacyPolicy] = useState(false);
 
     const containerRef = useRef(null);
     const formPanelRef = useRef(null);
@@ -100,6 +101,7 @@ export default function AuthPage() {
                     first_name: "", last_name: "", username: "", email: "", mobile: "",
                     password: "", confirmPassword: "", otp_code: ""
                 });
+                setAcceptedPrivacyPolicy(false);
                 setErrorMsg("");
                 setSuccessMsg("");
 
@@ -119,6 +121,18 @@ export default function AuthPage() {
         setSuccessMsg("");
 
         try {
+            if (!isLogin && formData.password !== formData.confirmPassword) {
+                setErrorMsg("Passwords do not match.");
+                setIsSubmitting(false);
+                return;
+            }
+
+            if (!isLogin && !acceptedPrivacyPolicy) {
+                setErrorMsg("Please accept the Privacy Policy to create your account.");
+                setIsSubmitting(false);
+                return;
+            }
+
             const endpoint = isLogin ? "/api/auth/login" : "/api/auth/register";
             const res = await api.post(endpoint, isLogin ? { email: formData.email, password: formData.password } : { ...formData });
             if (isLogin) {
@@ -222,16 +236,32 @@ export default function AuthPage() {
                             )}
 
                             {!isLogin && (
-                                <div style={{ display: 'flex', gap: '12px', marginBottom: '8px' }}>
-                                    <div className="modern-input-group" style={{ flex: 1, marginBottom: 0 }}>
-                                        <label>Password</label>
-                                        <input type={showPassword ? "text" : "password"} name="password" className="modern-input" placeholder="Password" value={formData.password} onChange={handleChange} required />
+                                <>
+                                    <div style={{ display: 'flex', gap: '12px', marginBottom: '8px' }}>
+                                        <div className="modern-input-group" style={{ flex: 1, marginBottom: 0 }}>
+                                            <label>Password</label>
+                                            <input type={showPassword ? "text" : "password"} name="password" className="modern-input" placeholder="Password" value={formData.password} onChange={handleChange} required />
+                                        </div>
+                                        <div className="modern-input-group" style={{ flex: 1, marginBottom: 0 }}>
+                                            <label>Confirm</label>
+                                            <input type={showPassword ? "text" : "password"} name="confirmPassword" className="modern-input" placeholder="Confirm" value={formData.confirmPassword} onChange={handleChange} required />
+                                        </div>
                                     </div>
-                                    <div className="modern-input-group" style={{ flex: 1, marginBottom: 0 }}>
-                                        <label>Confirm</label>
-                                        <input type={showPassword ? "text" : "password"} name="confirmPassword" className="modern-input" placeholder="Confirm" value={formData.confirmPassword} onChange={handleChange} required />
-                                    </div>
-                                </div>
+                                    <label className="signup-policy-check">
+                                        <input
+                                            type="checkbox"
+                                            checked={acceptedPrivacyPolicy}
+                                            onChange={(e) => {
+                                                setAcceptedPrivacyPolicy(e.target.checked);
+                                                setErrorMsg("");
+                                            }}
+                                            required
+                                        />
+                                        <span>
+                                            I agree to the <Link to="/privacy-policy">Privacy Policy</Link> and understand how my account information is used.
+                                        </span>
+                                    </label>
+                                </>
                             )}
 
                             {errorMsg && <p style={{ color: 'var(--accent)', fontSize: '13px', margin: '8px 0', fontWeight: '500' }}>{errorMsg}</p>}

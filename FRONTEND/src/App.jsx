@@ -13,6 +13,8 @@ import RoadmapGenerator from "./pages/RoadmapGenerator/RoadmapGenerator";
 import Dashboard from "./pages/Dashboard/Dashboard";
 import ScrollIndicator from './components/ScrollIndicator/ScrollIndicator';
 import ProtectedRoute from './components/ProtectedRoute';
+import AboutPage from './pages/AboutPage';
+import PrivacyPolicyPage from './pages/PrivacyPolicyPage';
 
 function App() {
   return (
@@ -33,6 +35,8 @@ function App() {
             <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
             
             <Route path="/login" element={<AuthPage />} />
+            <Route path="/about" element={<AboutPage />} />
+            <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
           </Routes>
         </Router>
       </AuthProvider>

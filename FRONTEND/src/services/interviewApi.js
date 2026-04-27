@@ -13,13 +13,11 @@ export const startSession = async (
     feedbackStyle    = 'FAANG',
     resumeFile       = null,
     jobDescription   = '',
-    // Phase 2 — interview type fields
+    // Phase 2 — new fields
     interviewMode    = 'domain',
     experienceLevel  = 'mid',
     interviewRound   = 'technical',
     companyTarget    = 'FAANG',
-    // Phase 4 — dual-mode system
-    sessionMode      = 'practice',   // 'practice' | 'interview'
 ) => {
     const commonFields = {
         role,
@@ -30,7 +28,6 @@ export const startSession = async (
         experience_level: experienceLevel,
         interview_round:  interviewRound,
         company_target:   companyTarget,
-        session_mode:     sessionMode,
     };
 
     let res;
@@ -48,8 +45,7 @@ export const startSession = async (
 
 
 /**
- * Submit an answer for a question (raw HTTP — sync response).
- * For async behaviour with progress use submitAnswerAsync() below.
+ * Submit an answer for a question. Demo mode uses direct sync responses.
  */
 export const submitAnswer = async (sessionId, questionId, audioBlob = null, transcript = '') => {
     if (audioBlob) {
@@ -73,42 +69,15 @@ export const submitAnswer = async (sessionId, questionId, audioBlob = null, tran
    PHASE 3 — Async Task Helpers
 ───────────────────────────────────────────────────────────── */
 
-/**
- * Poll the Celery task state once.
- * Returns: {task_id, status, stage, progress, ready, successful}
- */
-export const pollTaskStatus = async (taskId) => {
-    const res = await api.get(`/api/mock/task-status/${taskId}`);
-    return res.data;
-};
-
-/**
- * Retrieve the result of a completed Celery task.
- * Only call after pollTaskStatus returns ready === true && successful === true.
- */
-export const getTaskResult = async (taskId) => {
-    const res = await api.get(`/api/mock/task-result/${taskId}`);
-    return res.data;
-};
-
-/**
- * The backend now processes the answer in two pieces: 
- * 1. Fast Pass (2-3 seconds): Transcribes, gets voice stats, scores and returns the Next Question immediately.
- * 2. Deep Pass (Background Celery): Extracts tips, feedback, and ideal answers.
- * 
- * Therefore, we just call the standard submitAnswer and the user can proceed!
- */
-export const submitAnswerFastPass = async (sessionId, questionId, audioBlob = null, transcript = '') => {
-    return await submitAnswer(sessionId, questionId, audioBlob, transcript);
-};
-
-/**
- * Poll the overall interview status. 
- * Used on the final "Processing Report" screen to wait for the background deep pass.
- */
-export const pollSessionStatus = async (sessionId) => {
-    const res = await api.get(`/api/mock/session-status/${sessionId}`);
-    return res.data;
+export const submitAnswerAsync = async (
+    sessionId,
+    questionId,
+    audioBlob  = null,
+    transcript = '',
+    onProgress = null,
+) => {
+    void onProgress;
+    return submitAnswer(sessionId, questionId, audioBlob, transcript);
 };
 
 /* ─────────────────────────────────────────────────────────────

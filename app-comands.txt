@@ -1,7 +1,7 @@
 cd BACKEND
 venv\Scripts\activate
-celery -A celery_worker.celery worker --pool=solo -l info
+python app.py
 
-E:
-cd E:\redis
-redis-server.exe
+
+cd "frontend"
+npm run dev
