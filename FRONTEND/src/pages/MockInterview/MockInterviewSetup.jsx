@@ -1,7 +1,8 @@
-import { useState, useRef, useCallback, useMemo } from "react";
+import { useState, useRef, useCallback, useMemo, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { motion, AnimatePresence } from "framer-motion";
+import gsap from "gsap";
 import {
     Target,
     FileText,
@@ -171,7 +172,11 @@ const MockInterviewSetup = () => {
     const [jobDescription, setJobDescription] = useState("");
     const [roleSearch, setRoleSearch] = useState("");
     const [toast, setToast] = useState(null);
+    const [summaryMode, setSummaryMode] = useState("floating");
     const toastTimerRef = useRef(null);
+    const setupRef = useRef(null);
+    const layoutRef = useRef(null);
+    const summaryRef = useRef(null);
 
     const showToast = useCallback((message, type = "error") => {
         if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
@@ -182,7 +187,7 @@ const MockInterviewSetup = () => {
     const handleStart = () => {
         if (!isAuthenticated) { showToast("Please log in to start a mock interview.", "error"); return; }
         if (interviewMode === "resume" && !resumeFile) { showToast("Please upload your resume for Resume-Based mode.", "error"); return; }
-        navigate("/interview/room", { state: { role, difficulty, numQuestions, feedbackStyle, resumeFile, jobDescription, interviewMode, experienceLevel, interviewRound, companyTarget } });
+        navigate("/interview/room", { state: { role, difficulty, numQuestions, resumeFile, jobDescription, interviewMode } });
     };
 
     const filteredCategories = useMemo(() => {
@@ -195,11 +200,89 @@ const MockInterviewSetup = () => {
 
     const activeMode = INTERVIEW_MODES.find(m => m.id === interviewMode);
     const isResumeMode = interviewMode === "resume";
+    const showRoleCard = !isResumeMode;
+
+    useEffect(() => {
+        const updateSummaryMode = () => {
+            if (window.innerWidth <= 1024 || !layoutRef.current || !summaryRef.current) {
+                setSummaryMode("static");
+                return;
+            }
+
+            const layoutRect = layoutRef.current.getBoundingClientRect();
+            const summaryRect = summaryRef.current.getBoundingClientRect();
+            const stickyTop = 92;
+            const summaryHeight = summaryRect.height;
+            const layoutBottomLimit = layoutRect.bottom - 24;
+
+            if (layoutBottomLimit <= stickyTop + summaryHeight) {
+                setSummaryMode("docked");
+                return;
+            }
+
+            setSummaryMode("floating");
+        };
+
+        updateSummaryMode();
+        window.addEventListener("scroll", updateSummaryMode, { passive: true });
+        window.addEventListener("resize", updateSummaryMode);
+
+        return () => {
+            window.removeEventListener("scroll", updateSummaryMode);
+            window.removeEventListener("resize", updateSummaryMode);
+        };
+    }, []);
+
+    useEffect(() => {
+        if (!setupRef.current) return;
+
+        const ctx = gsap.context(() => {
+            gsap.fromTo(
+                ".mi-setup-hero-anim",
+                { opacity: 0, y: 20 },
+                { opacity: 1, y: 0, duration: 0.55, ease: "power3.out", stagger: 0.08 }
+            );
+
+            gsap.fromTo(
+                ".mi-mode-pill",
+                { opacity: 0, y: 18, scale: 0.985 },
+                { opacity: 1, y: 0, scale: 1, duration: 0.48, ease: "power3.out", stagger: 0.06, delay: 0.04 }
+            );
+
+            gsap.fromTo(
+                ".mi-setup-card-anim",
+                { opacity: 0, y: 26, scale: 0.985 },
+                { opacity: 1, y: 0, scale: 1, duration: 0.58, ease: "power3.out", stagger: 0.08, delay: 0.08 }
+            );
+        }, setupRef);
+
+        return () => ctx.revert();
+    }, []);
+
+    useEffect(() => {
+        if (!setupRef.current) return;
+
+        const ctx = gsap.context(() => {
+            gsap.fromTo(
+                ".mi-setup-card-anim",
+                { opacity: 0, y: 22, scale: 0.985 },
+                { opacity: 1, y: 0, scale: 1, duration: 0.42, ease: "power3.out", stagger: 0.06, overwrite: "auto" }
+            );
+
+            gsap.fromTo(
+                ".mi-start-card",
+                { opacity: 0, x: 18 },
+                { opacity: 1, x: 0, duration: 0.38, ease: "power3.out", overwrite: "auto" }
+            );
+        }, setupRef);
+
+        return () => ctx.revert();
+    }, [interviewMode]);
 
     return (
         <>
             <Navbar />
-            <div className="mi-setup-page">
+            <div className="mi-setup-page" ref={setupRef}>
                 {isLightMode ? <Scene3D /> : <BackgroundDecorations />}
 
                 {/* Toast */}
@@ -221,7 +304,7 @@ const MockInterviewSetup = () => {
                 <section className="mi-setup-section" id="setup">
 
                     {/* ── HEADER ── */}
-                    <motion.div className="mi-section-header" {...fadeUp(0)}>
+                    <motion.div className="mi-section-header mi-setup-hero-anim" {...fadeUp(0)}>
                         <h2 className="mi-section-title">Configure Your <span className="gradient-text">Session</span></h2>
                         <p className="mi-section-desc">Pick your interview mode and customize every detail</p>
                     </motion.div>
@@ -255,13 +338,20 @@ const MockInterviewSetup = () => {
                     {/* ═══════════════════════════════════════════
                         2-COLUMN BENTO GRID
                     ═══════════════════════════════════════════ */}
-                    <div className="mi-config-layout">
+                    <div className="mi-config-layout" ref={layoutRef}>
                         <div className="mi-config-main">
                             <div className="mi-bento-grid">
 
                         {/* STEP 1 — ROLE */}
+                        <AnimatePresence mode="popLayout">
+                        {showRoleCard && (
                         <motion.div
-                            className={`bento-card bento-role ${isResumeMode ? "disabled-card" : ""}`}
+                            key="role-card"
+                            className="bento-card bento-role mi-setup-card-anim"
+                            initial={{ opacity: 0, y: 20, scale: 0.985 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            exit={{ opacity: 0, y: 16, scale: 0.985 }}
+                            transition={{ duration: 0.32, ease: "easeOut" }}
                             {...fadeUp(0.1)}
                         >
                             <div className="bento-card-label"><Target size={12} /> Step 1</div>
@@ -296,19 +386,16 @@ const MockInterviewSetup = () => {
                                     </div>
                                 ))}
                             </div>
-                            {isResumeMode && (
-                                <div className="card-overlay">
-                                    <Lock size={22} /> Auto-detected from Resume
-                                </div>
-                            )}
                         </motion.div>
+                        )}
+                        </AnimatePresence>
 
                         {/* STEP 2 — DIFFICULTY + EXP */}
-                        <motion.div className="bento-card bento-difficulty" {...fadeUp(0.13)}>
+                        <motion.div className="bento-card bento-difficulty mi-setup-card-anim" {...fadeUp(0.13)}>
                             <div className="bento-card-label"><TrendingUp size={12} /> Step 2</div>
                             <h3 className="bento-card-title">
                                 <span className="bento-card-icon"><TrendingUp size={20} /></span>
-                                Difficulty & Experience
+                                Difficulty
                             </h3>
 
                             <div className="mi-sub-label">Difficulty Level</div>
@@ -328,31 +415,14 @@ const MockInterviewSetup = () => {
                                 ))}
                             </div>
 
-                            <div className="bento-divider" />
-
-                            <div className="mi-sub-label">Experience Level</div>
-                            <div className="mi-exp-row">
-                                {EXPERIENCE_LEVELS.map(exp => (
-                                    <button
-                                        key={exp.value}
-                                        className={`mi-exp-tile ${experienceLevel === exp.value ? "active" : ""}`}
-                                        onClick={() => setExperienceLevel(exp.value)}
-                                        id={`exp-${exp.value}`}
-                                    >
-                                        <span className="exp-em">{exp.icon}</span>
-                                        <span className="exp-name">{exp.label}</span>
-                                        <span className="exp-yrs">{exp.years}</span>
-                                    </button>
-                                ))}
-                            </div>
                         </motion.div>
 
                         {/* STEP 3 — LENGTH + ROUND */}
-                        <motion.div className="bento-card bento-questions" {...fadeUp(0.16)}>
+                        <motion.div className="bento-card bento-questions mi-setup-card-anim" {...fadeUp(0.16)}>
                             <div className="bento-card-label"><ListOrdered size={12} /> Step 3</div>
                             <h3 className="bento-card-title">
                                 <span className="bento-card-icon"><ListOrdered size={20} /></span>
-                                Length & Round
+                                Number of Questions
                             </h3>
 
                             <div className="mi-sub-label">Number of Questions</div>
@@ -370,74 +440,16 @@ const MockInterviewSetup = () => {
                                     </button>
                                 ))}
                             </div>
-
-                            <div className="bento-divider" />
-
-                            <div className="mi-sub-label">Interview Round</div>
-                            <div className="mi-round-grid">
-                                {INTERVIEW_ROUNDS.map(r => (
-                                    <button
-                                        key={r.value}
-                                        className={`mi-round-btn ${interviewRound === r.value ? "active" : ""}`}
-                                        onClick={() => setInterviewRound(r.value)}
-                                        id={`round-${r.value}`}
-                                    >
-                                        <span className="mi-round-num">{r.num}</span>
-                                        <span className="mi-round-btn-text">
-                                            <span className="mi-round-btn-label">{r.label}</span>
-                                            <span className="mi-round-btn-desc">{r.desc}</span>
-                                        </span>
-                                    </button>
-                                ))}
-                            </div>
                         </motion.div>
 
                         {/* STEP 4 — FEEDBACK + COMPANY */}
-                        <motion.div className="bento-card bento-feedback" {...fadeUp(0.19)}>
-                            <div className="bento-card-label"><MessageSquare size={12} /> Step 4</div>
-                            <h3 className="bento-card-title">
-                                <span className="bento-card-icon"><MessageSquare size={20} /></span>
-                                Feedback & Target
-                            </h3>
-
-                            <div className="mi-sub-label">Feedback Style</div>
-                            <div className="mi-fs-row">
-                                {FEEDBACK_STYLES.map(fs => (
-                                    <button
-                                        key={fs.value}
-                                        className={`mi-fs-pill ${feedbackStyle === fs.value ? "active" : ""}`}
-                                        onClick={() => setFeedbackStyle(fs.value)}
-                                        id={`feedback-${fs.value.toLowerCase()}`}
-                                    >
-                                        <div className="mi-fs-pill-icon">{fs.icon}</div>
-                                        <div className="mi-fs-pill-name">{fs.value}</div>
-                                        <div className="mi-fs-pill-desc">{fs.desc}</div>
-                                    </button>
-                                ))}
-                            </div>
-
-                            <div className="bento-divider" />
-
-                            <div className="mi-sub-label">Target Company Type</div>
-                            <div className="mi-company-tags">
-                                {COMPANY_TARGETS.map(c => (
-                                    <button
-                                        key={c.value}
-                                        className={`mi-company-tag ${companyTarget === c.value ? "active" : ""}`}
-                                        onClick={() => setCompanyTarget(c.value)}
-                                        id={`company-${c.value.toLowerCase().replace(/ /g, "-")}`}
-                                    >
-                                        {c.label}
-                                    </button>
-                                ))}
-                            </div>
-                        </motion.div>
+                        
 
                         {/* RESUME SECTION */}
                         <AnimatePresence>
                             {isResumeMode && (
                                 <motion.div
-                                    className="bento-card bento-upload"
+                                    className="bento-card bento-upload mi-setup-card-anim"
                                     key="resume-card"
                                     initial={{ opacity: 0, y: 20 }}
                                     animate={{ opacity: 1, y: 0 }}
@@ -478,7 +490,11 @@ const MockInterviewSetup = () => {
                         </div>
 
                         {/* SUMMARY + START */}
-                        <motion.aside className="mi-start-section" {...fadeUp(0.32)}>
+                        <motion.aside
+                            ref={summaryRef}
+                            className={`mi-start-section mi-start-section--${summaryMode} mi-setup-card-anim`}
+                            {...fadeUp(0.32)}
+                        >
                             <div className="mi-start-card">
                                 <div className="mi-start-card-head">
                                     <span className="mi-start-card-kicker">Current Setup</span>
@@ -488,11 +504,8 @@ const MockInterviewSetup = () => {
                                     {[
                                         { label: "Role", value: role, wide: true },
                                         { label: "Mode", value: activeMode?.title },
-                                        { label: "Level", value: EXPERIENCE_LEVELS.find(e => e.value === experienceLevel)?.label },
-                                        { label: "Round", value: INTERVIEW_ROUNDS.find(r => r.value === interviewRound)?.label },
                                         { label: "Difficulty", value: difficulty },
                                         { label: "Questions", value: numQuestions },
-                                        { label: "Target", value: companyTarget },
                                     ].map(chip => (
                                         <div
                                             key={chip.label}

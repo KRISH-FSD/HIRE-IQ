@@ -322,7 +322,7 @@
   max-width: 1720px;
   min-height: calc(100vh - 96px);
   margin: 24px auto 0;
-  padding: 0 24px 56px;
+  padding: 0 24px 72px;
 }
 
 .mi-section-header {
@@ -353,13 +353,17 @@
 
 .mi-config-layout {
   position: relative;
-  display: block;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 28px;
+  align-items: start;
   margin-top: 26px;
+  padding-bottom: 24px;
 }
 
 .mi-config-main {
   min-width: 0;
-  width: calc(100% - 388px);
+  width: 100%;
 }
 
 /* Bento Modules */
@@ -394,8 +398,16 @@
   grid-column: span 1;
 }
 
+.bento-role {
+  grid-column: 1 / -1;
+}
+
 .bento-upload {
   grid-column: span 2;
+}
+
+.mi-bento-grid > * {
+  min-width: 0;
 }
 
 @media (max-width: 1024px) {
@@ -456,7 +468,7 @@
 .bento-card-title {
   font-size: 1.15rem;
   font-weight: 800;
-  margin-bottom: 24px;
+  margin-bottom: 20px;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -649,11 +661,28 @@
 
 /* Summary + Start Section */
 .mi-start-section {
+  width: 100%;
+  max-width: 360px;
+  z-index: 5;
+  align-self: start;
+  justify-self: end;
+}
+
+.mi-start-section--static {
+  position: relative;
+}
+
+.mi-start-section--floating {
   position: fixed;
   top: 92px;
   right: max(24px, calc((100vw - 1720px) / 2 + 24px));
-  width: 360px;
   z-index: 15;
+}
+
+.mi-start-section--docked {
+  position: absolute;
+  right: 0;
+  bottom: 24px;
 }
 
 .mi-start-card {
@@ -695,7 +724,7 @@
 
 .mi-summary {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: 1fr;
   gap: 10px;
   margin-bottom: 20px;
 }
@@ -714,7 +743,7 @@
 }
 
 .summary-chip-wide {
-  grid-column: 1 / -1;
+  grid-column: auto;
 }
 
 .summary-label {
@@ -790,6 +819,7 @@
     overflow: visible;
     right: auto;
     top: auto;
+    bottom: auto;
   }
 
   .mi-start-card {
@@ -837,16 +867,23 @@
   }
 
   .mi-config-layout {
-    display: block;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 380px;
+    gap: 32px;
   }
 
   .mi-config-main {
-    width: calc(100% - 412px);
+    width: 100%;
   }
 
   .mi-start-section {
+    right: auto;
+    width: 100%;
+    max-width: 380px;
+  }
+
+  .mi-start-section--floating {
     right: max(32px, calc((100vw - 1720px) / 2 + 32px));
-    width: 380px;
   }
 
   .mi-section-header,
@@ -1186,6 +1223,15 @@
   margin-bottom: 8px;
 }
 
+.bento-role .mi-role-scroll {
+  max-height: none;
+}
+
+.bento-difficulty,
+.bento-questions {
+  min-height: 320px;
+}
+
 .mi-role-chip {
   padding: 8px 16px;
   background: var(--input-bg);
@@ -1239,7 +1285,9 @@
 /* ── Mode Rail ── */
 .mi-mode-rail-wrapper {
   overflow-x: auto;
+  padding-top: 4px;
   padding-bottom: 8px;
+  margin-top: -4px;
   margin-bottom: 36px;
   -ms-overflow-style: none;
   scrollbar-width: none;
@@ -1274,12 +1322,26 @@
   flex-direction: column;
   gap: 0;
   color: var(--text-main);
+  overflow: visible;
+}
+
+.mi-mode-pill::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 28px;
+  border: 2px solid transparent;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.28s ease, border-color 0.28s ease;
 }
 
 .light-mode .mi-mode-pill {
   background: #ffffff;
   border-color: #e2e8f0;
-  box-shadow: 0 2px 12px rgba(0,0,0,0.06);
+  box-shadow:
+    inset 0 1px 0 rgba(148, 163, 184, 0.28),
+    0 2px 12px rgba(0,0,0,0.06);
 }
 
 .mi-mode-pill:hover {
@@ -1289,14 +1351,26 @@
 }
 
 .mi-mode-pill.active {
-  border-color: var(--mode-color, var(--primary));
+  border: 2px solid var(--mode-color, var(--primary));
   background: color-mix(in srgb, var(--mode-color, var(--primary)) 8%, var(--glass));
-  box-shadow: 0 0 0 1px var(--mode-color, var(--primary)),
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.35),
+    0 0 0 1px var(--mode-color, var(--primary)),
     0 14px 28px rgba(124, 58, 237, 0.12);
+}
+
+.mi-mode-pill.active::after {
+  border-color: var(--mode-color, var(--primary));
+  opacity: 1;
 }
 
 .light-mode .mi-mode-pill.active {
   background: color-mix(in srgb, var(--mode-color, var(--primary)) 6%, #ffffff);
+  box-shadow:
+    inset 0 1px 0 rgba(var(--mode-rgb, 124 58 237), 0.24),
+    inset 0 0 0 1px rgba(var(--mode-rgb, 124 58 237), 0.18),
+    0 0 0 1px var(--mode-color, var(--primary)),
+    0 14px 28px rgba(124, 58, 237, 0.12);
 }
 
 /* Badge at the very top */
@@ -1423,7 +1497,8 @@
 }
 
 .mi-diff-tile {
-  padding: 14px 10px;
+  min-height: 132px;
+  padding: 18px 12px;
   background: var(--input-bg);
   border: 1.5px solid var(--glass-border);
   border-radius: 16px;
@@ -1455,13 +1530,14 @@
 }
 
 .mi-diff-tile-name {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 800;
 }
 
 .mi-diff-tile-desc {
-  font-size: 10px;
+  font-size: 10.5px;
   color: var(--text-muted);
+  text-align: center;
 }
 
 /* ── Experience Tiles ── */
@@ -1521,6 +1597,28 @@
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 10px;
+}
+
+.bento-questions .mi-qs-grid {
+  margin-top: 4px;
+}
+
+.bento-questions .mi-count-btn {
+  min-height: 132px;
+  justify-content: center;
+  padding: 18px 12px;
+}
+
+.bento-questions .count-num {
+  font-size: 28px;
+}
+
+.bento-questions .count-label {
+  font-size: 12px;
+}
+
+.bento-questions .count-time {
+  font-size: 10.5px;
 }
 
 /* ── Round Grid ── */

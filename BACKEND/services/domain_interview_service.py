@@ -18,6 +18,11 @@ _STOPWORDS = {
     "to", "what", "when", "why", "with", "you", "your",
 }
 
+_NOISE_WORDS = {
+    "hello", "hellow", "helo", "hi", "hey", "test", "testing", "mic", "microphone",
+    "audio", "check", "ok", "okay", "yes", "no", "hmm", "um", "uh", "ah",
+}
+
 _SYNONYM_GROUPS = [
     {"availability", "reliability", "uptime", "resilience"},
     {"scalability", "scale", "scaling", "grow", "growth"},
@@ -122,6 +127,50 @@ def _clamp(value: float, low: float = 0.0, high: float = 100.0) -> int:
     return int(round(max(low, min(high, value))))
 
 
+def _meaningful_tokens(tokens: list[str]) -> list[str]:
+    return [
+        token for token in tokens
+        if len(token) > 1 and token not in _STOPWORDS and token not in _NOISE_WORDS
+    ]
+
+
+def _invalid_domain_result(entry: dict, question_text: str, reason: str) -> dict:
+    topic = entry.get("topic") or "the core concept"
+    if reason == "too_short_or_noise":
+        feedback = (
+            "Local fallback scoring detected an invalid or insufficient answer. "
+            f"The response did not include enough meaningful {topic} content to evaluate."
+        )
+        tips = [
+            "Give a complete answer instead of repeating a greeting or filler word.",
+            "Name at least two concepts directly related to the question.",
+            "Use a short structure: definition, how it works, and one example.",
+        ]
+    else:
+        feedback = (
+            f"Local fallback scoring detected that the answer was off-topic for the expected {topic} concepts. "
+            "It did not overlap with the question or the answer-backed dataset."
+        )
+        tips = [
+            "Answer the exact question being asked.",
+            "Use the core terms from the topic before adding examples.",
+            "Add one concrete technical detail or tradeoff.",
+        ]
+
+    return {
+        "relevance": 2,
+        "depth": 0,
+        "communication": 5,
+        "feedback": feedback,
+        "tips": tips,
+        "hint": entry.get("ideal_answer") or "Answer with the core concepts, explanation, and one supporting example.",
+        "_evaluation_source": "domain_dataset",
+        "_evaluation_reason": "Invalid or insufficient answer." if reason == "too_short_or_noise" else "Off-topic answer.",
+        "_matched_question_text": entry.get("question") or question_text,
+        "_matched_question_bank_id": entry.get("id"),
+    }
+
+
 def _load_dataset() -> list[dict]:
     try:
         with open(DATASET_PATH, "r", encoding="utf-8") as file_obj:
@@ -143,6 +192,17 @@ def get_domain_question_entries(role: str, difficulty: str) -> list[dict]:
         if _normalize_text(item.get("role")) == role_key
         and _normalize_text(item.get("difficulty")) == difficulty_key
     ]
+
+
+def get_domain_question_entry_by_id(question_id: str | None) -> dict | None:
+    normalized_id = _normalize_text(question_id)
+    if not normalized_id:
+        return None
+
+    for item in DOMAIN_QUESTION_BANK:
+        if _normalize_text(item.get("id")) == normalized_id:
+            return item
+    return None
 
 
 def get_domain_questions(role: str, difficulty: str, num_questions: int, exclude_questions=None) -> list[str]:
@@ -219,8 +279,17 @@ def find_domain_question_entry(question_text: str, role: str | None = None, diff
     return None
 
 
-def evaluate_domain_answer(question_text: str, transcript: str, *, role: str | None = None, difficulty: str | None = None) -> dict | None:
-    entry = find_domain_question_entry(question_text, role=role, difficulty=difficulty)
+def evaluate_domain_answer(
+    question_text: str,
+    transcript: str,
+    *,
+    role: str | None = None,
+    difficulty: str | None = None,
+    question_bank_id: str | None = None,
+) -> dict | None:
+    entry = get_domain_question_entry_by_id(question_bank_id)
+    if not entry:
+        entry = find_domain_question_entry(question_text, role=role, difficulty=difficulty)
     cleaned_transcript = (transcript or "").strip()
 
     if not entry or not cleaned_transcript:
@@ -231,6 +300,10 @@ def evaluate_domain_answer(question_text: str, transcript: str, *, role: str | N
     transcript_tokens = set(transcript_token_list)
     transcript_word_count = len(transcript_token_list)
     sentence_count = max(1, len(re.findall(r"[.!?]+", cleaned_transcript)))
+    meaningful = _meaningful_tokens(transcript_token_list)
+
+    if not meaningful or (transcript_word_count <= 4 and len(set(meaningful)) <= 1):
+        return _invalid_domain_result(entry, question_text, "too_short_or_noise")
 
     keyword_items = entry.get("keywords") or []
     total_weight = sum(max(float(item.get("weight", 0) or 0), 0.0) for item in keyword_items) or 1.0
@@ -281,17 +354,21 @@ def evaluate_domain_answer(question_text: str, transcript: str, *, role: str | N
     else:
         topic_overlap = 0.0
 
+    concept_alignment = max(keyword_score, ideal_overlap, question_overlap, topic_overlap)
+    if concept_alignment < 8:
+        return _invalid_domain_result(entry, question_text, "off_topic")
+
     length_score = min(transcript_word_count / 80, 1.0) * 100
     sentence_score = min(sentence_count / 4, 1.0) * 100
     structure_score = min(transcript_word_count / 45, 1.0) * 100
-    communication_floor = 68 if transcript_word_count >= 18 else 58 if transcript_word_count >= 10 else 40
+    communication_ceiling = 95 if concept_alignment >= 45 else 55 if concept_alignment >= 20 else 30
 
     relevance = _clamp(
         keyword_score * 0.45 +
         ideal_overlap * 0.20 +
         question_overlap * 0.25 +
         topic_overlap * 0.10,
-        24,
+        0,
         97,
     )
     depth = _clamp(
@@ -300,19 +377,20 @@ def evaluate_domain_answer(question_text: str, transcript: str, *, role: str | N
         length_score * 0.20 +
         structure_score * 0.10 +
         question_overlap * 0.10,
-        22,
+        0,
         96,
     )
     communication = _clamp(
-        max(
-            communication_floor,
-            length_score * 0.28 +
-            sentence_score * 0.16 +
-            structure_score * 0.26 +
-            ideal_overlap * 0.14 +
-            question_overlap * 0.16,
+        min(
+            communication_ceiling,
+            length_score * 0.22 +
+            sentence_score * 0.12 +
+            structure_score * 0.20 +
+            ideal_overlap * 0.16 +
+            question_overlap * 0.12 +
+            keyword_score * 0.18,
         ),
-        28,
+        0,
         95,
     )
 
@@ -353,4 +431,7 @@ def evaluate_domain_answer(question_text: str, transcript: str, *, role: str | N
         "tips": tips,
         "hint": entry.get("ideal_answer") or "Answer with the core concepts, explanation, and one supporting example.",
         "_evaluation_source": "domain_dataset",
+        "_evaluation_reason": "Local fallback scored the answer against the answer-backed domain dataset.",
+        "_matched_question_text": entry.get("question") or question_text,
+        "_matched_question_bank_id": entry.get("id"),
     }

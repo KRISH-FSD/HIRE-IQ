@@ -25,8 +25,14 @@ export default function AuthPage() {
     });
 
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [isRequestingOtp, setIsRequestingOtp] = useState(false);
     const [errorMsg, setErrorMsg] = useState("");
     const [successMsg, setSuccessMsg] = useState("");
+    const [otpModalOpen, setOtpModalOpen] = useState(false);
+    const [otpRequested, setOtpRequested] = useState(false);
+    const [otpCooldown, setOtpCooldown] = useState(0);
+    const [otpStatusMsg, setOtpStatusMsg] = useState("");
+    const [otpErrorMsg, setOtpErrorMsg] = useState("");
     const [showPassword, setShowPassword] = useState(false);
     const [acceptedPrivacyPolicy, setAcceptedPrivacyPolicy] = useState(false);
 
@@ -81,10 +87,29 @@ export default function AuthPage() {
         if (isAuthenticated) navigate("/");
     }, [isAuthenticated, navigate]);
 
+    useEffect(() => {
+        if (otpCooldown <= 0) return undefined;
+
+        const timer = window.setInterval(() => {
+            setOtpCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+        }, 1000);
+
+        return () => window.clearInterval(timer);
+    }, [otpCooldown]);
+
     const handleChange = (e) => {
         const { name, value } = e.target;
         setFormData(prev => ({ ...prev, [name]: value }));
         setErrorMsg("");
+        setOtpErrorMsg("");
+    };
+
+    const resetSignupFlow = () => {
+        setOtpRequested(false);
+        setOtpModalOpen(false);
+        setOtpCooldown(0);
+        setOtpStatusMsg("");
+        setOtpErrorMsg("");
     };
 
     const toggleMode = () => {
@@ -102,6 +127,7 @@ export default function AuthPage() {
                     password: "", confirmPassword: "", otp_code: ""
                 });
                 setAcceptedPrivacyPolicy(false);
+                resetSignupFlow();
                 setErrorMsg("");
                 setSuccessMsg("");
 
@@ -114,39 +140,127 @@ export default function AuthPage() {
         });
     };
 
+    const validateSignupForm = () => {
+        if (!formData.first_name.trim() || !formData.last_name.trim()) {
+            return "First name and last name are required.";
+        }
+        if (!formData.username.trim()) {
+            return "Username is required.";
+        }
+        if (!formData.email.trim()) {
+            return "Email is required.";
+        }
+        if (!formData.password) {
+            return "Password is required.";
+        }
+        if (formData.password !== formData.confirmPassword) {
+            return "Passwords do not match.";
+        }
+        if (!acceptedPrivacyPolicy) {
+            return "Please accept the Privacy Policy to create your account.";
+        }
+
+        return "";
+    };
+
+    const requestOtp = async ({ resend = false } = {}) => {
+        const validationError = validateSignupForm();
+        if (validationError) {
+            setErrorMsg(validationError);
+            return;
+        }
+
+        setIsRequestingOtp(true);
+        setErrorMsg("");
+        setOtpErrorMsg("");
+        setSuccessMsg("");
+
+        try {
+            const normalizedEmail = formData.email.trim().toLowerCase();
+            await api.post("/api/auth/request-otp", { email: normalizedEmail });
+
+            setFormData((prev) => ({ ...prev, email: normalizedEmail, otp_code: "" }));
+            setOtpRequested(true);
+            setOtpModalOpen(true);
+            setOtpCooldown(60);
+            setOtpStatusMsg(
+                resend
+                    ? `A fresh verification code was sent to ${normalizedEmail}.`
+                    : `Verification code sent to ${normalizedEmail}.`
+            );
+        } catch (err) {
+            const message = err.response?.data?.message || "Failed to send verification code.";
+            if (resend) {
+                setOtpErrorMsg(message);
+            } else {
+                setErrorMsg(message);
+            }
+        } finally {
+            setIsRequestingOtp(false);
+        }
+    };
+
+    const handleOtpModalClose = () => {
+        setOtpModalOpen(false);
+        setOtpErrorMsg("");
+    };
+
+    const handleRegisterWithOtp = async () => {
+        if (!otpRequested) {
+            setOtpErrorMsg("Request a verification code before creating your account.");
+            return;
+        }
+
+        if (!formData.otp_code.trim()) {
+            setOtpErrorMsg("Verification code is required.");
+            return;
+        }
+
+        setIsSubmitting(true);
+        setOtpErrorMsg("");
+        setOtpStatusMsg("");
+
+        try {
+            await api.post("/api/auth/register", {
+                ...formData,
+                email: formData.email.trim().toLowerCase(),
+                otp_code: formData.otp_code.trim(),
+            });
+
+            setSuccessMsg("Registration successful! Sign in now.");
+            setAcceptedPrivacyPolicy(false);
+            resetSignupFlow();
+            setFormData({
+                first_name: "", last_name: "", username: "", email: "", mobile: "",
+                password: "", confirmPassword: "", otp_code: ""
+            });
+            setIsLogin(true);
+        } catch (err) {
+            setOtpErrorMsg(err.response?.data?.message || "Verification failed.");
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
+
     const handleSubmit = async (e) => {
         e.preventDefault();
-        setIsSubmitting(true);
         setErrorMsg("");
         setSuccessMsg("");
 
         try {
-            if (!isLogin && formData.password !== formData.confirmPassword) {
-                setErrorMsg("Passwords do not match.");
-                setIsSubmitting(false);
+            if (!isLogin) {
+                await requestOtp();
                 return;
             }
 
-            if (!isLogin && !acceptedPrivacyPolicy) {
-                setErrorMsg("Please accept the Privacy Policy to create your account.");
-                setIsSubmitting(false);
-                return;
-            }
-
-            const endpoint = isLogin ? "/api/auth/login" : "/api/auth/register";
-            const res = await api.post(endpoint, isLogin ? { email: formData.email, password: formData.password } : { ...formData });
-            if (isLogin) {
-                login({ user: res.data.user });
-                navigate("/dashboard");
-            } else {
-                setSuccessMsg("Registration successful! Sign in now.");
-                toggleMode();
-                setIsSubmitting(false);
-            }
+            setIsSubmitting(true);
+            const res = await api.post("/api/auth/login", { email: formData.email, password: formData.password });
+            login({ user: res.data.user });
+            navigate("/dashboard");
         } catch (err) {
             setErrorMsg(err.response?.data?.message || "Authentication failed.");
-            setIsSubmitting(false);
         }
+        setIsSubmitting(false);
     };
 
     return (
@@ -261,6 +375,17 @@ export default function AuthPage() {
                                             I agree to the <Link to="/privacy-policy">Privacy Policy</Link> and understand how my account information is used.
                                         </span>
                                     </label>
+                                    {otpRequested && (
+                                        <div className="otp-entry-hint">
+                                            <span>Verification pending for {formData.email.trim().toLowerCase()}</span>
+                                            <button
+                                                type="button"
+                                                onClick={() => setOtpModalOpen(true)}
+                                            >
+                                                Enter code
+                                            </button>
+                                        </div>
+                                    )}
                                 </>
                             )}
 
@@ -277,7 +402,9 @@ export default function AuthPage() {
                             <div className="modern-divider">or seamlessly</div>
 
                             <button type="submit" className="btn-primary-modern" disabled={isSubmitting}>
-                                {isSubmitting ? "Processing..." : (isLogin ? "Login" : "Register")}
+                                {isSubmitting || isRequestingOtp
+                                    ? "Processing..."
+                                    : (isLogin ? "Login" : "Send Verification Code")}
                             </button>
                         </form>
 
@@ -297,6 +424,63 @@ export default function AuthPage() {
                     </div>
                 </div>
             </div>
+
+            {!isLogin && otpModalOpen && (
+                <div className="otp-modal-backdrop" onClick={handleOtpModalClose}>
+                    <div className="otp-modal" onClick={(e) => e.stopPropagation()}>
+                        <div className="otp-modal__header">
+                            <div>
+                                <h3>Verify Your Email</h3>
+                                <p>Enter the 6-digit code sent to {formData.email.trim().toLowerCase()}.</p>
+                            </div>
+                            <button type="button" className="otp-modal__close" onClick={handleOtpModalClose}>x</button>
+                        </div>
+
+                        <div className="modern-input-group otp-modal__input">
+                            <label>Verification Code</label>
+                            <input
+                                type="text"
+                                name="otp_code"
+                                className="modern-input otp-modal__field"
+                                placeholder="Enter 6-digit code"
+                                value={formData.otp_code}
+                                onChange={handleChange}
+                                maxLength={6}
+                            />
+                        </div>
+
+                        {otpStatusMsg && <p className="otp-modal__status otp-modal__status--success">{otpStatusMsg}</p>}
+                        {otpErrorMsg && <p className="otp-modal__status otp-modal__status--error">{otpErrorMsg}</p>}
+
+                        <div className="otp-modal__actions">
+                            <button
+                                type="button"
+                                className="btn-google-modern otp-modal__secondary"
+                                onClick={() => requestOtp({ resend: true })}
+                                disabled={isRequestingOtp || otpCooldown > 0}
+                            >
+                                {isRequestingOtp
+                                    ? "Sending..."
+                                    : otpCooldown > 0
+                                        ? `Resend in ${otpCooldown}s`
+                                        : "Resend Code"}
+                            </button>
+                            <button
+                                type="button"
+                                className="btn-primary-modern otp-modal__primary"
+                                onClick={handleRegisterWithOtp}
+                                disabled={isSubmitting}
+                            >
+                                {isSubmitting ? "Creating Account..." : "Verify & Create Account"}
+                            </button>
+                        </div>
+
+                        <button type="button" className="otp-modal__back" onClick={handleOtpModalClose}>
+                            Back to signup form
+                        </button>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

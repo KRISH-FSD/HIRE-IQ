@@ -103,6 +103,8 @@ def request_otp():
         return jsonify({"message": "Email is required"}), 400
     
     email = data["email"].strip().lower()
+    if not EMAIL_REGEX.match(email):
+        return jsonify({"message": "Invalid email format"}), 422
     
     # Check if user already exists (optional, but good for registration flow)
     if User.query.filter_by(email=email).first():
@@ -114,9 +116,6 @@ def request_otp():
     # BUG-08 FIX: Store a SHA-256 hash, never plaintext
     otp_hash = _hash_otp(otp_code)
 
-    # Store in DB (Clean up old ones first for this email)
-    OTPRecord.query.filter_by(email=email, purpose="registration").delete()
-
     new_otp = OTPRecord(
         email=email,
         otp_code=otp_hash,   # store hash, not raw code
@@ -125,14 +124,20 @@ def request_otp():
     )
 
     try:
+        OTPRecord.query.filter_by(email=email, purpose="registration").delete()
         db.session.add(new_otp)
-        db.session.commit()
+        db.session.flush()
 
         # Send the real OTP code to the user's email (never the hash)
-        send_otp_email(email, otp_code)
+        email_sent = send_otp_email(email, otp_code)
+        if not email_sent:
+            db.session.rollback()
+            return jsonify({"message": "Failed to send verification email. Check your email service settings and try again."}), 502
 
+        db.session.commit()
         return jsonify({"message": "Verification code sent to your email"}), 200
     except Exception as e:
+        print(f"🔥 OTP REQUEST ERROR: {str(e)}")
         db.session.rollback()
         return jsonify({"message": "Failed to send OTP. Try again later."}), 500
 

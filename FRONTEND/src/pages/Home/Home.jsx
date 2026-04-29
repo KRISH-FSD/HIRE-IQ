@@ -194,7 +194,6 @@ const Home = () => {
             {[...LOGOS, ...LOGOS, ...LOGOS].map((c, i) => (
               <div className="hq-logos__item" key={`${c.name}-${i}`}>
                 <img src={c.logo} alt={c.name} />
-                <span>{c.name}</span>
               </div>
             ))}
           </div>

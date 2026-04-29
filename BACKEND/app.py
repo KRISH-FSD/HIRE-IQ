@@ -1,6 +1,10 @@
 # app.py — HireIQ ATS Backend API
 
+import sys
 import os
+# Force UTF-8 output so emoji in print() don't crash on Windows cp1252 terminals
+sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+sys.stderr.reconfigure(encoding='utf-8', errors='replace')
 os.environ['EVENTLET_NO_GREENDNS'] = 'yes'
 
 import eventlet
@@ -8,7 +12,7 @@ eventlet.monkey_patch()
 
 from dotenv import load_dotenv
 load_dotenv()
-from celery_app import make_celery
+##from celery_app import make_celery
 
 # ── Pre-import MediaPipe ────
 try:
@@ -29,6 +33,7 @@ from flask_socketio import emit
 from flask_migrate import Migrate
 import re
 import random
+from sqlalchemy import inspect, text
 
 # ── ATS System imports ────────────────────────────────────────────
 from ats_system.resume_parser import extract_resume_text
@@ -57,7 +62,7 @@ from routes.auth import auth_bp
 from routes.mock_interview import mock_bp
 from routes.fake_job import fake_job_bp
 from routes.roadmap import roadmap_bp
-from routes.training import training_bp
+##from routes.training import training_bp
 
 # ══════════════════════════════════════════════════════════════════
 #  APP FACTORY
@@ -96,8 +101,8 @@ limiter.init_app(app)
 socketio.init_app(app, cors_allowed_origins="*", async_mode="eventlet")
 
 # ── Celery (Async Tasks) ──────────────────────────────────────────
-celery = make_celery(app)
-app.extensions['celery'] = celery
+# celery = make_celery(app)
+# app.extensions['celery'] = celery
 
 # ── JWT Token Blocklist ──────────────────────────────────────────
 @jwt.token_in_blocklist_loader
@@ -111,7 +116,7 @@ app.register_blueprint(auth_bp, url_prefix="/api/auth")
 app.register_blueprint(mock_bp, url_prefix="/api/mock")
 app.register_blueprint(fake_job_bp)
 app.register_blueprint(roadmap_bp, url_prefix="/api/roadmap")
-app.register_blueprint(training_bp, url_prefix="/api/training")
+##app.register_blueprint(training_bp, url_prefix="/api/training")
 
 
 # ── FFMPEG Diagnostic Check ────────────────────────────────────
@@ -130,8 +135,39 @@ else:
 
 
 # ── Create tables ─────────────────────────────────────────────────
+def ensure_legacy_schema_columns():
+    """Add newer columns to older local databases without requiring manual SQL."""
+    inspector = inspect(db.engine)
+    existing_tables = set(inspector.get_table_names())
+
+    if "interview_questions" not in existing_tables:
+        return
+
+    interview_question_columns = {
+        column["name"] for column in inspector.get_columns("interview_questions")
+    }
+
+    statements = []
+    if "suggested_keywords" not in interview_question_columns:
+        statements.append(
+            "ALTER TABLE interview_questions ADD COLUMN suggested_keywords JSON NULL"
+        )
+    if "bank_id" not in interview_question_columns:
+        statements.append(
+            "ALTER TABLE interview_questions ADD COLUMN bank_id VARCHAR(50) NULL"
+        )
+
+    for statement in statements:
+        db.session.execute(text(statement))
+
+    if statements:
+        db.session.commit()
+        print("[app.py] Updated legacy interview_questions schema for local database")
+
+
 with app.app_context():
     db.create_all()
+    ensure_legacy_schema_columns()
 
 # ── Import socket event handlers ─────────────────────────────────
 import sockets.fake_job_socket  # noqa: F401, E402

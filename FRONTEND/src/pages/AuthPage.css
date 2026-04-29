@@ -374,6 +374,34 @@
     color: var(--accent);
 }
 
+.otp-entry-hint {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 10px 0 4px;
+    padding: 10px 14px;
+    border: 1px solid rgba(124, 58, 237, 0.28);
+    border-radius: 12px;
+    background: rgba(124, 58, 237, 0.08);
+    color: var(--text-muted);
+    font-size: 12px;
+    text-align: left;
+}
+
+.otp-entry-hint span {
+    flex: 1;
+}
+
+.otp-entry-hint button {
+    border: none;
+    background: none;
+    color: var(--primary);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
 /* Buttons */
 .btn-google-modern {
     width: 100%;
@@ -466,6 +494,115 @@
     transform: translateY(-3px);
 }
 
+.otp-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: rgba(6, 10, 24, 0.72);
+    backdrop-filter: blur(12px);
+}
+
+.otp-modal {
+    width: min(100%, 440px);
+    padding: 28px;
+    border-radius: 24px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: linear-gradient(180deg, rgba(18, 24, 45, 0.96), rgba(12, 18, 36, 0.98));
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.42);
+}
+
+.otp-modal__header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 16px;
+    text-align: left;
+}
+
+.otp-modal__header h3 {
+    margin: 0 0 6px;
+    font-size: 24px;
+    color: var(--text-main);
+}
+
+.otp-modal__header p {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.otp-modal__close,
+.otp-modal__back {
+    border: none;
+    background: none;
+    color: var(--text-muted);
+    cursor: pointer;
+}
+
+.otp-modal__close {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.06);
+    font-size: 14px;
+}
+
+.otp-modal__input {
+    margin-bottom: 10px;
+}
+
+.otp-modal__field {
+    text-align: center;
+    letter-spacing: 0.35em;
+    font-size: 18px;
+}
+
+.otp-modal__status {
+    margin: 8px 0 0;
+    font-size: 13px;
+    text-align: left;
+    font-weight: 600;
+}
+
+.otp-modal__status--success {
+    color: #4ade80;
+}
+
+.otp-modal__status--error {
+    color: var(--accent);
+}
+
+.otp-modal__actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 18px;
+}
+
+.otp-modal__secondary,
+.otp-modal__primary {
+    margin-top: 0;
+}
+
+.otp-modal__secondary:disabled,
+.otp-modal__primary:disabled {
+    opacity: 0.7;
+    cursor: not-allowed;
+    transform: none;
+}
+
+.otp-modal__back {
+    margin-top: 14px;
+    font-size: 12px;
+    font-weight: 700;
+}
+
 /* ── RESPONSIVE ── */
 @media (max-width: 900px) {
     .auth-panel-art {
@@ -494,5 +631,14 @@
 
     .form-body h2 {
         font-size: 32px;
+    }
+
+    .otp-entry-hint {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .otp-modal {
+        padding: 22px;
     }
 }

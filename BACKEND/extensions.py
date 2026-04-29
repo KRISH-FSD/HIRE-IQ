@@ -29,48 +29,85 @@ class DistributedSessionCache:
         self.r = redis.from_url(redis_url, decode_responses=True)
         self.ttl = ttl
         self._key_prefix = "hireiq:session_cache"
+        self._memory_fallback = {}
 
     def _get_key(self, key):
         return f"{self._key_prefix}:{key}"
 
+    def _memory_get(self, key, default=None):
+        return list(self._memory_fallback.get(key, default if default is not None else []))
+
+    def _memory_set(self, key, value):
+        self._memory_fallback[key] = list(value or [])
+
+    def _use_memory_fallback(self, action: str, exc: Exception):
+        print(f"[SessionCache] Redis unavailable during {action}. Falling back to in-memory cache: {exc}")
+
     def __contains__(self, key):
-        return self.r.exists(self._get_key(key))
+        try:
+            return bool(self.r.exists(self._get_key(key)))
+        except redis.RedisError as exc:
+            self._use_memory_fallback("__contains__", exc)
+            return key in self._memory_fallback
 
     def __getitem__(self, key):
         """Returns all items in the session list."""
-        data = self.r.lrange(self._get_key(key), 0, -1)
-        # Refresh TTL on access
-        self.r.expire(self._get_key(key), self.ttl)
-        return [json.loads(item) for item in data]
+        try:
+            data = self.r.lrange(self._get_key(key), 0, -1)
+            # Refresh TTL on access
+            self.r.expire(self._get_key(key), self.ttl)
+            return [json.loads(item) for item in data]
+        except redis.RedisError as exc:
+            self._use_memory_fallback("__getitem__", exc)
+            return self._memory_get(key, [])
 
     def __setitem__(self, key, value):
         """Sets the whole list (clears existing)."""
-        redis_key = self._get_key(key)
-        self.r.delete(redis_key)
-        if value:
-            for item in value:
-                self.r.rpush(redis_key, json.dumps(item))
-            self.r.expire(redis_key, self.ttl)
+        self._memory_set(key, value)
+        try:
+            redis_key = self._get_key(key)
+            self.r.delete(redis_key)
+            if value:
+                for item in value:
+                    self.r.rpush(redis_key, json.dumps(item))
+                self.r.expire(redis_key, self.ttl)
+        except redis.RedisError as exc:
+            self._use_memory_fallback("__setitem__", exc)
 
     def get(self, key, default=None):
-        redis_key = self._get_key(key)
-        if not self.r.exists(redis_key):
-            return default
-        return self.__getitem__(key)
+        try:
+            redis_key = self._get_key(key)
+            if not self.r.exists(redis_key):
+                return self._memory_get(key, default)
+            return self.__getitem__(key)
+        except redis.RedisError as exc:
+            self._use_memory_fallback("get", exc)
+            return self._memory_get(key, default)
 
     def pop(self, key, default=None):
-        redis_key = self._get_key(key)
-        data = self.get(key)
-        if data is not None:
-            self.r.delete(redis_key)
+        data = self.get(key, default)
+        self._memory_fallback.pop(key, None)
+        try:
+            redis_key = self._get_key(key)
+            if data is not None:
+                self.r.delete(redis_key)
+                return data
+        except redis.RedisError as exc:
+            self._use_memory_fallback("pop", exc)
             return data
         return default
 
     def append(self, key, value):
         """Append a single frame analysis to the session list."""
-        redis_key = self._get_key(key)
-        self.r.rpush(redis_key, json.dumps(value))
-        self.r.expire(redis_key, self.ttl)
+        existing = self._memory_get(key, [])
+        existing.append(value)
+        self._memory_set(key, existing)
+        try:
+            redis_key = self._get_key(key)
+            self.r.rpush(redis_key, json.dumps(value))
+            self.r.expire(redis_key, self.ttl)
+        except redis.RedisError as exc:
+            self._use_memory_fallback("append", exc)
 
 
 # Singleton used everywhere in the app

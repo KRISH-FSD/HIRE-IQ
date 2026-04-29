@@ -494,68 +494,93 @@ body.light-mode {
    LOGO MARQUEE — White Background
    ═══════════════════════════════════════ */
 .hq-logos {
-  padding: 4rem 2rem 5rem;
+  padding: 4.5rem 2rem 5.5rem;
   text-align: center;
-  background: #ffffff;
+  background:
+    linear-gradient(180deg, rgba(124, 58, 237, 0.04), transparent 36%),
+    #ffffff;
+  overflow: hidden;
 }
 
 .hq-logos__label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.6rem 1.1rem;
+  border: 1px solid rgba(124, 58, 237, 0.12);
+  border-radius: 999px;
+  background: rgba(124, 58, 237, 0.06);
   font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--color-text-muted);
+  font-weight: 800;
+  color: var(--color-primary);
   text-transform: uppercase;
   letter-spacing: 0.15em;
-  margin-bottom: 2rem;
+  margin-bottom: 2.4rem;
 }
 
 .hq-logos__track-wrap {
   position: relative;
   overflow: hidden;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 1.15rem 0;
+  border: 1px solid rgba(124, 58, 237, 0.08);
+  border-radius: 28px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(248, 250, 252, 0.86)),
+    rgba(255, 255, 255, 0.88);
+  box-shadow:
+    0 24px 70px rgba(15, 23, 42, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
   mask-image: linear-gradient(to right, transparent 0%, black 15%, black 85%, transparent 100%);
   -webkit-mask-image: linear-gradient(to right, transparent 0%, black 15%, black 85%, transparent 100%);
 }
 
 .hq-logos__track {
   display: flex;
-  gap: 3rem;
-  animation: marquee 30s linear infinite;
+  align-items: center;
+  gap: 1.35rem;
+  animation: marquee 24s linear infinite;
   width: max-content;
+  will-change: transform;
 }
 
 .hq-logos__item {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
+  justify-content: center;
   white-space: nowrap;
-  transition: opacity 0.3s ease;
-  opacity: 0.35;
+  flex: 0 0 auto;
+  width: 148px;
+  height: 88px;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.76);
+  box-shadow:
+    0 10px 26px rgba(15, 23, 42, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
 }
 
 .hq-logos__item:hover {
-  opacity: 0.65;
+  transform: translateY(-3px) scale(1.03);
+  border-color: rgba(124, 58, 237, 0.22);
+  box-shadow:
+    0 18px 36px rgba(124, 58, 237, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
 }
 
 .hq-logos__item img {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
+  width: 92px;
+  height: 54px;
   object-fit: contain;
-  filter: grayscale(100%);
-  opacity: 0.5;
-  transition: all 0.3s ease;
+  filter: none;
+  opacity: 1;
+  transition: transform 0.3s ease;
 }
 
 .hq-logos__item:hover img {
-  filter: grayscale(0%);
-  opacity: 1;
-}
-
-.hq-logos__item span {
-  font-size: 1.05rem;
-  font-weight: 600;
-  color: var(--color-text);
-  letter-spacing: 0.03em;
-  user-select: none;
+  transform: scale(1.06);
 }
 
 @keyframes marquee {
@@ -564,7 +589,7 @@ body.light-mode {
   }
 
   100% {
-    transform: translateX(-50%);
+    transform: translateX(-33.333%);
   }
 }
 
@@ -900,6 +925,31 @@ body.light-mode {
   .hq-features,
   .hq-steps {
     padding: 4rem 1.5rem;
+  }
+
+  .hq-logos {
+    padding: 3.5rem 1rem 4rem;
+  }
+
+  .hq-logos__label {
+    max-width: 92%;
+    font-size: 0.68rem;
+    line-height: 1.5;
+  }
+
+  .hq-logos__track-wrap {
+    border-radius: 22px;
+  }
+
+  .hq-logos__item {
+    width: 126px;
+    height: 76px;
+    border-radius: 18px;
+  }
+
+  .hq-logos__item img {
+    width: 78px;
+    height: 46px;
   }
 }
 

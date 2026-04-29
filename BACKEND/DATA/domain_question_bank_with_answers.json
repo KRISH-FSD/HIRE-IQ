@@ -17319,23 +17319,43 @@
     "difficulty": "Medium",
     "topic": "Algorithms",
     "question": "Explain how a load balancer works and what algorithms it uses to distribute traffic.",
-    "ideal_answer": "A strong answer to this medium Software Engineer question should directly address Algorithms, explain the core concept in clear terms, mention why it matters in practice, and include at least one concrete example, tradeoff, implementation detail, or real-world scenario related to: Explain how a load balancer works and what algorithms it uses to distribute traffic.",
+    "ideal_answer": "A load balancer sits in front of multiple backend servers and routes each incoming request to a healthy instance so the system can handle more traffic and avoid overloading one server. It usually performs health checks and stops sending traffic to unhealthy nodes. Common algorithms include round robin, weighted round robin, least connections, least response time, IP hash, and session affinity/sticky sessions. The right choice depends on workload: round robin is simple, least connections handles uneven request duration better, and IP hash can keep a user tied to the same backend when stateful behavior is needed.",
     "keywords": [
       {
-        "term": "load",
-        "weight": 30
+        "term": "load balancer",
+        "weight": 15
       },
       {
-        "term": "balancer",
-        "weight": 25
+        "term": "backend servers",
+        "weight": 10
       },
       {
-        "term": "works",
-        "weight": 25
+        "term": "health checks",
+        "weight": 15
       },
       {
-        "term": "algorithms",
-        "weight": 20
+        "term": "round robin",
+        "weight": 15
+      },
+      {
+        "term": "least connections",
+        "weight": 15
+      },
+      {
+        "term": "weighted round robin",
+        "weight": 10
+      },
+      {
+        "term": "IP hash",
+        "weight": 10
+      },
+      {
+        "term": "session affinity",
+        "weight": 5
+      },
+      {
+        "term": "least response time",
+        "weight": 5
       }
     ]
   },

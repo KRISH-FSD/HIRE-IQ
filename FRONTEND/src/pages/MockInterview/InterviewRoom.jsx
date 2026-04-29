@@ -228,7 +228,11 @@ const InterviewRoom = () => {
             setTimeLeft(data.questions[0]?.time_limit || 120);
             setLoading(false);
         } catch (err) {
-            setError(err?.message || "Failed to start session. Make sure the Flask server is running.");
+            const backendMessage =
+                err?.response?.data?.error ||
+                err?.response?.data?.message ||
+                err?.message;
+            setError(backendMessage || "Failed to start session. Make sure the Flask server is running.");
             setLoading(false);
             isInitializedRef.current = false;
         }
@@ -444,16 +448,14 @@ const InterviewRoom = () => {
         }
     }, []);
 
-    // Keep body-language analysis running for the whole interview room,
-    // not only while audio recording is active.
     useEffect(() => {
-        if (sessionId && webcamReady && socketConnected) {
+        if (isRecording && sessionId && webcamReady && socketConnected) {
             startFrameCapture();
         } else {
             stopFrameCapture();
         }
         return () => stopFrameCapture();
-    }, [sessionId, webcamReady, socketConnected, startFrameCapture, stopFrameCapture]);
+    }, [isRecording, sessionId, webcamReady, socketConnected, startFrameCapture, stopFrameCapture]);
 
     // ─── Timer Logic ───
     useEffect(() => {
@@ -667,7 +669,11 @@ const InterviewRoom = () => {
             submitSucceeded = true;
         } catch (err) {
             console.error("Submit Error:", err);
-            setError("Failed to analyze your audio answer.");
+            const backendMessage =
+                err?.response?.data?.error ||
+                err?.response?.data?.message ||
+                err?.message;
+            setError(backendMessage || "Failed to analyze your audio answer.");
         } finally {
             setSubmitting(false);
             if (finishAfterSubmitRef.current) {
@@ -789,7 +795,11 @@ const InterviewRoom = () => {
                     <div className="ir-preflight-card">
                         <AlertTriangle size={28} color="#ef4444" />
                         <h2>We need camera and microphone access</h2>
-                        <p>{error}</p>
+                        <p>
+                            {preflightStatus.camera !== "ready" || preflightStatus.microphone !== "ready"
+                                ? error
+                                : (error || "We could not start the interview session.")}
+                        </p>
                         <div className="ir-preflight-status compact">
                             <div className={`ir-preflight-pill ${preflightStatus.camera}`}>
                                 <Camera size={15} />
@@ -825,21 +835,27 @@ const InterviewRoom = () => {
                     <div className="ir-left">
                         {/* Webcam Feed */}
                         <div className="ir-webcam-container">
-                            <Webcam
-                                ref={webcamRef}
-                                audio={false}
-                                mirrored={true}
-                                screenshotFormat="image/jpeg"
-                                screenshotQuality={0.8}
-                                videoConstraints={{
-                                    width: 1280,
-                                    height: 720,
-                                    facingMode: "user",
-                                }}
-                                onUserMedia={() => setWebcamReady(true)}
-                                onUserMediaError={() => setWebcamReady(false)}
-                                className="ir-webcam-video"
-                            />
+                            {isRecording ? (
+                                <Webcam
+                                    ref={webcamRef}
+                                    audio={false}
+                                    mirrored={true}
+                                    screenshotFormat="image/jpeg"
+                                    screenshotQuality={0.8}
+                                    videoConstraints={{
+                                        width: 1280,
+                                        height: 720,
+                                        facingMode: "user",
+                                    }}
+                                    onUserMedia={() => setWebcamReady(true)}
+                                    onUserMediaError={() => setWebcamReady(false)}
+                                    className="ir-webcam-video"
+                                />
+                            ) : (
+                                <div className="ir-webcam-video" style={{ display: "grid", placeItems: "center", color: "#64748b" }}>
+                                    Camera starts when recording begins
+                                </div>
+                            )}
 
                             {/* Connection indicator */}
                             <div className={`ir-connection-badge ${socketConnected ? "connected" : "disconnected"}`}>
@@ -1110,6 +1126,25 @@ const InterviewRoom = () => {
                                                 {currentFeedback.answer?.overall_answer_score}
                                             </motion.span>
                                         </div>
+                                    </div>
+
+                                    <div className="analysis-section-title">
+                                        <MessageSquare size={16} /> Evaluation Source
+                                    </div>
+                                    <div className="ai-feedback-box">
+                                        <p className="ai-feedback-text">
+                                            {currentFeedback.answer?.evaluation_label || "Fallback scoring"}
+                                        </p>
+                                        {currentFeedback.answer?.evaluation_reason && (
+                                            <p className="ai-feedback-text">
+                                                {currentFeedback.answer.evaluation_reason}
+                                            </p>
+                                        )}
+                                        {currentFeedback.answer?.evaluated_question_text && (
+                                            <p className="ai-feedback-text">
+                                                Evaluated against: {currentFeedback.answer.evaluated_question_text}
+                                            </p>
+                                        )}
                                     </div>
 
                                     {/* AI Answer Quality */}

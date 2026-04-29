@@ -3,19 +3,48 @@ import json
 import re
 import time
 import requests
+from pathlib import Path
 from json import JSONDecoder
 from dotenv import load_dotenv
 
-load_dotenv()
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+load_dotenv(BACKEND_DIR / ".env")
 
-# Models to try in order of preference — confirmed available via API list probe.
+# Models to try in order of preference.
+# 2.5-flash first: separate quota pool from 2.0 family, avoids 429 cascade.
+# 2.0-flash-lite is lightest. 2.0-flash goes last (highest quota consumer).
 GEMINI_MODELS = [
-    ("v1beta", "gemini-2.5-flash"),      # newest, highest quality
-    ("v1beta", "gemini-2.0-flash"),      # stable, fast
-    ("v1beta", "gemini-2.0-flash-lite"), # lightweight fallback
+    ("v1beta", "gemini-2.5-flash"),      # best quality - separate quota tier
+    ("v1beta", "gemini-2.0-flash-lite"), # lightweight, low quota usage
+    ("v1beta", "gemini-2.0-flash"),      # last resort
 ]
 
 REQUIRED_KEYS = ("relevance", "depth", "communication", "feedback", "tips", "hint")
+
+
+def _mask_key(api_key: str | None) -> str:
+    if not api_key:
+        return "missing"
+    if len(api_key) <= 12:
+        return f"{api_key[:4]}..."
+    return f"{api_key[:8]}...{api_key[-4:]}"
+
+
+def _build_api_key_pool() -> list[str]:
+    candidates = [
+        os.getenv("GEMINI_API_KEY_FRESH"),
+        os.getenv("GEMINI_API_KEY_SECONDARY"),
+        os.getenv("GEMINI_API_KEY_PRIMARY"),
+        os.getenv("GEMINI_API_KEY_MOCK"),
+        os.getenv("GEMINI_API_KEY"),
+    ]
+    seen = set()
+    pool = []
+    for key in candidates:
+        if key and key not in seen:
+            seen.add(key)
+            pool.append(key)
+    return pool
 
 
 def _extract_json_object(text: str) -> dict | None:
@@ -45,7 +74,12 @@ def _extract_json_object(text: str) -> dict | None:
 
 class GeminiService:
     def __init__(self):
-        self.api_key = os.getenv("GEMINI_API_KEY_MOCK", os.getenv("GEMINI_API_KEY"))
+        self._key_pool = _build_api_key_pool()
+        self.api_key = self._key_pool[0] if self._key_pool else None
+        if self.api_key:
+            print(f"[GeminiService] Loaded {len(self._key_pool)} API key(s). Active: {_mask_key(self.api_key)}")
+        else:
+            print("[GeminiService] WARNING: No Gemini API key found in BACKEND/.env.")
 
     @staticmethod
     def _execute_request(url, payload):
@@ -58,27 +92,24 @@ class GeminiService:
             url,
             headers={"Content-Type": "application/json"},
             json=payload,
-            timeout=90,
+            timeout=45,
         )
         return response
 
     def _post_to_model(
-        self, version: str, model: str, full_prompt: str, *, json_mode: bool = True
-    ) -> tuple[dict | None, int | None]:
+        self, api_key: str, version: str, model: str, full_prompt: str, *, json_mode: bool = True
+    ) -> tuple[dict | None, str | None]:
         """
-        Call Gemini REST API.
-        Returns (response_json, None) on success, (None, http_status) on failure.
-        BUG-08 FIX: 429 is now detected from response.status_code directly (no exception
-        needed) so the caller's model-loop can break out immediately and try the next model
-        or abort, rather than being stuck in Tenacity retry on the same dead model.
+        Call Gemini REST API with one key.
+        Returns (response_json, None) on success, (None, failure_reason) on failure.
         """
         url = (
             f"https://generativelanguage.googleapis.com/{version}"
-            f"/models/{model}:generateContent?key={self.api_key}"
+            f"/models/{model}:generateContent?key={api_key}"
         )
         gen_cfg = {
-            "temperature": 0.25,
-            "maxOutputTokens": 2048,
+            "temperature": 0.15,
+            "maxOutputTokens": 768,
         }
         if json_mode:
             gen_cfg["responseMimeType"] = "application/json"
@@ -94,37 +125,85 @@ class GeminiService:
 
                 # 429 → surface immediately so callers can break the model loop
                 if response.status_code == 429:
-                    print(f"  ⛔ [{version}/{model}] HTTP 429 — quota exceeded.")
-                    return None, 429
+                    print(f"  [GeminiService] [{version}/{model}] {_mask_key(api_key)} failed: quota")
+                    return None, "quota"
 
                 if response.status_code == 200:
                     return response.json(), None
 
                 if json_mode and response.status_code == 400:
-                    print(f"  ⚠️  [{version}/{model}] JSON mode not accepted, retrying without.")
-                    return self._post_to_model(version, model, full_prompt, json_mode=False)
+                    print(f"  [GeminiService] [{version}/{model}] JSON mode rejected, retrying without.")
+                    return self._post_to_model(api_key, version, model, full_prompt, json_mode=False)
 
+                reason = "invalid_key" if response.status_code in (400, 401, 403) else f"http_{response.status_code}"
                 print(
-                    f"  ⚠️  [{version}/{model}] HTTP {response.status_code}: "
+                    f"  [GeminiService] [{version}/{model}] {_mask_key(api_key)} failed: {reason}. "
                     f"{response.text[:200]}"
                 )
-                return None, response.status_code
+                return None, reason
 
             except Exception as e:
-                print(f"  ⚠️  [{version}/{model}] Request exception (attempt {attempt+1}): {e}")
+                print(f"  [GeminiService] [{version}/{model}] {_mask_key(api_key)} failed: network (attempt {attempt+1}): {e}")
                 if attempt == 0:
                     time.sleep(2)  # brief pause before single retry
                 else:
-                    return None, None
-        return None, None
+                    return None, "network"
+        return None, "network"
+
+    def _try_all_models(self, full_prompt: str, *, json_mode: bool = True) -> dict | None:
+        """Try every configured key and model until one returns a raw Gemini response."""
+        for api_key in self._key_pool:
+            for version, model in GEMINI_MODELS:
+                print(f"  -> Trying {version}/{model} with key {_mask_key(api_key)} ...")
+                data, reason = self._post_to_model(api_key, version, model, full_prompt, json_mode=json_mode)
+                if data is not None:
+                    self.api_key = api_key
+                    print(f"  [GeminiService] Success via {version}/{model} ({_mask_key(api_key)})")
+                    return data
+                print(f"  [GeminiService] Continuing after failure: {reason or 'unknown'}")
+        return None
+
+    def _try_all_models_for_analysis(self, full_prompt: str) -> dict | None:
+        """Try every configured key/model and accept only a valid analysis JSON object."""
+        for api_key in self._key_pool:
+            for version, model in GEMINI_MODELS:
+                print(f"  -> Trying {version}/{model} with key {_mask_key(api_key)} ...")
+                data, reason = self._post_to_model(api_key, version, model, full_prompt, json_mode=True)
+                if data is None:
+                    print(f"  [GeminiService] Continuing after failure: {reason or 'unknown'}")
+                    continue
+                try:
+                    text = data["candidates"][0]["content"]["parts"][0]["text"]
+                except (KeyError, IndexError):
+                    print(f"  [GeminiService] {version}/{model} failed: blocked_response")
+                    continue
+
+                analysis = _extract_json_object(text)
+                if analysis is None:
+                    print(f"  [GeminiService] {version}/{model} failed: parse_error")
+                    continue
+                missing = [k for k in REQUIRED_KEYS if k not in analysis]
+                if missing:
+                    print(f"  [GeminiService] {version}/{model} failed: parse_error missing={missing}")
+                    continue
+                if not isinstance(analysis.get("tips"), list):
+                    print(f"  [GeminiService] {version}/{model} failed: parse_error tips_not_list")
+                    continue
+
+                self.api_key = api_key
+                print(f"[GeminiService] Successfully parsed AI analysis via {version}/{model} ({_mask_key(api_key)}).")
+                analysis["_evaluation_source"] = "gemini"
+                analysis["_evaluation_reason"] = "Gemini scoring succeeded."
+                return analysis
+        return None
 
     def analyze_answer(self, prompt: str) -> dict:
         """
         Analyze interview answer using Google Gemini API via direct REST.
         Tries multiple model versions until one succeeds.
         """
-        if not self.api_key:
-            print("⚠️ [GeminiService] No API key in .env — returning defaults.")
+        if not self._key_pool:
+            print("[GeminiService] No API key in BACKEND/.env - returning defaults.")
             return self._get_default_analysis()
 
         full_prompt = (
@@ -134,59 +213,19 @@ class GeminiService:
             '  "feedback" (string), "tips" (array of exactly 3 strings), "hint" (string).'
         )
 
-        key_preview = self.api_key[:5]
-        print(f"🚀 [GeminiService] Trying {len(GEMINI_MODELS)} model(s) "
-              f"(Key: {key_preview}...)...")
-
-        for version, model in GEMINI_MODELS:
-            print(f"  → Trying {version}/{model} ...")
-            data, http_err = self._post_to_model(version, model, full_prompt, json_mode=True)
-            if data is None:
-                if http_err == 429:
-                    print(
-                        "  ⛔ [GeminiService] HTTP 429 — project quota exceeded. "
-                        "Skipping other models (same quota)."
-                    )
-                    break
-                continue
-
-            try:
-                text = data["candidates"][0]["content"]["parts"][0]["text"]
-            except (KeyError, IndexError):
-                print(f"  ❌ [{version}/{model}] Unexpected response format — skipping.")
-                continue
-
-            print(f"✅ [GeminiService] Got response from {version}/{model} "
-                  f"({len(text)} chars)")
-
-            analysis = _extract_json_object(text)
-            if analysis is None:
-                print("  ❌ [GeminiService] Could not parse JSON from model text — skipping.")
-                continue
-
-            missing = [k for k in REQUIRED_KEYS if k not in analysis]
-            if missing:
-                print(f"  ❌ [GeminiService] Missing keys {missing} — skipping.")
-                continue
-
-            if not isinstance(analysis.get("tips"), list):
-                print("  ❌ [GeminiService] 'tips' must be a list — skipping.")
-                continue
-
-            print("✅ [GeminiService] Successfully parsed AI analysis.")
-            analysis["_evaluation_source"] = "gemini"
-            return analysis
-
-        # All models failed — using defaults.
-        print("❌ [GeminiService] All Gemini models failed — using defaults.")
-        return self._get_default_analysis()
+        print(f"[GeminiService] Trying {len(GEMINI_MODELS)} model(s) across {len(self._key_pool)} key(s)...")
+        analysis = self._try_all_models_for_analysis(full_prompt)
+        if analysis is None:
+            print("[GeminiService] All Gemini models failed - using defaults.")
+            return self._get_default_analysis()
+        return analysis
 
     def fast_evaluate(self, question_text: str, transcript: str) -> int:
         """
         Fast-Pass evaluation returning ONLY a score from 0-100.
         Designed for < 2 second response for adaptive difficulty.
         """
-        if not self.api_key or not transcript or len(transcript.strip()) < 5:
+        if not self._key_pool or not transcript or len(transcript.strip()) < 5:
             return 50
 
         # We use a very short prompt to minimize Time-To-First-Token
@@ -197,20 +236,16 @@ class GeminiService:
             "Return ONLY a raw integer between 0 and 100 representing the overall quality, relevance, and communication. No text, no JSON, just the number."
         )
 
-        for version, model in GEMINI_MODELS:
-            data, http_err = self._post_to_model(version, model, full_prompt, json_mode=False)
-            if data is None:
-                continue
+        data = self._try_all_models(full_prompt, json_mode=False)
+        if data:
             try:
                 text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
-                # Extract first number found
-                import re
                 match = re.search(r'\d+', text)
                 if match:
                     score = int(match.group())
                     return min(100, max(0, score))
             except Exception:
-                continue
+                pass
                 
         return 70 # Default fallback score
 
@@ -220,7 +255,7 @@ class GeminiService:
         Generate a short, 2-sentence actionable feedback for the student
         based on their specific answer and performance metrics.
         """
-        if not self.api_key or not transcript or len(transcript.strip()) < 10:
+        if not self._key_pool or not transcript or len(transcript.strip()) < 10:
             return "Good start! Try to provide more specific examples in your next answer to show your expertise."
 
         prompt = (
@@ -231,13 +266,14 @@ class GeminiService:
             "Focus on one thing they did well and one 'Pro-Tip' for the next question. Use an encouraging, student-friendly tone."
         )
 
-        for version, model in GEMINI_MODELS:
-            data, http_err = self._post_to_model(version, model, prompt, json_mode=False)
-            if data:
-                try:
-                    text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
-                    if text: return text
-                except Exception: continue
+        data = self._try_all_models(prompt, json_mode=False)
+        if data:
+            try:
+                text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+                if text:
+                    return text
+            except Exception:
+                pass
         
         return "Great effort! Focus on maintaining consistent eye contact and structured delivery using the STAR method for your next response."
 
@@ -246,7 +282,7 @@ class GeminiService:
         Phase 3 - Comprehensive coaching evaluation.
         Returns a detailed JSON with scores (0-100) and actionable lists.
         """
-        if not self.api_key or not transcript or len(transcript.strip()) < 5:
+        if not self._key_pool or not transcript or len(transcript.strip()) < 5:
             return self._get_default_coach_feedback()
 
         prompt = (
@@ -268,16 +304,15 @@ class GeminiService:
             "}"
         )
 
-        for version, model in GEMINI_MODELS:
-            data, http_err = self._post_to_model(version, model, prompt, json_mode=True)
-            if data:
-                try:
-                    text = data["candidates"][0]["content"]["parts"][0]["text"]
-                    result = _extract_json_object(text)
-                    if result and "relevance" in result and "strengths" in result:
-                        return result
-                except Exception:
-                    continue
+        data = self._try_all_models(prompt, json_mode=True)
+        if data:
+            try:
+                text = data["candidates"][0]["content"]["parts"][0]["text"]
+                result = _extract_json_object(text)
+                if result and "relevance" in result and "strengths" in result:
+                    return result
+            except Exception:
+                pass
         
         return self._get_default_coach_feedback()
 
@@ -300,7 +335,7 @@ class GeminiService:
         Generate a detailed model answer (hint) for a specific interview question.
         Used on the report page to show 'what a good answer looks like'.
         """
-        if not self.api_key:
+        if not self._key_pool:
             return {"hint": "Think about the key technical tradeoffs and mention a specific project example."}
 
         full_prompt = (
@@ -316,17 +351,15 @@ class GeminiService:
             '  "hint" (the detailed model answer string).'
         )
 
-        for version, model in GEMINI_MODELS:
-            data, http_err = self._post_to_model(version, model, full_prompt, json_mode=True)
-            if data is None:
-                continue
+        data = self._try_all_models(full_prompt, json_mode=True)
+        if data:
             try:
                 text = data["candidates"][0]["content"]["parts"][0]["text"]
                 result = _extract_json_object(text)
                 if result and "hint" in result:
                     return result
             except Exception:
-                continue
+                pass
 
         return {"hint": "A strong answer would involve explaining your specific experience, the tools used, and the measurable impact of your work."}
 
@@ -334,7 +367,7 @@ class GeminiService:
         """
         Generate a single interview question dynamically based on role and difficulty.
         """
-        if not self.api_key:
+        if not self._key_pool:
             return {"text": f"Tell me about your experience as a {role}.", "topic": "General"}
 
         full_prompt = (
@@ -346,23 +379,15 @@ class GeminiService:
             '  "topic" (one word topic like Technical, Behavioral, Situational).'
         )
 
-        for version, model in GEMINI_MODELS:
-            data, http_err = self._post_to_model(version, model, full_prompt, json_mode=True)
-            if data is None:
-                if http_err == 429:
-                    print(
-                        "  ⛔ [GeminiService] HTTP 429 on generate_question — quota exceeded; "
-                        "using fallback question text."
-                    )
-                    break
-                continue
+        data = self._try_all_models(full_prompt, json_mode=True)
+        if data:
             try:
                 text = data["candidates"][0]["content"]["parts"][0]["text"]
                 result = _extract_json_object(text)
                 if result and "text" in result:
                     return result
             except Exception:
-                continue
+                pass
 
         return {"text": f"How do you handle complex challenges in a {role} role?", "topic": "Behavioral"}
 
@@ -370,7 +395,7 @@ class GeminiService:
         """
         Generate hyper-personalized questions based on candidate resume and target JD.
         """
-        if not self.api_key or (not resume_text and not jd_text):
+        if not self._key_pool or (not resume_text and not jd_text):
             return [f"Tell me about your background and why you are a fit for {role}."]
 
         prompt = (
@@ -388,17 +413,15 @@ class GeminiService:
             '{"questions": ["question 1", "question 2"]}'
         )
 
-        for version, model in GEMINI_MODELS:
-            data, http_err = self._post_to_model(version, model, prompt, json_mode=True)
-            if data is None:
-                continue
+        data = self._try_all_models(prompt, json_mode=True)
+        if data:
             try:
                 text = data["candidates"][0]["content"]["parts"][0]["text"]
                 result = _extract_json_object(text)
                 if result and isinstance(result.get("questions"), list) and len(result["questions"]) > 0:
                     return result["questions"]
             except Exception:
-                continue
+                pass
 
         # Fallback
         return [f"Based on your resume, what has been your most challenging project as a {role}?"]
@@ -416,7 +439,7 @@ class GeminiService:
         Modes: behavioral | hr | technical_hr
         Falls back to a sensible default if the API fails.
         """
-        if not self.api_key:
+        if not self._key_pool:
             return self._mode_fallback(role, mode)
 
         exp_map = {"fresher": "entry-level (0-1 years)", "mid": "mid-level (2-4 years)", "senior": "senior-level (5+ years)"}
@@ -448,18 +471,14 @@ class GeminiService:
         else:
             return self._mode_fallback(role, mode)
 
-        for version, model in GEMINI_MODELS:
-            data, http_err = self._post_to_model(version, model, prompt, json_mode=False)
-            if http_err == 429:
-                break
-            if data is None:
-                continue
+        data = self._try_all_models(prompt, json_mode=False)
+        if data:
             try:
                 text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
                 if len(text) > 20:
                     return text
             except Exception:
-                continue
+                pass
 
         return self._mode_fallback(role, mode)
 
@@ -490,6 +509,7 @@ class GeminiService:
                 "When AI scoring works, you will see feedback tailored to your answer vs. the question."
             ),
             "_evaluation_source": "fallback",
+            "_evaluation_reason": "Gemini scoring was unavailable after trying configured keys and models.",
         }
 
 
@@ -498,7 +518,7 @@ class GeminiService:
         Generate 5-8 key technical terms or concepts associated with a question.
         Used for real-time frontend matching.
         """
-        if not self.api_key:
+        if not self._key_pool:
             return []
 
         prompt = (
@@ -507,15 +527,20 @@ class GeminiService:
             "Return ONLY a JSON array of strings. No preamble, no explanation."
         )
 
-        for version, model in GEMINI_MODELS:
-            data, http_err = self._post_to_model(version, model, prompt, json_mode=True)
-            if data:
+        data = self._try_all_models(prompt, json_mode=True)
+        if data:
+            try:
+                text = data["candidates"][0]["content"]["parts"][0]["text"]
                 try:
-                    text = data["candidates"][0]["content"]["parts"][0]["text"]
-                    result = _extract_json_object(text)
-                    if isinstance(result, list): return result
-                    if isinstance(result, dict) and "keywords" in result: return result["keywords"]
-                except Exception: continue
+                    parsed = json.loads(text)
+                except json.JSONDecodeError:
+                    parsed = _extract_json_object(text)
+                if isinstance(parsed, list):
+                    return parsed
+                if isinstance(parsed, dict) and "keywords" in parsed:
+                    return parsed["keywords"]
+            except Exception:
+                pass
         return []
 
 gemini_service = GeminiService()

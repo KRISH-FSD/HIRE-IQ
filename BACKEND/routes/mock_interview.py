@@ -13,7 +13,11 @@ from io import BytesIO
 from services.voice_processor import voice_processor
 from services.whisper_service import whisper_service
 from services.gemini_service import gemini_service
-from services.domain_interview_service import get_domain_questions, evaluate_domain_answer
+from services.domain_interview_service import (
+    get_domain_question_entries,
+    get_domain_questions,
+    evaluate_domain_answer,
+)
 from services.audio_converter import convert_to_wav
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER
@@ -364,6 +368,7 @@ def _generate_report_pdf(report_data: dict) -> BytesIO:
 
 def load_question_bank():
     try:
+        first_q_bank_id = None
         # BUG-07 FIX: Use 'DATA' (uppercase) to match actual folder name on disk
         bank_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "DATA", "question_bank.json")
         with open(bank_path, "r", encoding="utf-8") as f:
@@ -495,6 +500,8 @@ def build_insufficient_answer_analysis(reason: str, duration_secs: float = 0.0) 
                 "Answer in full sentences instead of leaving the response blank",
             ],
             "hint": "A valid interview answer should clearly address the question in a complete spoken response.",
+            "_evaluation_source": "invalid",
+            "_evaluation_reason": "No meaningful spoken answer was detected.",
         }
 
     if reason == "too_short":
@@ -503,15 +510,17 @@ def build_insufficient_answer_analysis(reason: str, duration_secs: float = 0.0) 
             "depth": 0,
             "communication": 0,
             "feedback": (
-                "Your answer was under 8 seconds, so this attempt is being scored as invalid and returns zero. "
+                "Your answer was under 5 seconds, so this attempt is being scored as invalid and returns zero. "
                 f"{duration_note} Very short answers usually miss explanation, structure, and supporting detail."
             ),
             "tips": [
-                "Speak for at least 8 seconds and explain your reasoning",
+                "Speak for at least 5 seconds and explain your reasoning",
                 "Include a definition, example, or outcome instead of a one-line reply",
                 "Use a simple structure: answer -> explanation -> example",
             ],
             "hint": "A stronger answer should explain the concept, expand with details, and include at least one clear example or breakdown.",
+            "_evaluation_source": "invalid",
+            "_evaluation_reason": "Answer was too short to evaluate.",
         }
 
     return {
@@ -528,6 +537,8 @@ def build_insufficient_answer_analysis(reason: str, duration_secs: float = 0.0) 
             "Stay on the question and support your answer with at least one detail",
         ],
         "hint": "A complete spoken answer gives the evaluator enough content to judge relevance, depth, and communication.",
+        "_evaluation_source": "invalid",
+        "_evaluation_reason": "Answer was too weak for reliable evaluation.",
     }
 
 
@@ -542,6 +553,17 @@ def get_questions_for_session(job_role, difficulty, num_questions):
         "Falling back to a single generic domain question instead of the legacy question bank."
     )
     return [f"Tell me about your experience as a {job_role}."]
+
+
+def _evaluation_label(source: str | None) -> str:
+    labels = {
+        "gemini": "Gemini AI",
+        "domain_dataset": "Local fallback scoring",
+        "invalid": "Invalid/insufficient answer",
+        "fallback": "Fallback scoring",
+        "none": "No evaluation",
+    }
+    return labels.get(source or "none", "Fallback scoring")
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -587,12 +609,22 @@ def start_session():
         elif interview_mode == "hr":
             log_step("[Mode: hr] Using fixed intro question")
             first_q_text = "Tell me about yourself."
+            first_q_bank_id = None
 
         else:
             # domain mode — use static bank (save LLM quota!)
-            q_list = get_questions_for_session(job_role, difficulty, 1)
-            first_q_text = q_list[0] if q_list else f"Tell me about your experience as a {job_role}."
+            domain_entries = get_domain_question_entries(job_role, difficulty)
+            if domain_entries:
+                first_entry = random.choice(domain_entries)
+                first_q_text = first_entry.get("question") or f"Tell me about your experience as a {job_role}."
+                first_q_bank_id = first_entry.get("id")
+            else:
+                q_list = get_questions_for_session(job_role, difficulty, 1)
+                first_q_text = q_list[0] if q_list else f"Tell me about your experience as a {job_role}."
+                first_q_bank_id = None
             log_step(f"[Mode: domain] Selected local question: {first_q_text}")
+        if interview_mode != "domain":
+            first_q_bank_id = None
 
         session = MockInterview(
             user_id=int(user_id),
@@ -624,6 +656,7 @@ def start_session():
             question_text=first_q_text,
             difficulty=difficulty,
             order_num=1,
+            bank_id=first_q_bank_id,
             time_limit_secs=(
                 90  if interview_mode == "hr"
                 else 120 if difficulty.lower() == "easy"
@@ -652,6 +685,7 @@ def start_session():
                     "text":       q.question_text,
                     "order":      q.order_num,
                     "time_limit": q.time_limit_secs,
+                    "bank_id":    q.bank_id,
                     "source": "domain_question_bank_with_answers"
                         if interview_mode == "domain" else interview_mode,
                 }
@@ -730,17 +764,29 @@ def submit_answer():
     transcript = ""
     voice_stats = None
     filler_stats = {"count": 0, "details": []}
+    browser_transcript_word_count = len(placeholder_transcript.split())
+    browser_transcript_score = _transcript_quality_score(placeholder_transcript)
+    prefer_browser_transcript = (
+        browser_transcript_word_count >= 10 and browser_transcript_score >= 55
+    )
 
     audio_for_analysis = wav_path or audio_path  # use WAV if available, else original webm
     if audio_for_analysis and os.path.exists(audio_for_analysis):
-        # 1. Speech-to-Text via Whisper
-        try:
-            log_step(f"Running Whisper transcription on {os.path.basename(audio_for_analysis)}")
-            transcript = whisper_service.transcribe(audio_for_analysis) or ""
-            print(f"[SubmitAnswer] 📝 Transcript ({len(transcript.split())} words): {transcript[:120]}...")
-        except Exception as e:
-            print(f"[SubmitAnswer] ❌ Whisper transcription failed: {str(e)}")
-            transcript = ""
+        if prefer_browser_transcript:
+            transcript = placeholder_transcript
+            print(
+                f"[SubmitAnswer] Using browser transcript directly "
+                f"({browser_transcript_word_count} words, score={browser_transcript_score:.1f})"
+            )
+        else:
+            # 1. Speech-to-Text via Whisper
+            try:
+                log_step(f"Running Whisper transcription on {os.path.basename(audio_for_analysis)}")
+                transcript = whisper_service.transcribe(audio_for_analysis) or ""
+                print(f"[SubmitAnswer] 📝 Transcript ({len(transcript.split())} words): {transcript[:120]}...")
+            except Exception as e:
+                print(f"[SubmitAnswer] ❌ Whisper transcription failed: {str(e)}")
+                transcript = ""
 
         # 2. Prosody Analysis — only works reliably on WAV
         wav_for_librosa = wav_path if (wav_path and wav_path.endswith('.wav')) else None
@@ -836,8 +882,12 @@ def submit_answer():
     meaningful_audio = has_meaningful_audio_signal(wav_path or audio_path, voice_stats)
     detected_duration = float((voice_stats or {}).get("duration", 0) or 0)
     no_audio = transcript_word_count == 0 and not meaningful_audio
-    too_short_answer = meaningful_audio and detected_duration > 0 and detected_duration < 8
+    too_short_answer = meaningful_audio and detected_duration > 0 and detected_duration < 5
     transcript_unclear = transcript_word_count < 3 and meaningful_audio and not too_short_answer
+    eval_source = "fallback"
+    eval_reason = "Gemini scoring has not run yet."
+    matched_question_text = question.question_text
+    matched_question_bank_id = question.bank_id
 
     try:
         if no_audio:
@@ -894,6 +944,7 @@ OUTPUT REQUIREMENTS:
             ai_analysis = gemini_service.analyze_answer(prompt)
 
         eval_source = ai_analysis.pop("_evaluation_source", None)
+        eval_reason = ai_analysis.pop("_evaluation_reason", None)
         interview_mode = (session.improvement_roadmap or {}).get("interview_mode", "domain")
 
         if eval_source == "fallback" and interview_mode == "domain":
@@ -902,10 +953,24 @@ OUTPUT REQUIREMENTS:
                 final_transcript,
                 role=session.job_role,
                 difficulty=question.difficulty or session.difficulty,
+                question_bank_id=question.bank_id,
             )
             if dataset_analysis:
                 ai_analysis = dataset_analysis
                 eval_source = ai_analysis.pop("_evaluation_source", "domain_dataset")
+                eval_reason = ai_analysis.pop("_evaluation_reason", eval_reason)
+
+        matched_question_text = ai_analysis.pop("_matched_question_text", question.question_text)
+        matched_question_bank_id = ai_analysis.pop("_matched_question_bank_id", question.bank_id)
+        if not eval_reason:
+            if eval_source == "gemini":
+                eval_reason = "Gemini scoring succeeded."
+            elif eval_source == "domain_dataset":
+                eval_reason = "Gemini was unavailable, so local fallback scoring evaluated the answer against the answer-backed dataset."
+            elif eval_source == "invalid":
+                eval_reason = "The spoken answer was invalid or insufficient for normal scoring."
+            else:
+                eval_reason = "Gemini scoring was unavailable, so fallback scoring was used."
 
         # Extract scores (use `is None` so a legitimate 0 is kept)
         _def_rel = 0 if no_audio else 70
@@ -942,10 +1007,10 @@ OUTPUT REQUIREMENTS:
             )
         elif too_short_answer:
             ai_feedback = ai_analysis.get("feedback") or (
-                "Your answer was under 8 seconds, so this attempt returns zero."
+                "Your answer was under 5 seconds, so this attempt returns zero."
             )
             tips = ai_analysis.get("tips") or [
-                "Speak for at least 8 seconds",
+                "Speak for at least 5 seconds",
                 "Explain your answer instead of stopping after a keyword",
                 "Give one example or reason to support your answer",
             ]
@@ -953,6 +1018,7 @@ OUTPUT REQUIREMENTS:
                 "A complete answer should include explanation and supporting detail, not just a short phrase."
             )
         elif transcript_unclear:
+            eval_reason = eval_reason or "Speech was captured, but the transcript was too incomplete for precise scoring."
             ai_feedback = ai_analysis.get("feedback") or (
                 "Speech was detected, but transcription quality was too low for exact semantic scoring."
             )
@@ -966,7 +1032,7 @@ OUTPUT REQUIREMENTS:
             )
         elif eval_source == "domain_dataset":
             ai_feedback = ai_analysis.get("feedback") or (
-                "Gemini quota fallback used the local domain dataset to evaluate your answer."
+                "Gemini was unavailable, so local fallback scoring evaluated your answer against the answer-backed dataset."
             )
             tips = ai_analysis.get("tips") or [
                 "Answer more directly with the core concepts expected for this question",
@@ -1009,6 +1075,8 @@ OUTPUT REQUIREMENTS:
         relevance = 65
         depth = 60
         communication = 70
+        eval_source = "fallback"
+        eval_reason = "AI analysis failed unexpectedly, so fallback scoring was used."
         ai_feedback = "AI analysis is currently unavailable. Your answer has been saved."
         tips = ["Check your connection", "Try again later", "Ensure audio is clear"]
         hint = "Review common interview questions for this role."
@@ -1084,11 +1152,16 @@ OUTPUT REQUIREMENTS:
             # If no contextual question was picked, use static bank (Save LLM Quota!)
             if next_q_text == "Could you elaborate more on how you'd apply your skills to a similar challenge in this role?":
                 print(f"🏦 [Flow] Generating next question from static bank")
-                new_q_list = get_questions_for_session(session.job_role, next_diff, 10)
-                for candidate_q in new_q_list:
-                    if candidate_q not in session.questions:
+                next_entry = None
+                for candidate_entry in get_domain_question_entries(session.job_role, next_diff):
+                    candidate_q = candidate_entry.get("question")
+                    if candidate_q and candidate_q not in session.questions:
+                        next_entry = candidate_entry
                         next_q_text = candidate_q
                         break
+                next_q_bank_id = next_entry.get("id") if next_entry else None
+            else:
+                next_q_bank_id = None
 
             # Update session questions list (JSON field)
             new_list = list(session.questions)
@@ -1101,6 +1174,7 @@ OUTPUT REQUIREMENTS:
                 question_text=next_q_text,
                 difficulty=next_diff,
                 order_num=len(new_list),
+                bank_id=next_q_bank_id,
                 time_limit_secs=(120 if next_diff == "Easy" else 150 if next_diff == "Medium" else 180)
             )
             db.session.add(new_q)
@@ -1112,6 +1186,7 @@ OUTPUT REQUIREMENTS:
                 "order": new_q.order_num,
                 "difficulty": next_diff,
                 "time_limit": new_q.time_limit_secs,
+                "bank_id": new_q.bank_id,
                 "source": "domain_question_bank_with_answers" if interview_mode == "domain" else interview_mode,
             }
         except Exception as adaptive_e:
@@ -1153,6 +1228,11 @@ OUTPUT REQUIREMENTS:
             "ai_feedback":          answer_data.ai_feedback,
             "improvement_tips":     answer_data.improvement_tips,
             "ideal_answer_hint":    answer_data.ideal_answer_hint,
+            "evaluation_source":    eval_source or "fallback",
+            "evaluation_label":     _evaluation_label(eval_source),
+            "evaluation_reason":    eval_reason,
+            "evaluated_question_text": matched_question_text,
+            "evaluated_question_bank_id": matched_question_bank_id,
         },
     })
 
@@ -1206,10 +1286,22 @@ def end_session():
     answer_analyses = AnswerAnalysis.query.filter_by(session_id=int(session_id)).all()
     voice_analyses  = VoiceAnalysis.query.filter_by(session_id=int(session_id)).all()
     facial_analyses = FacialAnalysis.query.filter_by(session_id=int(session_id)).all()
+    answered_count  = len(answer_analyses)
+    expected_count  = max(session.num_questions or 0, len(session.questions or []), answered_count, 1)
 
     def safe_avg(items, fn):
         valid = [fn(x) for x in items if fn(x) is not None]
         return sum(valid) / len(valid) if valid else 0.0
+
+    def clamp_score(value, low=0.0, high=100.0):
+        return round(max(low, min(high, value)), 1)
+
+    def pace_quality_score(pace_wpm):
+        if pace_wpm <= 0:
+            return 0.0
+        ideal_center = 135.0
+        deviation = abs(pace_wpm - ideal_center)
+        return clamp_score(100.0 - deviation * 1.3, 35.0, 100.0)
 
     avg_relevance   = safe_avg(answer_analyses, lambda a: a.relevance_score)
     avg_depth       = safe_avg(answer_analyses, lambda a: a.depth_score)
@@ -1225,51 +1317,61 @@ def end_session():
     avg_confidence  = safe_avg(facial_analyses, lambda f: f.confidence_score)
     avg_eye_contact = safe_avg(facial_analyses, lambda f: f.eye_contact_score)
     avg_posture     = safe_avg(facial_analyses, lambda f: f.posture_score)
+    completion_rate = round((answered_count / expected_count) * 100, 1)
 
     # ─────────────────────────────────────────────────────────────
     #  5-PILLAR SCORING SYSTEM
     # ─────────────────────────────────────────────────────────────
     # Pillar 1 — Content Quality  (45%)
-    pillar_content = round(avg_relevance * 0.60 + avg_depth * 0.40, 1)
+    pillar_content = clamp_score(
+        avg_relevance * 0.42 +
+        avg_depth * 0.33 +
+        avg_ans_overall * 0.25
+    ) if answered_count else 0.0
 
-    # Pillar 2 — Communication    (25%)
-    filler_penalty = min(20.0, max(0.0, (avg_fillers_per_q - 3) * 2))
-    comm_from_voice  = max(0.0, avg_clarity - filler_penalty)
-    pillar_comm    = round(comm_from_voice * 0.60 + avg_comm * 0.40, 1) if (comm_from_voice or avg_comm) else 0.0
+    # Pillar 2 — Communication    (23%)
+    filler_penalty = min(18.0, max(0.0, (avg_fillers_per_q - 2) * 4))
+    comm_from_voice = max(0.0, avg_clarity - filler_penalty)
+    pace_score = pace_quality_score(avg_pace)
+    pillar_comm = (
+        clamp_score(avg_comm * 0.55 + comm_from_voice * 0.30 + pace_score * 0.15)
+        if (avg_comm or comm_from_voice or pace_score)
+        else 0.0
+    )
 
     # Pillar 3 — Presence         (15%)
-    pillar_presence = round(avg_confidence * 0.50 + avg_eye_contact * 0.30 + avg_posture * 0.20, 1)
+    pillar_presence = (
+        clamp_score(avg_confidence * 0.45 + avg_eye_contact * 0.35 + avg_posture * 0.20)
+        if facial_analyses
+        else 0.0
+    )
 
     # Pillar 4 — Consistency      (10%)
-    if len(answer_analyses) >= 2:
+    if answered_count >= 2:
         import statistics as _stats
         scores = [a.overall_answer_score or 0 for a in answer_analyses]
-        pillar_consistency = round(max(0.0, 100.0 - _stats.stdev(scores) * 1.5), 1)
+        pillar_consistency = clamp_score(100.0 - _stats.stdev(scores) * 2.2, 20.0, 100.0)
+    elif answered_count == 1:
+        pillar_consistency = clamp_score(avg_ans_overall)
     else:
-        pillar_consistency = 75.0
+        pillar_consistency = 0.0
 
-    # Pillar 5 — Improvement Trend (5%)
-    if len(answer_analyses) >= 3:
-        half = len(answer_analyses) // 2
-        avg_first  = safe_avg(answer_analyses[:half],  lambda a: a.overall_answer_score)
-        avg_second = safe_avg(answer_analyses[half:],  lambda a: a.overall_answer_score)
-        pillar_trend = round(min(100.0, max(0.0, 60.0 + (avg_second - avg_first) * 2)), 1)
-    else:
-        pillar_trend = 65.0
+    # Pillar 5 — Completion / Session Coverage (7%)
+    pillar_completion = clamp_score(completion_rate)
 
     pillar_values = {
         "content_quality":    pillar_content,
         "communication":      pillar_comm,
         "presence":           pillar_presence,
         "consistency":        pillar_consistency,
-        "improvement_trend":  pillar_trend,
+        "improvement_trend":  pillar_completion,
     }
     total_score = round(
         pillar_content      * 0.45 +
-        pillar_comm         * 0.25 +
+        pillar_comm         * 0.23 +
         pillar_presence     * 0.15 +
         pillar_consistency  * 0.10 +
-        pillar_trend        * 0.05,
+        pillar_completion   * 0.07,
         1
     )
 
@@ -1307,11 +1409,14 @@ def end_session():
     if pillar_presence >= 70:
         strengths.append(f"Good on-camera presence — {round(avg_eye_contact)}% eye contact")
     else:
-        if avg_eye_contact < 65:
+        if facial_analyses and avg_eye_contact < 65:
             areas.append(f"Low eye contact ({round(avg_eye_contact)}%). Look directly at the camera lens.")
             actions.append("Stick a small arrow/sticker above your camera lens as a visual reminder")
-        if avg_confidence < 60:
+        if facial_analyses and avg_confidence < 60:
             areas.append(f"Low confidence signals ({round(avg_confidence)}%) — sit upright and pause before answering")
+        if not facial_analyses:
+            areas.append("Camera-based presence data was limited, so body-language feedback is incomplete")
+            actions.append("Keep the camera on during answer recording for stronger posture and eye-contact scoring")
 
     if pillar_consistency >= 75:
         strengths.append("Consistent performance across all questions — steady energy throughout")
@@ -1319,8 +1424,11 @@ def end_session():
         areas.append("Score variance was high — some questions much stronger than others")
         actions.append("Before each question, take a 2-second breath and reset your posture")
 
-    if pillar_trend > 65:
-        strengths.append("Performance improved as the session progressed — great adaptability")
+    if pillar_completion >= 90:
+        strengths.append(f"You completed {answered_count} out of {expected_count} questions with stable coverage across the session")
+    elif pillar_completion < 70:
+        areas.append(f"Only {answered_count} of {expected_count} questions were completed, which lowered the final readiness score")
+        actions.append("Finish every question in the full session to unlock a more accurate final report")
 
     if len(actions) < 2:
         actions += [
@@ -1350,6 +1458,9 @@ def end_session():
             "avg_posture":     round(avg_posture, 1),
             "total_fillers":   total_fillers,
             "avg_pace_wpm":    round(avg_pace, 1),
+            "answered_questions": answered_count,
+            "expected_questions": expected_count,
+            "completion_rate": completion_rate,
         },
     }
 
@@ -1382,6 +1493,9 @@ def end_session():
             "avg_confidence":     round(avg_confidence, 1),
             "avg_eye_contact":    round(avg_eye_contact, 1),
             "avg_posture":        round(avg_posture, 1),
+            "answered_questions": answered_count,
+            "expected_questions": expected_count,
+            "completion_rate":    completion_rate,
         },
         "roadmap": roadmap,
     })
