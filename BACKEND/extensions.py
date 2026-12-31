@@ -25,8 +25,8 @@ class DistributedSessionCache:
     """
 
     def __init__(self, ttl: int = 7200):
-        redis_url = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
-        self.r = redis.from_url(redis_url, decode_responses=True)
+        redis_url = os.getenv("REDIS_URL") or (None if os.getenv("SERVE_FRONTEND") == "1" else "redis://localhost:6379/0")
+        self.r = redis.from_url(redis_url, decode_responses=True) if redis_url else None
         self.ttl = ttl
         self._key_prefix = "hireiq:session_cache"
         self._memory_fallback = {}
@@ -44,6 +44,8 @@ class DistributedSessionCache:
         print(f"[SessionCache] Redis unavailable during {action}. Falling back to in-memory cache: {exc}")
 
     def __contains__(self, key):
+        if self.r is None:
+            return key in self._memory_fallback
         try:
             return bool(self.r.exists(self._get_key(key)))
         except redis.RedisError as exc:
@@ -52,6 +54,8 @@ class DistributedSessionCache:
 
     def __getitem__(self, key):
         """Returns all items in the session list."""
+        if self.r is None:
+            return self._memory_get(key, [])
         try:
             data = self.r.lrange(self._get_key(key), 0, -1)
             # Refresh TTL on access
@@ -64,6 +68,8 @@ class DistributedSessionCache:
     def __setitem__(self, key, value):
         """Sets the whole list (clears existing)."""
         self._memory_set(key, value)
+        if self.r is None:
+            return
         try:
             redis_key = self._get_key(key)
             self.r.delete(redis_key)
@@ -75,6 +81,8 @@ class DistributedSessionCache:
             self._use_memory_fallback("__setitem__", exc)
 
     def get(self, key, default=None):
+        if self.r is None:
+            return self._memory_get(key, default)
         try:
             redis_key = self._get_key(key)
             if not self.r.exists(redis_key):
@@ -87,6 +95,8 @@ class DistributedSessionCache:
     def pop(self, key, default=None):
         data = self.get(key, default)
         self._memory_fallback.pop(key, None)
+        if self.r is None:
+            return data
         try:
             redis_key = self._get_key(key)
             if data is not None:
@@ -102,6 +112,8 @@ class DistributedSessionCache:
         existing = self._memory_get(key, [])
         existing.append(value)
         self._memory_set(key, existing)
+        if self.r is None:
+            return
         try:
             redis_key = self._get_key(key)
             self.r.rpush(redis_key, json.dumps(value))

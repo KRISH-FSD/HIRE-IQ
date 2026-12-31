@@ -12,7 +12,7 @@ import {
     Lightbulb, Volume2, Camera
 } from "lucide-react";
 import { startSession, submitAnswerAsync, endSession } from "../../services/interviewApi";
-import { API_BASE } from "../../services/api";
+import { SOCKET_URL, socketAuth } from "../../services/api";
 import Navbar from "../../components/Navbar/Navbar";
 import BackgroundDecorations from "../../components/BackgroundDecorations/BackgroundDecorations";
 import Scene3D from "../../components/Scene3D/Scene3D";
@@ -20,7 +20,6 @@ import ModernAudioVisualizer from "../../components/ModernAudioVisualizer/Modern
 import { useTheme } from "../../context/ThemeContext";
 import "./InterviewRoom.css";
 
-const SOCKET_URL = API_BASE;
 const FRAME_CAPTURE_INTERVAL_MS = 1200;
 const MAX_EMOTION_HISTORY = 60;
 const ANALYSIS_STAGES = [
@@ -311,6 +310,7 @@ const InterviewRoom = () => {
     // ─── Socket.IO Connection ───
     useEffect(() => {
         const socket = io(SOCKET_URL, {
+            auth: socketAuth,
             transports: ["websocket", "polling"],
             reconnection: true,
             reconnectionAttempts: 5,

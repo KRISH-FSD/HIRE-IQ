@@ -39,6 +39,7 @@ class DomainAnswerEvaluationTests(unittest.TestCase):
         self.assertGreaterEqual(result["relevance"], 45)
         self.assertGreaterEqual(result["depth"], 35)
         self.assertGreaterEqual(result["communication"], 35)
+        self.assertIn(result["_confidence"], ("medium",))
 
     def test_unrelated_long_answer_does_not_get_content_credit(self):
         result = self.evaluate(
@@ -55,6 +56,14 @@ class DomainAnswerEvaluationTests(unittest.TestCase):
         self.assertEqual(result["_evaluation_source"], "domain_dataset")
         self.assertGreater(result["relevance"], 10)
         self.assertGreater(result["depth"], 5)
+        self.assertEqual(result["_confidence"], "low")
+
+    def test_low_semantic_match_caps_communication(self):
+        result = self.evaluate(
+            "I know systems are important and teams should communicate clearly in software "
+            "projects, but I mostly focus on planning, meetings, and design thinking."
+        )
+        self.assertLessEqual(result["communication"], 45)
 
 
 class FakeResponse:
@@ -102,7 +111,9 @@ class GeminiServiceRetryTests(unittest.TestCase):
         service.api_key = keys[0] if keys else None
         response_iter = iter(responses)
 
-        def fake_execute(_url, _payload):
+        def fake_execute(_url, _payload, api_key):
+            self.assertIn(api_key, keys)
+            self.assertNotIn("key=", _url)
             return next(response_iter)
 
         service._execute_request = fake_execute

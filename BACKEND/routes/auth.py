@@ -23,6 +23,22 @@ def _hash_otp(otp_code: str) -> str:
     """SHA-256 hash of OTP for safe DB storage (BUG-08 fix)."""
     return hashlib.sha256(otp_code.encode()).hexdigest()
 
+
+def _normalize_email(email: str) -> str:
+    return (email or "").strip().lower()
+
+
+def _issue_login_response(user, message="Login successful", status_code=200):
+    access_token = create_access_token(identity=str(user.id))
+    refresh_token = create_refresh_token(identity=str(user.id))
+    resp = jsonify({
+        "message": message,
+        "user": user.to_dict(),
+    })
+    set_access_cookies(resp, access_token)
+    set_refresh_cookies(resp, refresh_token)
+    return resp, status_code
+
 auth_bp = Blueprint("auth", __name__)
 bcrypt = Bcrypt()
 
@@ -102,7 +118,7 @@ def request_otp():
         print("❌ OTP REQUEST FAILED: Email missing")
         return jsonify({"message": "Email is required"}), 400
     
-    email = data["email"].strip().lower()
+    email = _normalize_email(data["email"])
     if not EMAIL_REGEX.match(email):
         return jsonify({"message": "Invalid email format"}), 422
     
@@ -157,11 +173,13 @@ def register():
     if errors:
         return jsonify({"message": errors[0]}), 422
 
-    email = data["email"].strip().lower()
-    otp_provided = data.get("otp_code")
+    email = _normalize_email(data["email"])
+    otp_provided = (data.get("otp_code") or "").strip()
 
     if not otp_provided:
         return jsonify({"message": "Verification code is required"}), 400
+    if not re.fullmatch(r"\d{6}", otp_provided):
+        return jsonify({"message": "Enter the 6-digit verification code sent to your email"}), 422
 
     # 1. Check if user or username already exists
     if User.query.filter_by(email=email).first():
@@ -172,16 +190,24 @@ def register():
         return jsonify({"message": "Username is already taken"}), 409
 
     # 2. Verify OTP — compare against stored hash (BUG-08 fix)
-    otp_hash_provided = _hash_otp(otp_provided)
-    otp_record = OTPRecord.query.filter_by(email=email, otp_code=otp_hash_provided, purpose="registration").first()
+    otp_record = (
+        OTPRecord.query
+        .filter_by(email=email, purpose="registration")
+        .order_by(OTPRecord.created_at.desc())
+        .first()
+    )
 
     if not otp_record:
-        return jsonify({"message": "Invalid verification code"}), 400
+        return jsonify({"message": "Request a new verification code before creating your account"}), 400
     
     if otp_record.is_expired():
         db.session.delete(otp_record)
         db.session.commit()
         return jsonify({"message": "Verification code has expired. Please request a new one."}), 400
+
+    otp_hash_provided = _hash_otp(otp_provided)
+    if otp_record.otp_code != otp_hash_provided:
+        return jsonify({"message": "Invalid verification code"}), 400
 
     # 3. Create User
     try:
@@ -201,7 +227,7 @@ def register():
         db.session.delete(otp_record)
         
         db.session.commit()
-        return jsonify({"message": "Account created successfully"}), 201
+        return _issue_login_response(new_user, "Account created successfully", 201)
 
     except Exception as e:
         db.session.rollback()
@@ -223,28 +249,13 @@ def login():
     if errors:
         return jsonify({"message": errors[0]}), 422
 
-    email = data["email"].strip().lower()
+    email = _normalize_email(data["email"])
 
     try:
         user = User.query.filter_by(email=email).first()
 
         if user and bcrypt.check_password_hash(user.password, data["password"]):
-            # Create both access and refresh tokens
-            access_token = create_access_token(identity=str(user.id))
-            refresh_token = create_refresh_token(identity=str(user.id))
-
-            # Use cookies for security
-            resp = jsonify({
-                "message": "Login successful",
-                "user": {
-                    "id":    user.id,
-                    "name":  user.name,
-                    "email": user.email,
-                }
-            })
-            set_access_cookies(resp, access_token)
-            set_refresh_cookies(resp, refresh_token)
-            return resp, 200
+            return _issue_login_response(user)
 
         # BUG-02 FIX: Explicit rejection — previously fell through silently with no response
         return jsonify({"message": "Invalid email or password"}), 401

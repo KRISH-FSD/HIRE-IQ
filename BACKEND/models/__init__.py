@@ -217,7 +217,7 @@ class OTPRecord(db.Model):
 
     id         = db.Column(db.Integer, primary_key=True)
     email      = db.Column(db.String(120), nullable=False, index=True)
-    otp_code   = db.Column(db.String(6), nullable=False)
+    otp_code   = db.Column(db.String(64), nullable=False)
     purpose    = db.Column(db.String(20), default="registration") # registration, reset
     expires_at = db.Column(db.DateTime, nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)

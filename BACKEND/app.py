@@ -1,4 +1,4 @@
-# app.py — HireIQ ATS Backend API
+﻿# app.py â€” HireIQ ATS Backend API
 
 import sys
 import os
@@ -14,28 +14,41 @@ from dotenv import load_dotenv
 load_dotenv()
 ##from celery_app import make_celery
 
-# ── Pre-import MediaPipe ────
+# â”€â”€ Pre-import MediaPipe â”€â”€â”€â”€
 try:
     import mediapipe as mp
     from mediapipe.tasks.python import BaseOptions, vision
-    print("[app.py] ✅ MediaPipe Tasks API pre-imported")
+    print("[app.py] âœ… MediaPipe Tasks API pre-imported")
 except ImportError:
-    print("[app.py] ⚠️ MediaPipe not installed")
+    print("[app.py] âš ï¸ MediaPipe not installed")
 
 from services.facial_analyzer import facial_analyzer
+import atexit
 
-# ── Standard imports ──────────────────────────────────────────────
-from flask import Flask, request, jsonify
+
+@atexit.register
+def close_landmarkers():
+    for name in ("face_landmarker", "pose_landmarker"):
+        detector = getattr(facial_analyzer, name, None)
+        if detector is not None:
+            detector.close()
+            setattr(facial_analyzer, name, None)
+
+
+# â”€â”€ Standard imports â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+from flask import Flask, request, jsonify, session
+from itsdangerous import URLSafeTimedSerializer, BadData
 from flask_cors import CORS
 from flask_bcrypt import Bcrypt
-from flask_jwt_extended import JWTManager, jwt_required, get_jwt_identity
+from flask_jwt_extended import JWTManager, jwt_required, get_jwt_identity, verify_jwt_in_request
 from flask_socketio import emit
 from flask_migrate import Migrate
 import re
 import random
 from sqlalchemy import inspect, text
+from werkzeug.exceptions import HTTPException
 
-# ── ATS System imports ────────────────────────────────────────────
+# â”€â”€ ATS System imports â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 from ats_system.resume_parser import extract_resume_text
 from ats_system.text_utils import clean_text, clean_text_nlp, normalize_skill
 from ats_system.ats_logic import (
@@ -53,8 +66,9 @@ from ats_system.recruiter_logic import (
     detect_role_level, calculate_recruiter_score, evaluate_recruiter_adjustments
 )
 from ats_system.feedback_engine import generate_feedback, generate_verdict
+from ats_system.analyzer_service import analyze_resume_file
 
-# ── DB, Auth & Route imports ─────────────────────────────────────
+# â”€â”€ DB, Auth & Route imports â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 from config import Config
 from extensions import db, socketio, limiter, session_analytics_cache
 from models import ATSResult, TokenBlocklist
@@ -64,22 +78,41 @@ from routes.fake_job import fake_job_bp
 from routes.roadmap import roadmap_bp
 ##from routes.training import training_bp
 
-# ══════════════════════════════════════════════════════════════════
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 #  APP FACTORY
-# ══════════════════════════════════════════════════════════════════
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
-# ── Initialize App ──────────────────────────────────────────────
+# â”€â”€ Initialize App â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 app = Flask(__name__)
 app.config.from_object(Config)
+if Config.PRODUCTION:
+    from werkzeug.middleware.proxy_fix import ProxyFix
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1)
+    if Config.FIREBASE_HOSTING:
+        from firebase_session import install_firebase_session
+        install_firebase_session(app)
+    else:
+        @app.after_request
+        def prevent_api_caching(response):
+            if request.path.startswith("/api/"):
+                response.headers["Cache-Control"] = "private, no-store"
+            return response
 
-# ── CORS ────────────────────────────────────────────────────────
-CORS(app, supports_credentials=True, origins=["http://localhost:5173", "http://127.0.0.1:5173"])
+
+# â”€â”€ CORS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+CORS(app, supports_credentials=True, origins=Config.ALLOWED_ORIGINS)
 
 @app.errorhandler(Exception)
 def handle_exception(e):
     """Global error handler to return JSON even for crashes."""
+    if isinstance(e, HTTPException):
+        return jsonify({
+            "message": e.name,
+            "error": e.description,
+        }), e.code
+
     # Log the full error to server console for the developer
-    print(f"🔥 UNHANDLED ERROR: {str(e)}")
+    print(f"ðŸ”¥ UNHANDLED ERROR: {str(e)}")
     import traceback
     traceback.print_exc()
     
@@ -92,26 +125,57 @@ def handle_exception(e):
     return response, 500
 
 
-# ── Initialize extensions ────────────────────────────────────────
+def get_optional_jwt_identity_safely():
+    """Return a logged-in user id when present, but never block public ATS scans."""
+    try:
+        verify_jwt_in_request(optional=True)
+        user_id = get_jwt_identity()
+        return int(user_id) if user_id else None
+    except Exception as exc:
+        print(f"[ATS] Ignoring invalid optional auth token: {exc}")
+        return None
+
+
+# â”€â”€ Initialize extensions â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 db.init_app(app)
 migrate = Migrate(app, db)
 Bcrypt(app)
 jwt = JWTManager(app)
 limiter.init_app(app)
-socketio.init_app(app, cors_allowed_origins="*", async_mode="eventlet")
+socketio.init_app(app, cors_allowed_origins=Config.ALLOWED_ORIGINS or None, async_mode="eventlet")
 
-# ── Celery (Async Tasks) ──────────────────────────────────────────
+
+@jwt.unauthorized_loader
+def handle_missing_jwt(reason):
+    return jsonify({"message": "Unauthorized", "error": reason}), 401
+
+
+@jwt.invalid_token_loader
+def handle_invalid_jwt(reason):
+    return jsonify({"message": "Invalid token", "error": reason}), 422
+
+
+@jwt.expired_token_loader
+def handle_expired_jwt(jwt_header, jwt_payload):
+    return jsonify({"message": "Token expired", "error": "Please log in again."}), 401
+
+
+@jwt.revoked_token_loader
+def handle_revoked_jwt(jwt_header, jwt_payload):
+    return jsonify({"message": "Token revoked", "error": "Please log in again."}), 401
+
+# â”€â”€ Celery (Async Tasks) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 # celery = make_celery(app)
 # app.extensions['celery'] = celery
 
-# ── JWT Token Blocklist ──────────────────────────────────────────
+# â”€â”€ JWT Token Blocklist â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 @jwt.token_in_blocklist_loader
 def check_if_token_revoked(jwt_header, jwt_payload: dict) -> bool:
     jti = jwt_payload["jti"]
     token = db.session.query(TokenBlocklist.id).filter_by(jti=jti).scalar()
     return token is not None
 
-# ── Register blueprints ──────────────────────────────────────────
+# â”€â”€ Register blueprints â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 app.register_blueprint(auth_bp, url_prefix="/api/auth")
 app.register_blueprint(mock_bp, url_prefix="/api/mock")
 app.register_blueprint(fake_job_bp)
@@ -119,43 +183,52 @@ app.register_blueprint(roadmap_bp, url_prefix="/api/roadmap")
 ##app.register_blueprint(training_bp, url_prefix="/api/training")
 
 
-# ── FFMPEG Diagnostic Check ────────────────────────────────────
+# â”€â”€ FFMPEG Diagnostic Check â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 import shutil
 ffmpeg_path = shutil.which("ffmpeg")
 if not ffmpeg_path:
     print("\n" + "!" * 60)
-    print("  🚨 WARNING: FFMPEG NOT FOUND   ")
+    print("  ðŸš¨ WARNING: FFMPEG NOT FOUND   ")
     print("!" * 60)
     print("  Voice analysis (Pace, Pitch, Fillers) will NOT work. ")
     print("  Please follow the setup guide in: e:\\MINI PROJECT\\HIREIQ\\setup_ffmpeg.md")
     print("!" * 60 + "\n")
 else:
-    print(f"\n  ✅ FFMPEG found at: {ffmpeg_path}\n")
-# ───────────────────────────────────────────────────────────────
+    print(f"\n  âœ… FFMPEG found at: {ffmpeg_path}\n")
+# â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 
-# ── Create tables ─────────────────────────────────────────────────
+# â”€â”€ Create tables â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 def ensure_legacy_schema_columns():
     """Add newer columns to older local databases without requiring manual SQL."""
     inspector = inspect(db.engine)
     existing_tables = set(inspector.get_table_names())
 
-    if "interview_questions" not in existing_tables:
-        return
-
-    interview_question_columns = {
-        column["name"] for column in inspector.get_columns("interview_questions")
-    }
-
     statements = []
-    if "suggested_keywords" not in interview_question_columns:
-        statements.append(
-            "ALTER TABLE interview_questions ADD COLUMN suggested_keywords JSON NULL"
-        )
-    if "bank_id" not in interview_question_columns:
-        statements.append(
-            "ALTER TABLE interview_questions ADD COLUMN bank_id VARCHAR(50) NULL"
-        )
+
+    if "interview_questions" in existing_tables:
+        interview_question_columns = {
+            column["name"] for column in inspector.get_columns("interview_questions")
+        }
+
+        if "suggested_keywords" not in interview_question_columns:
+            statements.append(
+                "ALTER TABLE interview_questions ADD COLUMN suggested_keywords JSON NULL"
+            )
+        if "bank_id" not in interview_question_columns:
+            statements.append(
+                "ALTER TABLE interview_questions ADD COLUMN bank_id VARCHAR(50) NULL"
+            )
+
+    if "otp_records" in existing_tables and db.engine.dialect.name == "mysql":
+        otp_columns = {
+            column["name"]: column for column in inspector.get_columns("otp_records")
+        }
+        otp_code_type = otp_columns.get("otp_code", {}).get("type")
+        if getattr(otp_code_type, "length", None) and otp_code_type.length < 64:
+            statements.append(
+                "ALTER TABLE otp_records MODIFY otp_code VARCHAR(64) NOT NULL"
+            )
 
     for statement in statements:
         db.session.execute(text(statement))
@@ -169,203 +242,89 @@ with app.app_context():
     db.create_all()
     ensure_legacy_schema_columns()
 
-# ── Import socket event handlers ─────────────────────────────────
+# â”€â”€ Import socket event handlers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 import sockets.fake_job_socket  # noqa: F401, E402
 
 
-# ══════════════════════════════════════════════════════════════════
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 #  UTILITY FUNCTIONS
-# ══════════════════════════════════════════════════════════════════
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
 def extract_years_of_experience(text):
-    """Extract years of experience from text (e.g. '3+ years' → 3)."""
+    """Extract years of experience from text (e.g. '3+ years' â†’ 3)."""
     matches = re.findall(r"(\d+)\+?\s*(years|year|yrs|yr)", text.lower())
     return max(int(m[0]) for m in matches) if matches else 0
 
 
-# ══════════════════════════════════════════════════════════════════
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 #  ATS CHECK API
-# ══════════════════════════════════════════════════════════════════
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
 @app.route("/api/ats-check", methods=["POST"])
-@jwt_required(optional=True)
 def ats_check():
-    """Full ATS analysis pipeline: parse → clean → score → feedback."""
-
-    # ── 1. Validate input ─────────────────────────────────────────
+    """Final ATS analysis pipeline. Saves history for logged-in users."""
     resume_file = request.files.get("resume")
     job_description = request.form.get("job_description")
-
-    if not resume_file:
-        return jsonify({"error": "Resume file is required"}), 400
-    if not job_description:
-        return jsonify({"error": "Job Description is required"}), 400
-
-    allowed_ext = [".pdf", ".docx", ".txt"]
-    if not any(resume_file.filename.lower().endswith(ext) for ext in allowed_ext):
-        return jsonify({"error": f"Unsupported file type. Allowed: {', '.join(allowed_ext)}"}), 400
-
     try:
-        # ── 2. Extract resume text ────────────────────────────────
-        resume_raw, metadata = extract_resume_text(resume_file)
+        result_data, status = analyze_resume_file(resume_file, job_description, mode="final")
+    except Exception as exc:
+        import traceback
+        print(f"[ATS] Final scan failed: {exc}")
+        traceback.print_exc()
+        return jsonify({
+            "message": "ATS Analyzer Error",
+            "error": f"ATS analysis failed: {str(exc)}",
+        }), 500
+    if status != 200:
+        return jsonify(result_data), status
 
-        if not metadata["extraction_success"]:
-            return jsonify({"error": f"Failed to read resume: {metadata['error']}"}), 400
-        if not resume_raw.strip():
-            return jsonify({"error": "Could not extract text. File might be image-based or empty."}), 400
+    current_user_id = get_optional_jwt_identity_safely()
+    if current_user_id:
+        try:
+            ats_entry = ATSResult(
+                user_id=int(current_user_id),
+                resume_filename=resume_file.filename if resume_file else "",
+                job_description=job_description or "",
+                ats_score=result_data.get("ats_score", 0),
+                fit_score=result_data.get("fit_score", 0),
+                recruiter_score=result_data.get("recruiter_score", 0),
+                verdict=(result_data.get("verdict") or {}).get("label", ""),
+                matched_skills=result_data.get("matched_skills", []),
+                missing_skills=result_data.get("missing_skills", []),
+                suggestions=result_data.get("suggestions", []),
+                full_result=result_data,
+            )
+            db.session.add(ats_entry)
+            db.session.commit()
+        except Exception as exc:
+            print(f"[ATS] Could not save scan history: {exc}")
+            db.session.rollback()
 
-        # ── 3. Clean text ─────────────────────────────────────────
-        resume_text = clean_text(resume_raw)
-        jd_text = clean_text(job_description)
-        resume_text_nlp = clean_text_nlp(resume_raw)
-        jd_text_nlp = clean_text_nlp(job_description)
+    return jsonify(result_data)
 
-        # ── 4. Parse sections ─────────────────────────────────────
-        sections = detect_sections(resume_raw)
-        section_score = calculate_section_score(sections)
 
-        # ── 5. Education & certifications ─────────────────────────
-        education_level, education_score = extract_education_level(
-            sections.get("education", "") + " " + resume_text
+@app.route("/api/ats/preview", methods=["POST"])
+def ats_preview():
+    """Real-time ATS analysis preview. Never saves to history."""
+    try:
+        result_data, status = analyze_resume_file(
+            request.files.get("resume"),
+            request.form.get("job_description"),
+            mode="preview",
         )
-        certifications = extract_certifications(
-            sections.get("certifications", "") + " " + resume_text
-        )
-        project_count = count_projects(
-            sections.get("projects", "") + " " + resume_text
-        )
-
-        # ── 6. Skill extraction (category-aware) ─────────────────
-        jd_skills, jd_skills_by_cat = extract_jd_keywords(jd_text)
-        resume_skills = extract_skills(resume_text)
-        resume_skills_by_cat = extract_skills_by_category(resume_text)
-
-        matched_skills = sorted(set(jd_skills) & set(resume_skills))
-        missing_skills = sorted(set(jd_skills) - set(resume_skills))
-
-        cat_score, category_details = calculate_category_skill_score(
-            jd_skills_by_cat, resume_skills_by_cat
-        )
-
-        # ── 7. Similarity & ATS score ─────────────────────────────
-        similarity = calculate_similarity(resume_text, jd_text)
-        ats_score, score_breakdown = calculate_ats_score(
-            jd_skills, resume_skills, similarity,
-            jd_skills_by_cat=jd_skills_by_cat,
-            resume_skills_by_cat=resume_skills_by_cat,
-            section_score=section_score,
-            resume_text=resume_text,
-            jd_text=jd_text,
-            sections=sections
-        )
-        
-        # ── 7.5 Skill Gap Intelligence ────────────────────────────
-        priority_gaps = analyze_skill_gaps(jd_skills, resume_skills, jd_text)
-
-        # ── 8. Role level & experience ────────────────────────────
-        role_level = detect_role_level(jd_text)
-        resume_years = extract_years_of_experience(resume_text)
-        jd_years_required = extract_years_of_experience(jd_text)
-
-        if jd_years_required == 0:
-            if "fresher" in jd_text or "0 year" in jd_text:
-                jd_years_required = 0
-            else:
-                jd_years_required = 2
-
-        if resume_years == 0 and role_level in ["fresher", "intern"]:
-            resume_years = 1
-
-        # ── 9. Fit score ──────────────────────────────────────────
-        fit_score = calculate_fit_score(
-            ats_score, resume_years, jd_years_required,
-            education_score=education_score,
-            certification_count=len(certifications),
-            role_level=role_level
-        )
-
-        # ── 10. Recruiter evaluation ──────────────────────────────
-        penalties, bonuses = evaluate_recruiter_adjustments(
-            resume_text, role_level, resume_skills_by_cat
-        )
-        recruiter_score = calculate_recruiter_score(
-            fit_score, penalties=penalties, bonuses=bonuses
-        )
-
-        # ── 11. Verdict & feedback ────────────────────────────────
-        verdict = generate_verdict(
-            ats_score, fit_score, recruiter_score,
-            resume_years, jd_years_required,
-            score_breakdown, priority_gaps
-        )
-        suggestions = generate_feedback(
-            ats_score, fit_score, recruiter_score,
-            priority_gaps, score_breakdown,
-            category_details, section_score,
-            education_level, len(certifications),
-            resume_years, jd_years_required,
-            role_level, penalties, bonuses
-        )
-
-        # ── 12. Build response ────────────────────────────────────
-        result_data = {
-            "ats_score":            round(ats_score, 2),
-            "fit_score":            round(fit_score, 2),
-            "recruiter_score":      round(recruiter_score, 2),
-            "jd_match_percentage":  round(similarity, 2),
-            "verdict":              verdict,
-            "matched_skills":       matched_skills,
-            "missing_skills":       missing_skills,
-            "category_breakdown":   category_details,
-            "category_skill_score": cat_score,
-            "score_breakdown":      score_breakdown,
-            "priority_gaps":        priority_gaps,
-            "role_level":           role_level,
-            "resume_years":         resume_years,
-            "jd_years_required":    jd_years_required,
-            "education_level":      education_level,
-            "education_score":      education_score,
-            "certifications":       certifications,
-            "section_score":        section_score,
-            "project_count":        project_count,
-            "penalties":            penalties,
-            "bonuses":              bonuses,
-            "suggestions":          suggestions,
-            "resume_metadata":      metadata,
-        }
-
-        # ── 13. Save to DB (logged-in users only) ─────────────────
-        current_user_id = get_jwt_identity()
-        if current_user_id:
-            try:
-                ats_entry = ATSResult(
-                    user_id=int(current_user_id),
-                    resume_filename=resume_file.filename,
-                    job_description=job_description,
-                    ats_score=round(ats_score, 2),
-                    fit_score=round(fit_score, 2),
-                    recruiter_score=round(recruiter_score, 2),
-                    verdict=verdict.get("label", "") if isinstance(verdict, dict) else str(verdict),
-                    matched_skills=matched_skills,
-                    missing_skills=missing_skills,
-                    suggestions=suggestions,
-                    full_result=result_data,
-                )
-                db.session.add(ats_entry)
-                db.session.commit()
-            except Exception:
-                db.session.rollback()
-
-        return jsonify(result_data)
-
-    except Exception as e:
-        return jsonify({"error": f"Analysis failed: {str(e)}"}), 500
+    except Exception as exc:
+        import traceback
+        print(f"[ATS] Preview scan failed: {exc}")
+        traceback.print_exc()
+        return jsonify({
+            "message": "ATS Analyzer Error",
+            "error": f"ATS preview failed: {str(exc)}",
+        }), 500
+    return jsonify(result_data), status
 
 
-
-# ══════════════════════════════════════════════════════════════════
 #  ATS HISTORY
-# ══════════════════════════════════════════════════════════════════
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
 @app.route("/api/ats/history", methods=["GET"])
 @jwt_required()
@@ -390,21 +349,37 @@ def ats_history():
         return jsonify({"error": str(e)}), 500
 
 
-# ══════════════════════════════════════════════════════════════════
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 #  HEALTH CHECK
-# ══════════════════════════════════════════════════════════════════
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
 @app.route("/api/health", methods=["GET"])
+@limiter.exempt
 def health():
     return jsonify({"status": "ok", "service": "HireIQ ATS", "socketio": True})
 
 
-# ══════════════════════════════════════════════════════════════════
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 #  SOCKET.IO EVENT HANDLERS
-# ══════════════════════════════════════════════════════════════════
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+@app.post("/api/socket-ticket")
+@jwt_required()
+def socket_ticket():
+    signer = URLSafeTimedSerializer(app.config["JWT_SECRET_KEY"], salt="hireiq-socket")
+    return jsonify(ticket=signer.dumps(get_jwt_identity()))
+
 
 @socketio.on("connect")
-def handle_connect():
+def handle_connect(auth=None):
+    if Config.PRODUCTION:
+        if not isinstance(auth, dict) or not isinstance(auth.get("ticket"), str):
+            return False
+        signer = URLSafeTimedSerializer(app.config["JWT_SECRET_KEY"], salt="hireiq-socket")
+        try:
+            session["socket_uid"] = int(signer.loads(auth["ticket"], max_age=60))
+        except (BadData, ValueError, TypeError):
+            return False
     print("[Socket.IO] Client connected")
     emit("connected", {"status": "connected", "message": "Welcome to HireIQ Mock Interview"})
 
@@ -416,9 +391,18 @@ def handle_disconnect():
 
 @socketio.on("send_frame")
 def handle_frame(data):
-    """Analyze webcam frame → return emotion, confidence, eye contact, posture."""
+    """Analyze webcam frame â†’ return emotion, confidence, eye contact, posture."""
     session_id = data.get("session_id")
     frame_base64 = data.get("frame_base64", "")
+
+    if Config.PRODUCTION:
+        from models import MockInterview
+        if not str(session_id).isdigit():
+            return
+        if session.get("interview_id") != session_id:
+            if not MockInterview.query.filter_by(id=session_id, user_id=session["socket_uid"]).first():
+                return
+            session["interview_id"] = session_id
 
     if not frame_base64:
         emit("emotion_result", {
@@ -516,9 +500,14 @@ def handle_echo(data):
     emit("echo_response", {"received": data, "status": "ok"})
 
 
-# ══════════════════════════════════════════════════════════════════
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 #  RUN SERVER
-# ══════════════════════════════════════════════════════════════════
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+if Config.SERVE_FRONTEND:
+    from frontend import register_frontend
+    register_frontend(app, limiter)
+
 
 if __name__ == "__main__":
-    socketio.run(app, debug=True, host="0.0.0.0", port=5000, use_reloader=False)
+    socketio.run(app, debug=not Config.PRODUCTION, host="0.0.0.0", port=int(os.getenv("PORT", "5000")), use_reloader=False)

@@ -13,6 +13,15 @@ import artBg from "../assets/images/auth-art.png";
 import "./AuthPage.css";
 
 const hasGoogleClientId = Boolean(import.meta.env.VITE_GOOGLE_CLIENT_ID);
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const usernamePattern = /^[a-zA-Z0-9_]{3,}$/;
+const passwordRules = [
+    { test: (value) => value.length >= 8, message: "Password must be at least 8 characters." },
+    { test: (value) => /[A-Z]/.test(value), message: "Password must contain an uppercase letter." },
+    { test: (value) => /[a-z]/.test(value), message: "Password must contain a lowercase letter." },
+    { test: (value) => /\d/.test(value), message: "Password must contain a digit." },
+    { test: (value) => /[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(value), message: "Password must contain a special character." },
+];
 
 export default function AuthPage() {
     const navigate = useNavigate();
@@ -98,7 +107,10 @@ export default function AuthPage() {
     }, [otpCooldown]);
 
     const handleChange = (e) => {
-        const { name, value } = e.target;
+        const { name } = e.target;
+        let { value } = e.target;
+        if (name === "otp_code") value = value.replace(/\D/g, "").slice(0, 6);
+        if (name === "email") value = value.trimStart();
         setFormData(prev => ({ ...prev, [name]: value }));
         setErrorMsg("");
         setOtpErrorMsg("");
@@ -147,11 +159,21 @@ export default function AuthPage() {
         if (!formData.username.trim()) {
             return "Username is required.";
         }
+        if (!usernamePattern.test(formData.username.trim())) {
+            return "Username must be at least 3 characters and use only letters, numbers, and underscores.";
+        }
         if (!formData.email.trim()) {
             return "Email is required.";
         }
+        if (!emailPattern.test(formData.email.trim())) {
+            return "Enter a valid email address.";
+        }
         if (!formData.password) {
             return "Password is required.";
+        }
+        const failedRule = passwordRules.find((rule) => !rule.test(formData.password));
+        if (failedRule) {
+            return failedRule.message;
         }
         if (formData.password !== formData.confirmPassword) {
             return "Passwords do not match.";
@@ -221,20 +243,21 @@ export default function AuthPage() {
         setOtpStatusMsg("");
 
         try {
-            await api.post("/api/auth/register", {
+            const res = await api.post("/api/auth/register", {
                 ...formData,
                 email: formData.email.trim().toLowerCase(),
                 otp_code: formData.otp_code.trim(),
             });
 
-            setSuccessMsg("Registration successful! Sign in now.");
+            login({ user: res.data.user });
+            setSuccessMsg("Account created successfully. Redirecting...");
             setAcceptedPrivacyPolicy(false);
             resetSignupFlow();
             setFormData({
                 first_name: "", last_name: "", username: "", email: "", mobile: "",
                 password: "", confirmPassword: "", otp_code: ""
             });
-            setIsLogin(true);
+            navigate("/dashboard");
         } catch (err) {
             setOtpErrorMsg(err.response?.data?.message || "Verification failed.");
         } finally {
@@ -401,7 +424,7 @@ export default function AuthPage() {
 
                             <div className="modern-divider">or seamlessly</div>
 
-                            <button type="submit" className="btn-primary-modern" disabled={isSubmitting}>
+                            <button type="submit" className="btn-primary-modern" disabled={isSubmitting || isRequestingOtp}>
                                 {isSubmitting || isRequestingOtp
                                     ? "Processing..."
                                     : (isLogin ? "Login" : "Send Verification Code")}
@@ -446,6 +469,9 @@ export default function AuthPage() {
                                 value={formData.otp_code}
                                 onChange={handleChange}
                                 maxLength={6}
+                                inputMode="numeric"
+                                autoComplete="one-time-code"
+                                pattern="[0-9]{6}"
                             />
                         </div>
 

@@ -1,7 +1,9 @@
 // services/api.js — Centralized API service with security features
 import axios from 'axios';
 
-export const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+// Production serves the API on the page origin.
+export const API_BASE = import.meta.env.PROD ? '' : (import.meta.env.VITE_API_URL || 'http://localhost:5000');
+export const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || API_BASE || window.location.origin;
 
 const api = axios.create({
     baseURL: API_BASE,
@@ -71,5 +73,13 @@ api.interceptors.response.use(
         return Promise.reject(error);
     }
 );
+
+// Authenticate every socket connection and reconnect with a short-lived ticket.
+export function socketAuth(done) {
+    if (!import.meta.env.PROD) return done({});
+    api.post('/api/socket-ticket')
+        .then(({ data }) => done({ ticket: data.ticket }))
+        .catch(() => done({}));
+}
 
 export default api;

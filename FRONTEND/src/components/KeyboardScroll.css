@@ -4,11 +4,12 @@
 
 .ks {
     position: relative;
-    height: 300vh; /* Reduced height to keep scroll faster and cleaner */
+    height: 360vh;
     margin: 0;
     padding: 0;
     background: #e8e4ed;
-    contain: layout style;
+    contain: layout style paint;
+    isolation: isolate;
 }
 
 .ks__pin {
@@ -19,20 +20,22 @@
     overflow: hidden;
     background: #e8e4ed;
     contain: layout style paint;
+    transform: translateZ(0);
 }
 
 /* Canvas — GPU accelerated, full bleed */
 .ks__cv {
     position: absolute;
-    top: 50%;
-    left: 50%;
+    inset: 0;
     width: 100%;
     height: 100%;
     display: block;
     z-index: 1;
-    transition: opacity 0.5s ease;
     contain: strict;
-    transform: translate(-50%, -50%) translateZ(0); /* Center absolutely and enable GPU layer */
+    backface-visibility: hidden;
+    transform: translateZ(0);
+    will-change: transform;
+    image-rendering: auto;
 }
 
 
@@ -50,11 +53,10 @@
     border-radius: 100px;
     font: 500 0.7rem/1 'Inter', system-ui, sans-serif;
     color: rgba(26, 26, 46, 0.45);
-    background: rgba(255, 255, 255, 0.6);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
+    background: rgba(255, 255, 255, 0.88);
     cursor: pointer;
-    transition: all 0.3s ease;
+    transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+    transform: translateZ(0);
 }
 
 .ks__skip:hover {
@@ -70,7 +72,7 @@
    ══════════════════════════════ */
 @media (max-width: 768px) {
     .ks {
-        height: 250vh; /* Shorter scroll map for mobile */
+        height: 320vh;
     }
 
     .ks__skip {

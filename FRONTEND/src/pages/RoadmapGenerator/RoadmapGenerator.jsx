@@ -3,14 +3,16 @@ import {
     PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend
 } from "recharts";
 import {
-    Target, Cpu, Clock, Calendar, BookOpen, Building2,
-    CircleDollarSign, Home, Laptop, Zap, CheckCircle2,
+    Target, Cpu, Clock, Calendar, BookOpen,
+    Laptop, Zap, CheckCircle2,
     ArrowRight, Map, BarChart3, Brain, ClipboardList,
     Download, RefreshCw, AlertCircle, ExternalLink,
     ChevronDown, ChevronUp, Star, Flame, Trophy,
     Code, BarChart, Palette, GraduationCap, LinkIcon
 } from "lucide-react";
 import BackgroundDecorations from "../../components/BackgroundDecorations/BackgroundDecorations";
+import Scene3D from "../../components/Scene3D/Scene3D";
+import { useTheme } from "../../context/ThemeContext";
 import "./RoadmapGenerator.css";
 import Navbar from "../../components/Navbar/Navbar";
 import Footer from "../../components/Footer/Footer";
@@ -18,17 +20,16 @@ import GlassDropdown from "../../components/GlassDropdown/GlassDropdown";
 import api from "../../services/api";
 
 const EXPERIENCE_LEVELS = ["Beginner", "Intermediate", "Advanced"];
-const TIMELINES = ["3 months", "6 months", "9 months", "12 months"];
 const LEARNING_STYLES = ["Project-Based", "Theoretical", "Blended"];
-const WORK_TYPES = ["Remote", "Hybrid", "On-site"];
 
 const PRESET_ROLES = [
-    { title: "Full Stack Developer", icon: <Code size={16} />, stack: "MERN" },
-    { title: "Data Scientist", icon: <BarChart size={16} />, stack: "Python, SQL" },
-    { title: "UI/UX Designer", icon: <Palette size={16} />, stack: "Figma" },
+    { title: "Full Stack Developer", icon: <Code size={16} /> },
+    { title: "Data Scientist", icon: <BarChart size={16} /> },
+    { title: "UI/UX Designer", icon: <Palette size={16} /> },
 ];
 
 export default function RoadmapGenerator() {
+    const { isLightMode } = useTheme();
     const [loading, setLoading] = useState(false);
     const [generated, setGenerated] = useState(false);
     const [error, setError] = useState(null);
@@ -43,11 +44,7 @@ export default function RoadmapGenerator() {
         experience_level: "Beginner",
         timeline: 6, // changed to number for range slider
         weekly_hours: 10,
-        learning_style: "Project-Based",
-        target_industry: "Product Companies",
-        expected_salary: "10-20 LPA",
-        work_type: "Remote",
-        tech_stack: ""
+        learning_style: "Project-Based"
     });
 
     const handleInputChange = (e) => {
@@ -58,8 +55,7 @@ export default function RoadmapGenerator() {
     const applyPreset = (role) => {
         setFormData(prev => ({
             ...prev,
-            target_role: role.title,
-            tech_stack: role.stack
+            target_role: role.title
         }));
     };
 
@@ -81,6 +77,10 @@ export default function RoadmapGenerator() {
         try {
             const response = await api.post("/api/roadmap/generate", {
                 ...formData,
+                target_industry: "Product Companies",
+                expected_salary: "10-20 LPA",
+                work_type: "Remote",
+                tech_stack: "",
                 current_skills: formData.current_skills.split(",").map(s => s.trim())
             });
 
@@ -142,12 +142,14 @@ export default function RoadmapGenerator() {
             <Navbar />
             <div className="roadmap-page">
                 {/* Background 3D/Animated Elements */}
-                <BackgroundDecorations />
+                {isLightMode ? <Scene3D /> : <BackgroundDecorations />}
 
                 <div className="roadmap-container large">
                     {/* Header */}
                     {!generated && (
                         <div className="roadmap-header centered">
+                            <div className="roadmap-hero-orbit orbit-left"></div>
+                            <div className="roadmap-hero-orbit orbit-right"></div>
                             <div className="header-badges">
                                 <span className="header-badge pink"><Brain size={14} /> AI career advisor</span>
                                 <span className="header-badge purple"><Map size={14} /> precision roadmaps</span>
@@ -158,12 +160,45 @@ export default function RoadmapGenerator() {
                             <p className="roadmap-subtitle">
                                 Our AI calculates your skill gap and builds a high-precision roadmap to your dream role.
                             </p>
+                            <div className="roadmap-hero-metrics" aria-label="Roadmap highlights">
+                                <div>
+                                    <span className="metric-glow"></span>
+                                    <strong>4</strong>
+                                    <span>strategy views</span>
+                                </div>
+                                <div>
+                                    <span className="metric-glow"></span>
+                                    <strong>12 mo</strong>
+                                    <span>adaptive timeline</span>
+                                </div>
+                                <div>
+                                    <span className="metric-glow"></span>
+                                    <strong>AI</strong>
+                                    <span>skill gap engine</span>
+                                </div>
+                            </div>
                         </div>
                     )}
 
                     {!generated ? (
                         /* Advanced Input Form */
                         <div className="advisor-form-card">
+                            <div className="roadmap-form-intro">
+                                <div className="roadmap-form-icon">
+                                    <Brain size={30} />
+                                </div>
+                                <span className="roadmap-form-kicker">AI roadmap builder</span>
+                                <h2>Design a path that fits your next role.</h2>
+                                <p>
+                                    Add your current skills, target timeline, and preferences. The generator turns it into a focused career plan.
+                                </p>
+                                <div className="roadmap-form-points">
+                                    <span><CheckCircle2 size={15} /> Skill gap analysis</span>
+                                    <span><Clock size={15} /> Weekly learning plan</span>
+                                    <span><Laptop size={15} /> Portfolio projects</span>
+                                </div>
+                            </div>
+
                             <div className="form-section">
                                 <h3 className="form-section-title"><Target size={18} /> Career Goal</h3>
                                 <div className="form-grid">
@@ -275,52 +310,6 @@ export default function RoadmapGenerator() {
                                             onChange={handleInputChange}
                                         />
                                     </div>
-                                    <div className="form-group">
-                                        <label>Preferred Stack</label>
-                                        <input
-                                            type="text"
-                                            name="tech_stack"
-                                            placeholder="e.g. MERN, Java"
-                                            value={formData.tech_stack}
-                                            onChange={handleInputChange}
-                                        />
-                                    </div>
-                                    <div className="form-group">
-                                        <label>Industry</label>
-                                        <input
-                                            type="text"
-                                            name="target_industry"
-                                            placeholder="e.g. Fintech, SaaS"
-                                            value={formData.target_industry}
-                                            onChange={handleInputChange}
-                                        />
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div className="form-section">
-                                <h3 className="form-section-title"><CircleDollarSign size={18} /> Market Preference</h3>
-                                <div className="form-grid">
-                                    <div className="form-group">
-                                        <label>Expected Salary</label>
-                                        <input
-                                            type="text"
-                                            name="expected_salary"
-                                            placeholder="e.g. 10-20 LPA"
-                                            value={formData.expected_salary}
-                                            onChange={handleInputChange}
-                                        />
-                                    </div>
-                                    <div className="form-group custom-select-group">
-                                        <label>Work Type</label>
-                                        <GlassDropdown
-                                            icon={Building2}
-                                            options={WORK_TYPES}
-                                            value={formData.work_type}
-                                            name="work_type"
-                                            onChange={handleInputChange}
-                                        />
-                                    </div>
                                 </div>
                             </div>
 
@@ -340,6 +329,11 @@ export default function RoadmapGenerator() {
                                     <div>
                                         <h2>{formData.target_role}</h2>
                                         <p>Personalized AI Strategy</p>
+                                        <div className="result-meta-row">
+                                            <span><Clock size={13} /> {formData.timeline} months</span>
+                                            <span><Calendar size={13} /> {formData.weekly_hours}h/week</span>
+                                            <span><GraduationCap size={13} /> {formData.learning_style}</span>
+                                        </div>
                                     </div>
                                 </div>
                                 <div className="top-bar-actions">
@@ -356,7 +350,7 @@ export default function RoadmapGenerator() {
 
                             {/* Score Cards Grid */}
                             <div className="scores-grid">
-                                <div className="score-card">
+                                <div className="score-card score-card-confidence">
                                     <div className="score-header">
                                         <Brain size={18} className="icon-blue" />
                                         <span>AI Confidence</span>
@@ -366,15 +360,15 @@ export default function RoadmapGenerator() {
                                         <div className="score-bar-fill blue" style={{ width: `${roadmapData.confidence_score}%` }}></div>
                                     </div>
                                 </div>
-                                <div className="score-card">
+                                <div className="score-card score-card-demand">
                                     <div className="score-header">
                                         <Flame size={18} className="icon-orange" />
                                         <span>Market Demand</span>
                                     </div>
                                     <div className="score-value">{roadmapData.market_demand}</div>
-                                    <p className="score-desc">Trending in {formData.target_industry}</p>
+                                    <p className="score-desc">Based on current hiring demand</p>
                                 </div>
-                                <div className="score-card">
+                                <div className="score-card score-card-salary">
                                     <div className="score-header">
                                         <Trophy size={18} className="icon-purple" />
                                         <span>Estimated Salary</span>
@@ -382,7 +376,7 @@ export default function RoadmapGenerator() {
                                     <div className="score-value">{roadmapData.estimated_salary_range}</div>
                                     <p className="score-desc">Based on market data</p>
                                 </div>
-                                <div className="score-card">
+                                <div className="score-card score-card-difficulty">
                                     <div className="score-header">
                                         <BarChart3 size={18} className="icon-green" />
                                         <span>Difficulty</span>
@@ -421,6 +415,7 @@ export default function RoadmapGenerator() {
                                                 <div className="phase-card-modern" key={pIdx}>
                                                     <div className="phase-header-modern" onClick={() => setExpandedPhase(expandedPhase === pIdx ? null : pIdx)}>
                                                         <div className="phase-info">
+                                                            <span className="phase-index">0{pIdx + 1}</span>
                                                             <div className="phase-icon-circle" style={{ backgroundColor: phase.color + "20", color: phase.color }}>
                                                                 {phase.icon || <Map size={20} />}
                                                             </div>

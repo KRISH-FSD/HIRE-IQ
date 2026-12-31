@@ -302,6 +302,7 @@ const MockInterviewSetup = () => {
                 </AnimatePresence>
 
                 <section className="mi-setup-section" id="setup">
+                    <div className="mi-setup-intro">
 
                     {/* ── HEADER ── */}
                     <motion.div className="mi-section-header mi-setup-hero-anim" {...fadeUp(0)}>
@@ -310,7 +311,7 @@ const MockInterviewSetup = () => {
                     </motion.div>
 
                     {/* ── MODE RAIL ── */}
-                    <motion.div {...fadeUp(0.05)}>
+                    <motion.div className="mi-mode-rail-shell" {...fadeUp(0.05)}>
                         <div className="mi-mode-rail-wrapper">
                             <div className="mi-mode-rail">
                                 {INTERVIEW_MODES.map(mode => (
@@ -334,6 +335,7 @@ const MockInterviewSetup = () => {
                             </div>
                         </div>
                     </motion.div>
+                    </div>
 
                     {/* ═══════════════════════════════════════════
                         2-COLUMN BENTO GRID

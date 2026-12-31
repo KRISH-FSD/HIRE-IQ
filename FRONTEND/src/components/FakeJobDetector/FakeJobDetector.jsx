@@ -17,12 +17,11 @@ import {
 } from "lucide-react";
 import { useTheme } from "../../context/ThemeContext";
 import { useAuth } from "../../context/AuthContext";
-import api from "../../services/api";
+import api, { SOCKET_URL, socketAuth } from "../../services/api";
 import BackgroundDecorations from "../../components/BackgroundDecorations/BackgroundDecorations";
 import Scene3D from "../../components/Scene3D/Scene3D";
 import "./FakeJobDetector.css";
 
-const API = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
 const STAGES = [
     { id: "parsing", label: "Parsing Job Content", icon: <Search size={16} /> },
@@ -68,7 +67,8 @@ export default function FakeJobDetector() {
     /* ── SocketIO connection ─────────────────────────── */
     const connect = useCallback((sid) => {
         if (sockRef.current) sockRef.current.disconnect();
-        const s = io(API, {
+        const s = io(SOCKET_URL, {
+            auth: socketAuth,
             withCredentials: true,
             transports: ["websocket", "polling"],
             reconnection: true,
@@ -179,7 +179,8 @@ export default function FakeJobDetector() {
 
     return (
         <div className="fjd-page">
-            {isLightMode ? <Scene3D /> : <BackgroundDecorations />}
+            <Scene3D />
+            {!isLightMode && <BackgroundDecorations />}
             {/* ══════ HERO ══════ */}
             {!isAnalyzing && !result && (
                 <motion.div className="fjd-hero"

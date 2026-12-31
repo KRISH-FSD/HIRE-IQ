@@ -23,11 +23,7 @@ REQUIRED_KEYS = ("relevance", "depth", "communication", "feedback", "tips", "hin
 
 
 def _mask_key(api_key: str | None) -> str:
-    if not api_key:
-        return "missing"
-    if len(api_key) <= 12:
-        return f"{api_key[:4]}..."
-    return f"{api_key[:8]}...{api_key[-4:]}"
+    return "[configured]" if api_key else "[unset]"
 
 
 def _build_api_key_pool() -> list[str]:
@@ -82,7 +78,7 @@ class GeminiService:
             print("[GeminiService] WARNING: No Gemini API key found in BACKEND/.env.")
 
     @staticmethod
-    def _execute_request(url, payload):
+    def _execute_request(url, payload, api_key):
         """
         BUG-08 FIX: Removed @retry decorator — it caused Tenacity to endlessly
         retry the SAME 429-failed model before the outer model-loop could move on.
@@ -90,7 +86,7 @@ class GeminiService:
         """
         response = requests.post(
             url,
-            headers={"Content-Type": "application/json"},
+            headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
             json=payload,
             timeout=45,
         )
@@ -105,7 +101,7 @@ class GeminiService:
         """
         url = (
             f"https://generativelanguage.googleapis.com/{version}"
-            f"/models/{model}:generateContent?key={api_key}"
+            f"/models/{model}:generateContent"
         )
         gen_cfg = {
             "temperature": 0.15,
@@ -121,7 +117,7 @@ class GeminiService:
         # One lightweight retry for transient network errors only
         for attempt in range(2):
             try:
-                response = self._execute_request(url, payload)
+                response = self._execute_request(url, payload, api_key)
 
                 # 429 → surface immediately so callers can break the model loop
                 if response.status_code == 429:

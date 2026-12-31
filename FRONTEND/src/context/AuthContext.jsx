@@ -29,7 +29,11 @@ export const AuthProvider = ({ children }) => {
         checkSession();
 
         // Listen for global logout events (from API service)
-        const handleLogout = () => logout();
+        const handleLogout = () => {
+            localStorage.removeItem("hireiq_user");
+            setUser(null);
+            setIsAuthenticated(false);
+        };
         window.addEventListener('auth:logout', handleLogout);
         return () => window.removeEventListener('auth:logout', handleLogout);
     }, []);

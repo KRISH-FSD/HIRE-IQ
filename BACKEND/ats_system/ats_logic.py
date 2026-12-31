@@ -58,11 +58,8 @@ def extract_jd_keywords(jd_text):
 
 def _skill_in_text(skill, text):
     """Check if a skill exists in text with word boundary awareness."""
-    # Short skills (≤4 chars) need strict word-boundary matching to avoid
-    # false positives (e.g. "go" in "algorithm", "git" in "digital")
-    if len(skill) <= 4:
-        return bool(re.search(r'\b' + re.escape(skill) + r'\b', text))
-    return skill in text
+    escaped = re.escape(skill.lower())
+    return bool(re.search(r'(?<![a-z0-9])' + escaped + r'(?![a-z0-9])', text))
 
 
 # ══════════════════════════════════════════════════════════════════

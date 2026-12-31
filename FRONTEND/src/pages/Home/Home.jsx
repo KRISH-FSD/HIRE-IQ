@@ -3,7 +3,7 @@ import { useEffect, useState, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
   ArrowRight, Target, FileText, BarChart3, 
-  Map, Bot, Rocket, Sparkles, MousePointer2 
+  Map, Bot, Rocket
 } from "lucide-react";
 import Navbar from "../../components/Navbar/Navbar";
 import Footer from "../../components/Footer/Footer";
@@ -22,6 +22,7 @@ import zohoLogo from "../../assets/images/companies/zoho.png";
 
 /* ── Rotating tagline ── */
 const TAGLINES = ["Powered by AI", "Driven by Intelligence", "Optimized for You"];
+const MotionTag = motion.span;
 
 /* ── Data ── */
 const LOGOS = [
@@ -124,7 +125,7 @@ const Home = () => {
               Your Career,<br />
               <span className="hq-hero__heading-rotating">
                 <AnimatePresence mode="popLayout">
-                  <motion.span
+                  <MotionTag
                     key={taglineIdx}
                     className="hq-hero__tag"
                     initial={{ y: 24, opacity: 0, filter: "blur(8px)" }}
@@ -138,7 +139,7 @@ const Home = () => {
                     }}
                   >
                     {TAGLINES[taglineIdx]}
-                  </motion.span>
+                  </MotionTag>
                 </AnimatePresence>
               </span>
             </h1>
@@ -164,24 +165,6 @@ const Home = () => {
               </Link>
             </div>
 
-          </div>
-
-          {/* Right column — scroll hint visual */}
-          <div className="hq-hero__right">
-            <div className="hq-hero__visual">
-              <div className="hq-hero__visual-glow" />
-              <div className="hq-hero__visual-card">
-                <div className="hq-hero__visual-icon"><Sparkles size={40} color="#7c3aed" /></div>
-                <h3>Meet Your AI Interviewer</h3>
-                <p>Scroll down to see the magic</p>
-                <div className="hq-hero__visual-scroll-hint">
-                  <div className="hq-hero__scroll-mouse">
-                    <MousePointer2 size={16} color="#7c3aed" />
-                  </div>
-                  <span>Scroll</span>
-                </div>
-              </div>
-            </div>
           </div>
         </div>
       </section>

@@ -1,15 +1,31 @@
 # ats_system/text_utils.py — Text cleaning & normalization
 
 import re
-import spacy
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import cosine_similarity
-import numpy as np
+
+try:
+    import spacy
+except Exception:
+    spacy = None
+
+try:
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.metrics.pairwise import cosine_similarity
+except Exception:
+    TfidfVectorizer = None
+    cosine_similarity = None
+
+try:
+    import numpy as np
+except Exception:
+    np = None
+
+_semantic_model = None
+_semantic_model_failed = False
 
 # Load spaCy model
 try:
-    nlp = spacy.load("en_core_web_sm")
-except OSError:
+    nlp = spacy.load("en_core_web_sm") if spacy else None
+except Exception:
     nlp = None
 
 
@@ -70,6 +86,9 @@ def extract_key_phrases(text):
 SKILL_ALIASES = {
     "reactjs":              "react",
     "react.js":             "react",
+    "html5":                "html",
+    "css3":                 "css",
+    "tailwind":             "tailwind css",
     "vuejs":                "vue",
     "vue.js":               "vue",
     "expressjs":            "express",
@@ -77,6 +96,10 @@ SKILL_ALIASES = {
     "nextjs":               "next.js",
     "nodejs":               "node.js",
     "node":                 "node.js",
+    "restful":              "rest api",
+    "apis":                 "api",
+    "full-stack":           "full stack",
+    "mern stack":           "mern",
     "golang":               "go",
     "k8s":                  "kubernetes",
     "postgres":             "postgresql",
@@ -101,18 +124,47 @@ SKILL_ALIASES = {
 
 
 def get_semantic_similarity(text1, text2):
-    """Calculate semantic similarity between two texts using TF-IDF for instant performance."""
+    """Calculate semantic similarity with a local embedding model, falling back to TF-IDF."""
     if not text1 or not text2:
         return 0.0
+
+    global _semantic_model, _semantic_model_failed
+
+    if not _semantic_model_failed:
+        try:
+            if _semantic_model is None:
+                from sentence_transformers import SentenceTransformer
+                _semantic_model = SentenceTransformer("all-MiniLM-L6-v2", local_files_only=True)
+            embeddings = _semantic_model.encode([text1, text2], normalize_embeddings=True)
+            if np is not None:
+                similarity = float(np.dot(embeddings[0], embeddings[1]))
+            else:
+                similarity = sum(float(a) * float(b) for a, b in zip(embeddings[0], embeddings[1]))
+            return round(max(0.0, min(similarity * 100, 100.0)), 2)
+        except Exception as e:
+            _semantic_model_failed = True
+            print(f"Sentence-transformer unavailable, falling back to TF-IDF: {e}")
     
     try:
-        vectorizer = TfidfVectorizer(stop_words='english')
-        vectors = vectorizer.fit_transform([text1, text2])
-        similarity = cosine_similarity(vectors[0:1], vectors[1:2])[0][0]
+        if TfidfVectorizer is not None and cosine_similarity is not None:
+            vectorizer = TfidfVectorizer(stop_words='english', ngram_range=(1, 2))
+            vectors = vectorizer.fit_transform([text1, text2])
+            similarity = cosine_similarity(vectors[0:1], vectors[1:2])[0][0]
+        else:
+            similarity = _token_overlap_similarity(text1, text2)
         return round(similarity * 100, 2)
     except Exception as e:
         print(f"Error computing TF-IDF similarity: {e}")
         return 0.0
+
+
+def _token_overlap_similarity(text1, text2):
+    """Pure-Python fallback used when sklearn/numpy are unavailable."""
+    tokens1 = set(re.findall(r"[a-z0-9.+#/-]+", clean_text(text1)))
+    tokens2 = set(re.findall(r"[a-z0-9.+#/-]+", clean_text(text2)))
+    if not tokens1 or not tokens2:
+        return 0.0
+    return len(tokens1 & tokens2) / len(tokens1 | tokens2)
 
 
 

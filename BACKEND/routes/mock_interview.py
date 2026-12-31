@@ -886,6 +886,8 @@ def submit_answer():
     transcript_unclear = transcript_word_count < 3 and meaningful_audio and not too_short_answer
     eval_source = "fallback"
     eval_reason = "Gemini scoring has not run yet."
+    eval_confidence = "low"
+    semantic_similarity = None
     matched_question_text = question.question_text
     matched_question_bank_id = question.bank_id
 
@@ -945,6 +947,8 @@ OUTPUT REQUIREMENTS:
 
         eval_source = ai_analysis.pop("_evaluation_source", None)
         eval_reason = ai_analysis.pop("_evaluation_reason", None)
+        eval_confidence = ai_analysis.pop("_confidence", eval_confidence)
+        semantic_similarity = ai_analysis.pop("_semantic_similarity", None)
         interview_mode = (session.improvement_roadmap or {}).get("interview_mode", "domain")
 
         if eval_source == "fallback" and interview_mode == "domain":
@@ -959,18 +963,23 @@ OUTPUT REQUIREMENTS:
                 ai_analysis = dataset_analysis
                 eval_source = ai_analysis.pop("_evaluation_source", "domain_dataset")
                 eval_reason = ai_analysis.pop("_evaluation_reason", eval_reason)
+                eval_confidence = ai_analysis.pop("_confidence", eval_confidence)
+                semantic_similarity = ai_analysis.pop("_semantic_similarity", semantic_similarity)
 
         matched_question_text = ai_analysis.pop("_matched_question_text", question.question_text)
         matched_question_bank_id = ai_analysis.pop("_matched_question_bank_id", question.bank_id)
         if not eval_reason:
             if eval_source == "gemini":
                 eval_reason = "Gemini scoring succeeded."
+                eval_confidence = eval_confidence or "high"
             elif eval_source == "domain_dataset":
                 eval_reason = "Gemini was unavailable, so local fallback scoring evaluated the answer against the answer-backed dataset."
             elif eval_source == "invalid":
                 eval_reason = "The spoken answer was invalid or insufficient for normal scoring."
             else:
                 eval_reason = "Gemini scoring was unavailable, so fallback scoring was used."
+        if transcript_unclear:
+            eval_confidence = "low"
 
         # Extract scores (use `is None` so a legitimate 0 is kept)
         _def_rel = 0 if no_audio else 70
@@ -1231,6 +1240,8 @@ OUTPUT REQUIREMENTS:
             "evaluation_source":    eval_source or "fallback",
             "evaluation_label":     _evaluation_label(eval_source),
             "evaluation_reason":    eval_reason,
+            "evaluation_confidence": eval_confidence,
+            "semantic_similarity": semantic_similarity,
             "evaluated_question_text": matched_question_text,
             "evaluated_question_bank_id": matched_question_bank_id,
         },

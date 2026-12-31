@@ -26,6 +26,14 @@ def on_start(data):
     if not sid:
         emit("detection_error", {"message": "No session ID"})
         return
+    from flask import current_app, session
+    if current_app.config.get("PRODUCTION"):
+        from models.scan_history import ScanHistory
+        if not isinstance(sid, str) or not ScanHistory.query.filter_by(
+            session_id=sid, user_id=session["socket_uid"]
+        ).first():
+            emit("detection_error", {"message": "Invalid scan session"})
+            return
     join_room(sid)
     _ready_sessions.add(sid)
     emit("detection_stage", {

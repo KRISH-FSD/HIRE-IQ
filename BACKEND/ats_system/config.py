@@ -13,10 +13,11 @@ SKILLS_BY_CATEGORY = {
         "objective-c", "assembly", "haskell", "elixir", "clojure",
     ],
     "web_frameworks": [
-        "react", "reactjs", "angular", "vue", "vuejs", "svelte", "nextjs",
+        "html", "css", "tailwind css", "bootstrap", "react", "reactjs", "angular", "vue", "vuejs", "svelte", "nextjs",
         "next.js", "nuxt", "gatsby", "django", "flask", "fastapi",
-        "express", "expressjs", "spring", "spring boot", "rails",
+        "node", "node.js", "express", "expressjs", "spring", "spring boot", "rails",
         "ruby on rails", "laravel", "asp.net", ".net", "dotnet",
+        "frontend", "backend", "full stack", "full-stack", "mern",
     ],
     "databases": [
         "sql", "mysql", "postgresql", "postgres", "mongodb", "redis",
@@ -43,7 +44,7 @@ SKILLS_BY_CATEGORY = {
     "tools_platforms": [
         "git", "github", "gitlab", "bitbucket", "jira", "confluence",
         "slack", "figma", "postman", "swagger", "api", "rest", "restful",
-        "graphql", "grpc", "websocket", "rabbitmq", "kafka", "celery",
+        "rest api", "apis", "graphql", "grpc", "websocket", "rabbitmq", "kafka", "celery",
         "redis", "memcached", "oauth", "jwt", "webpack", "vite",
         "npm", "yarn", "pip", "maven", "gradle",
     ],

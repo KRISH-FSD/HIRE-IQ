@@ -4,17 +4,19 @@ import './KeyboardScroll.css';
 
 const TOTAL = 37;
 const framePath = (index) =>
-    `/frames/upscaled-video_${String(index).padStart(3, '0')}.png`;
+    `/frames-jpg/upscaled-video_${String(index).padStart(3, '0')}.jpg`;
+
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
 function KeyboardScroll() {
     const boxRef = useRef(null);
     const canvasRef = useRef(null);
     const contextRef = useRef(null);
-    const bitmapsRef = useRef([]);
-    const imagesRef = useRef([]);
-    const lastFrameRef = useRef(-1);
+    const framesRef = useRef(new Array(TOTAL));
+    const lastDrawRef = useRef({ progress: -1, w: 0, h: 0 });
     const rafRef = useRef(null);
-    const sizeRef = useRef({ w: 0, h: 0 });
+    const pendingProgressRef = useRef(0);
+    const sizeRef = useRef({ w: 0, h: 0, dpr: 1 });
 
     const { scrollYProgress } = useScroll({
         target: boxRef,
@@ -22,69 +24,75 @@ function KeyboardScroll() {
     });
 
     const smoothScroll = useSpring(scrollYProgress, {
-        damping: 60,
-        stiffness: 400,
-        mass: 0.1,
-        restDelta: 0.0001,
+        damping: 42,
+        stiffness: 260,
+        mass: 0.16,
+        restDelta: 0.00001,
     });
 
-    const draw = useCallback((index) => {
+    const getContext = useCallback(() => {
         const canvas = canvasRef.current;
-        if (!canvas) return;
+        if (!canvas) return null;
 
         if (!contextRef.current) {
             contextRef.current = canvas.getContext('2d', {
                 alpha: false,
                 desynchronized: true,
             });
-        }
-
-        const ctx = contextRef.current;
-        if (!ctx) return;
-
-        const frameIndex = Math.max(0, Math.min(TOTAL - 1, Math.round(index)));
-        if (frameIndex === lastFrameRef.current) return;
-        lastFrameRef.current = frameIndex;
-
-        let source = bitmapsRef.current[frameIndex] || imagesRef.current[frameIndex];
-        if (!source || (source instanceof HTMLImageElement && (!source.complete || !source.naturalWidth))) {
-            for (let distance = 1; distance < TOTAL; distance += 1) {
-                const lower = bitmapsRef.current[frameIndex - distance] || imagesRef.current[frameIndex - distance];
-                if (lower && (lower instanceof ImageBitmap || (lower.complete && lower.naturalWidth))) {
-                    source = lower;
-                    break;
-                }
-
-                const higher = bitmapsRef.current[frameIndex + distance] || imagesRef.current[frameIndex + distance];
-                if (higher && (higher instanceof ImageBitmap || (higher.complete && higher.naturalWidth))) {
-                    source = higher;
-                    break;
-                }
+            if (contextRef.current) {
+                contextRef.current.imageSmoothingEnabled = true;
+                contextRef.current.imageSmoothingQuality = 'high';
             }
-
-            if (!source) return;
         }
 
-        const width = canvas.clientWidth;
-        const height = canvas.clientHeight;
+        return contextRef.current;
+    }, []);
 
-        if (sizeRef.current.w !== width || sizeRef.current.h !== height) {
-            const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-            canvas.width = width * dpr;
-            canvas.height = height * dpr;
+    const getNearestFrame = useCallback((index) => {
+        const frames = framesRef.current;
+        if (frames[index]) return frames[index];
+
+        for (let distance = 1; distance < TOTAL; distance += 1) {
+            const lower = frames[index - distance];
+            if (lower) return lower;
+
+            const higher = frames[index + distance];
+            if (higher) return higher;
+        }
+
+        return null;
+    }, []);
+
+    const resizeCanvasIfNeeded = useCallback((ctx) => {
+        const canvas = canvasRef.current;
+        if (!canvas) return null;
+
+        const width = Math.max(1, Math.round(canvas.clientWidth));
+        const height = Math.max(1, Math.round(canvas.clientHeight));
+        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+        const current = sizeRef.current;
+
+        if (current.w !== width || current.h !== height || current.dpr !== dpr) {
+            canvas.width = Math.round(width * dpr);
+            canvas.height = Math.round(height * dpr);
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            sizeRef.current = { w: width, h: height };
+            sizeRef.current = { w: width, h: height, dpr };
+            lastDrawRef.current = { progress: -1, w: width, h: height };
         }
 
-        ctx.fillStyle = '#e8e4ed';
-        ctx.fillRect(0, 0, width, height);
+        return { width, height };
+    }, []);
 
+    const drawCover = useCallback((ctx, source, width, height, alpha = 1) => {
         const imageWidth = source.width || source.naturalWidth;
         const imageHeight = source.height || source.naturalHeight;
+        if (!imageWidth || !imageHeight) return;
+
         const scale = Math.max(width / imageWidth, height / imageHeight);
         const renderWidth = imageWidth * scale;
         const renderHeight = imageHeight * scale;
 
+        ctx.globalAlpha = alpha;
         ctx.drawImage(
             source,
             (width - renderWidth) / 2,
@@ -92,95 +100,139 @@ function KeyboardScroll() {
             renderWidth,
             renderHeight
         );
+        ctx.globalAlpha = 1;
     }, []);
 
-    useEffect(() => {
-        let disposed = false;
-        const images = new Array(TOTAL);
-        const bitmaps = new Array(TOTAL);
+    const draw = useCallback((progress) => {
+        const ctx = getContext();
+        if (!ctx) return;
 
-        const priorityQueue = [0];
-        for (let index = 3; index < TOTAL; index += 3) priorityQueue.push(index);
-        for (let index = 0; index < TOTAL; index += 1) {
-            if (!priorityQueue.includes(index)) priorityQueue.push(index);
+        const size = resizeCanvasIfNeeded(ctx);
+        if (!size) return;
+
+        const normalized = clamp(progress, 0, TOTAL - 1);
+        const roundedProgress = Math.round(normalized * 1000) / 1000;
+        const previous = lastDrawRef.current;
+
+        if (
+            previous.progress === roundedProgress &&
+            previous.w === size.width &&
+            previous.h === size.height
+        ) {
+            return;
         }
 
-        const loadNext = (queue) => {
-            if (disposed || queue.length === 0) return;
+        const lowerIndex = Math.floor(normalized);
+        const upperIndex = Math.min(TOTAL - 1, lowerIndex + 1);
+        const mix = normalized - lowerIndex;
+        const lower = getNearestFrame(lowerIndex);
+        const upper = framesRef.current[upperIndex];
 
-            const index = queue.shift();
-            const image = new Image();
-            image.decoding = 'async';
-            image.src = framePath(index);
+        if (!lower) return;
 
-            image.onload = () => {
-                if (disposed) return;
+        ctx.fillStyle = '#e8e4ed';
+        ctx.fillRect(0, 0, size.width, size.height);
+        drawCover(ctx, lower, size.width, size.height, 1);
 
-                images[index] = image;
-                if (index === 0) requestAnimationFrame(() => draw(0));
+        if (upper && upper !== lower && mix > 0.01) {
+            drawCover(ctx, upper, size.width, size.height, mix);
+        }
 
-                if (typeof createImageBitmap === 'function') {
-                    createImageBitmap(image)
-                        .then((bitmap) => {
-                            if (!disposed) bitmaps[index] = bitmap;
-                        })
-                        .catch(() => {});
-                }
-
-                loadNext(queue);
-            };
-
-            image.onerror = () => loadNext(queue);
+        lastDrawRef.current = {
+            progress: roundedProgress,
+            w: size.width,
+            h: size.height,
         };
+    }, [drawCover, getContext, getNearestFrame, resizeCanvasIfNeeded]);
 
-        const queueCopy = [...priorityQueue];
-        const worker1 = queueCopy.splice(0, Math.ceil(priorityQueue.length / 3));
-        const worker2 = queueCopy.splice(0, Math.ceil(priorityQueue.length / 2));
-        const worker3 = queueCopy;
+    const scheduleDraw = useCallback((progress) => {
+        pendingProgressRef.current = progress;
+        if (rafRef.current) return;
 
-        loadNext(worker1);
-        loadNext(worker2);
-        loadNext(worker3);
-
-        imagesRef.current = images;
-        bitmapsRef.current = bitmaps;
-
-        return () => {
-            disposed = true;
-        };
+        rafRef.current = requestAnimationFrame(() => {
+            rafRef.current = null;
+            draw(pendingProgressRef.current);
+        });
     }, [draw]);
 
     useEffect(() => {
+        let disposed = false;
+        const queue = [0, 1, 2];
+        for (let index = 3; index < TOTAL; index += 3) queue.push(index);
+        for (let index = 0; index < TOTAL; index += 1) {
+            if (!queue.includes(index)) queue.push(index);
+        }
+
+        const loadFrame = async (index) => {
+            const response = await fetch(framePath(index), { cache: 'force-cache' });
+            const blob = await response.blob();
+
+            if (typeof createImageBitmap === 'function') {
+                return createImageBitmap(blob);
+            }
+
+            const image = new Image();
+            image.decoding = 'async';
+            image.src = URL.createObjectURL(blob);
+            await image.decode();
+            URL.revokeObjectURL(image.src);
+            return image;
+        };
+
+        const worker = async () => {
+            while (!disposed && queue.length) {
+                const index = queue.shift();
+                try {
+                    const frame = await loadFrame(index);
+                    if (disposed) {
+                        if (frame.close) frame.close();
+                        return;
+                    }
+
+                    framesRef.current[index] = frame;
+                    if (index <= 2) scheduleDraw(pendingProgressRef.current);
+                } catch {
+                    // Keep scrolling smooth even if a single frame fails to load.
+                }
+            }
+        };
+
+        const workers = Array.from({ length: 6 }, worker);
+
+        return () => {
+            disposed = true;
+            workers.forEach((promise) => promise.catch(() => {}));
+            framesRef.current.forEach((frame) => {
+                if (frame && frame.close) frame.close();
+            });
+        };
+    }, [scheduleDraw]);
+
+    useEffect(() => {
         const unsubscribe = smoothScroll.on('change', (value) => {
-            const frameIndex = value * (TOTAL - 1);
-            if (rafRef.current) cancelAnimationFrame(rafRef.current);
-            rafRef.current = requestAnimationFrame(() => draw(frameIndex));
+            scheduleDraw(value * (TOTAL - 1));
         });
+
+        scheduleDraw(smoothScroll.get() * (TOTAL - 1));
 
         return () => {
             unsubscribe();
             if (rafRef.current) cancelAnimationFrame(rafRef.current);
         };
-    }, [smoothScroll, draw]);
+    }, [scheduleDraw, smoothScroll]);
 
     useEffect(() => {
-        let resizeTimer;
+        const canvas = canvasRef.current;
+        if (!canvas || typeof ResizeObserver === 'undefined') return undefined;
 
-        const handleResize = () => {
-            clearTimeout(resizeTimer);
-            resizeTimer = setTimeout(() => {
-                sizeRef.current = { w: 0, h: 0 };
-                lastFrameRef.current = -1;
-                draw(smoothScroll.get() * (TOTAL - 1));
-            }, 50);
-        };
+        const observer = new ResizeObserver(() => {
+            sizeRef.current = { w: 0, h: 0, dpr: 1 };
+            scheduleDraw(pendingProgressRef.current);
+        });
 
-        window.addEventListener('resize', handleResize, { passive: true });
-        return () => {
-            clearTimeout(resizeTimer);
-            window.removeEventListener('resize', handleResize);
-        };
-    }, [draw, smoothScroll]);
+        observer.observe(canvas);
+        return () => observer.disconnect();
+    }, [scheduleDraw]);
 
     const skip = useCallback(() => {
         const section = boxRef.current;
@@ -197,7 +249,7 @@ function KeyboardScroll() {
             <div className="ks__pin">
                 <canvas ref={canvasRef} className="ks__cv" />
                 <button className="ks__skip" onClick={skip}>
-                    Skip ↓
+                    Skip down
                 </button>
             </div>
         </section>

@@ -4,7 +4,7 @@
  * 8-step wizard (added Experience / Internship step)
  */
 
-import { useState, useCallback, useRef, lazy, Suspense, Fragment } from 'react';
+import { useState, useCallback, useRef, useEffect, lazy, Suspense, Fragment } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   User, Briefcase, GraduationCap, Award,
@@ -139,6 +139,40 @@ const defaultData = () => ({
   ],
   isReady: false,
 });
+
+const applyOptimizerSeed = (baseData, optimizerSeed) => {
+  if (!optimizerSeed) return baseData;
+
+  const targetKeywords = optimizerSeed.target_keywords || [];
+  const technicalSkills = optimizerSeed.technical_skills || [];
+  const projectTip = optimizerSeed.project_rewrite_suggestions?.[0];
+  const experienceTip = optimizerSeed.experience_rewrite_suggestions?.[0];
+
+  return {
+    ...baseData,
+    objective: optimizerSeed.summary || baseData.objective,
+    skills: {
+      ...baseData.skills,
+      technical: [
+        {
+          label: 'Target Keywords',
+          value: targetKeywords.length ? targetKeywords.join(' | ') : 'Tailor keywords from the target JD',
+        },
+        {
+          label: 'Matched / Core Skills',
+          value: technicalSkills.length ? technicalSkills.join(' | ') : baseData.skills.technical[0].value,
+        },
+        ...baseData.skills.technical.slice(1, 3),
+      ],
+    },
+    projects: baseData.projects.map((project, index) => (
+      index === 0 && projectTip ? { ...project, description: projectTip } : project
+    )),
+    experience: baseData.experience.map((item, index) => (
+      index === 0 && experienceTip ? { ...item, achievements: experienceTip } : item
+    )),
+  };
+};
 
 // ─── Shared Field Components ───────────────────────────────────────────────────
 const FieldLabel = ({ children, required }) => (
@@ -624,118 +658,124 @@ const StepReview = ({ data, template, setData, allTemplates, onTemplateChange })
 // ─── Template SVG Previews ────────────────────────────────────────────────────
 const TemplatePreviewCard = ({ template, onSelect }) => {
   const { accent, accentLight, accentBorder } = template;
+  const templateTags = {
+    classic: ['Corporate', 'Single column'],
+    modern: ['Tech roles', 'Sidebar'],
+    minimal: ['Clean ATS', 'High whitespace'],
+    executive: ['Leadership', 'Bold header'],
+    academic: ['Campus ready', 'Formal'],
+  };
+  const tags = templateTags[template.id] || ['ATS ready', 'PDF'];
 
   const PreviewSVG = () => {
+    const Line = ({ x, y, w, h = 4, fill = '#dbe4ef', opacity = 1 }) => (
+      <rect x={x} y={y} width={w} height={h} rx={h / 2} fill={fill} opacity={opacity} />
+    );
+    const Section = ({ y, titleW = 44, rows = 3, x = 22, w = 176 }) => (
+      <g>
+        <Line x={x} y={y} w={titleW} h={5} fill={accent} opacity="0.82" />
+        <Line x={x} y={y + 11} w={w} h={1.2} fill="#e5edf6" />
+        {Array.from({ length: rows }).map((_, i) => (
+          <Line
+            key={i}
+            x={x}
+            y={y + 18 + i * 8}
+            w={w - i * 16 + (i % 2) * 8}
+            h={3.8}
+            fill="#dbe4ef"
+          />
+        ))}
+      </g>
+    );
+
     if (template.layout === 'academic') return (
       <svg viewBox="0 0 220 290" className="rg-template-svg" xmlns="http://www.w3.org/2000/svg">
-        <rect width="220" height="290" fill="#fff" rx="4"/>
-        {/* Centered name block */}
-        <rect x="60" y="12" width="100" height="9" rx="2" fill="#1e293b"/>
-        <rect x="70" y="25" width="80" height="5" rx="2" fill="#475569" opacity="0.7"/>
-        <rect x="50" y="33" width="120" height="4" rx="2" fill="#94a3b8" opacity="0.5"/>
-        {/* Full-width rule */}
-        <rect x="14" y="44" width="192" height="2" fill="#1e293b"/>
-        {/* CAREER OBJECTIVE */}
-        <rect x="14" y="52" width="80" height="5" rx="1" fill="#1e293b"/>
-        <rect x="14" y="59" width="192" height="0.75" fill="#e2e8f0"/>
-        <rect x="14" y="63" width="192" height="3.5" rx="1" fill="#e2e8f0"/>
-        <rect x="14" y="69" width="172" height="3.5" rx="1" fill="#e2e8f0"/>
-        {/* SKILLS */}
-        <rect x="14" y="80" width="42" height="5" rx="1" fill="#1e293b"/>
-        <rect x="14" y="87" width="192" height="0.75" fill="#e2e8f0"/>
-        {[0,1,2,3].map(i=><rect key={i} x="20" y={92+i*7} width={160-i*5} height="3.5" rx="1" fill="#e2e8f0"/>)}
-        {/* EDUCATION */}
-        <rect x="14" y="124" width="58" height="5" rx="1" fill="#1e293b"/>
-        <rect x="14" y="131" width="192" height="0.75" fill="#e2e8f0"/>
-        <rect x="14" y="136" width="120" height="4.5" rx="1" fill="#334155" opacity="0.8"/>
-        <rect x="14" y="143" width="100" height="3.5" rx="1" fill="#e2e8f0"/>
-        <rect x="14" y="150" width="110" height="4.5" rx="1" fill="#334155" opacity="0.8"/>
-        <rect x="14" y="157" width="90" height="3.5" rx="1" fill="#e2e8f0"/>
-        {/* PROJECTS */}
-        <rect x="14" y="168" width="52" height="5" rx="1" fill="#1e293b"/>
-        <rect x="14" y="175" width="192" height="0.75" fill="#e2e8f0"/>
-        {[0,1].map(i=>(<g key={i}>
-          <rect x="14" y={180+i*24} width="120" height="4.5" rx="1" fill="#334155" opacity="0.8"/>
-          <rect x="14" y={187+i*24} width="100" height="3.5" rx="1" fill="#e2e8f0"/>
-          <rect x="18" y={193+i*24} width="140" height="3" rx="1" fill="#e2e8f0" opacity="0.7"/>
-        </g>))}
-        {/* CERTIFICATES */}
-        <rect x="14" y="234" width="72" height="5" rx="1" fill="#1e293b"/>
-        <rect x="14" y="241" width="192" height="0.75" fill="#e2e8f0"/>
-        {[0,1,2].map(i=><rect key={i} x="20" y={246+i*7} width={145-i*12} height="3.5" rx="1" fill="#e2e8f0"/>)}
+        <rect width="220" height="290" fill="#fff" rx="10"/>
+        <Line x="58" y="20" w="104" h="9" fill="#172033" />
+        <Line x="70" y="36" w="80" h="4" fill="#64748b" />
+        <Line x="46" y="48" w="128" h="3" fill="#94a3b8" opacity="0.55" />
+        <rect x="18" y="62" width="184" height="1.5" fill="#172033" />
+        <Section y={76} titleW={78} rows={2} x={18} w={184} />
+        <Section y={118} titleW={50} rows={4} x={18} w={170} />
+        <Section y={176} titleW={62} rows={3} x={18} w={176} />
+        <Section y={228} titleW={74} rows={2} x={18} w={156} />
       </svg>
     );
 
     if (template.layout === 'sidebar') return (
       <svg viewBox="0 0 220 290" className="rg-template-svg" xmlns="http://www.w3.org/2000/svg">
-        <rect width="220" height="290" fill="#fff" rx="4"/>
-        <rect x="0" y="0" width="68" height="290" fill={accentLight} rx="4"/>
-        <rect x="10" y="18" width="48" height="8" rx="3" fill={accent} opacity="0.7"/>
-        <rect x="10" y="30" width="36" height="5" rx="2" fill={accent} opacity="0.4"/>
-        <rect x="10" y="50" width="48" height="1" rx="1" fill={accent} opacity="0.2"/>
-        {[0,1,2,3].map(i=><rect key={i} x="10" y={58+i*9} width={28+Math.sin(i)*10} height="5" rx="2" fill="#94a3b8" opacity="0.5"/>)}
-        <rect x="10" y="110" width="48" height="1" rx="1" fill={accent} opacity="0.2"/>
-        {[0,1,2].map(i=><rect key={i} x="10" y={118+i*9} width={32} height="5" rx="2" fill="#94a3b8" opacity="0.45"/>)}
-        <rect x="80" y="18" width="120" height="10" rx="3" fill={accent}/>
-        <rect x="80" y="32" width="80" height="6" rx="2" fill="#94a3b8" opacity="0.5"/>
-        <rect x="80" y="55" width="40" height="5" rx="2" fill={accent} opacity="0.6"/>
-        {[0,1,2].map(i=><rect key={i} x="80" y={65+i*8} width={100} height="4" rx="2" fill="#e2e8f0"/>)}
-        <rect x="80" y="110" width="40" height="5" rx="2" fill={accent} opacity="0.6"/>
-        {[0,1,2].map(i=><rect key={i} x="80" y={120+i*8} width={100} height="4" rx="2" fill="#e2e8f0"/>)}
-        <rect x="80" y="165" width="40" height="5" rx="2" fill={accent} opacity="0.6"/>
-        {[0,1,2,3].map(i=><rect key={i} x="80" y={175+i*8} width={90+i%2*10} height="4" rx="2" fill="#e2e8f0"/>)}
+        <rect width="220" height="290" fill="#fff" rx="10"/>
+        <rect x="0" y="0" width="74" height="290" fill={accentLight} rx="10"/>
+        <circle cx="37" cy="34" r="16" fill={accent} opacity="0.78"/>
+        <Line x="16" y="62" w="42" h="6" fill={accent} />
+        <Line x="16" y="76" w="34" h="4" fill={accent} opacity="0.45" />
+        <Line x="16" y="102" w="42" h="1" fill={accent} opacity="0.25" />
+        {[0,1,2,3,4].map(i => <Line key={i} x="16" y={116 + i * 12} w={28 + (i % 2) * 12} h="5" fill="#94a3b8" opacity="0.55" />)}
+        <Line x="16" y="190" w="42" h="1" fill={accent} opacity="0.25" />
+        {[0,1,2].map(i => <Line key={i} x="16" y={204 + i * 12} w={32} h="5" fill="#94a3b8" opacity="0.48" />)}
+        <Line x="92" y="22" w="104" h="12" fill={accent} />
+        <Line x="92" y="42" w="72" h="5" fill="#94a3b8" opacity="0.55" />
+        <Section y={68} titleW={42} rows={3} x={92} w={100} />
+        <Section y={126} titleW={46} rows={3} x={92} w={104} />
+        <Section y={190} titleW={38} rows={4} x={92} w={96} />
       </svg>
     );
     if (template.layout === 'executive') return (
       <svg viewBox="0 0 220 290" className="rg-template-svg" xmlns="http://www.w3.org/2000/svg">
-        <rect width="220" height="290" fill="#fff" rx="4"/>
-        <rect x="0" y="0" width="220" height="52" fill={accent} rx="4"/>
-        <rect x="0" y="44" width="220" height="8" fill={accent} opacity="0.7"/>
-        <rect x="14" y="12" width="90" height="11" rx="3" fill="#fff" opacity="0.95"/>
-        <rect x="14" y="27" width="66" height="6" rx="2" fill="#fff" opacity="0.6"/>
-        <rect x="14" y="70" width="36" height="5" rx="2" fill={accent} opacity="0.8"/>
-        {[0,1,2].map(i=><rect key={i} x="14" y={78+i*8} width={160} height="4" rx="2" fill="#e2e8f0"/>)}
-        <rect x="14" y="120" width="36" height="5" rx="2" fill={accent} opacity="0.8"/>
-        {[0,1].map(i=>(<g key={i}><rect x="14" y={128+i*30} width="100" height="5" rx="2" fill="#475569" opacity="0.6"/><rect x="14" y={136+i*30} width="80" height="4" rx="2" fill="#e2e8f0"/></g>))}
-        <rect x="14" y="195" width="36" height="5" rx="2" fill={accent} opacity="0.8"/>
-        {[0,1,2].map(i=><rect key={i} x="14" y={202+i*8} width={140+i%2*20} height="4" rx="2" fill="#e2e8f0"/>)}
+        <rect width="220" height="290" fill="#fff" rx="10"/>
+        <rect x="0" y="0" width="220" height="64" fill={accent} rx="10"/>
+        <rect x="0" y="54" width="220" height="10" fill="#fff" opacity="0.18"/>
+        <Line x="22" y="20" w="102" h="11" fill="#fff" opacity="0.96" />
+        <Line x="22" y="40" w="70" h="5" fill="#fff" opacity="0.58" />
+        <Line x="150" y="22" w="44" h="5" fill="#fff" opacity="0.42" />
+        <Line x="150" y="34" w="34" h="5" fill="#fff" opacity="0.36" />
+        <Section y={86} titleW={44} rows={3} x={22} w={174} />
+        <g>
+          <Line x="22" y="148" w="48" h="5" fill={accent} opacity="0.85" />
+          {[0,1].map(i => (
+            <g key={i}>
+              <Line x="22" y={164 + i * 36} w="94" h="6" fill="#334155" opacity="0.75" />
+              <Line x="22" y={176 + i * 36} w="150" h="4" />
+              <Line x="22" y={184 + i * 36} w="116" h="4" />
+            </g>
+          ))}
+        </g>
+        <Section y={240} titleW={50} rows={2} x={22} w={150} />
       </svg>
     );
     if (template.layout === 'minimal') return (
       <svg viewBox="0 0 220 290" className="rg-template-svg" xmlns="http://www.w3.org/2000/svg">
-        <rect width="220" height="290" fill="#fff" rx="4"/>
-        <rect x="20" y="22" width="120" height="10" rx="2" fill="#1e293b"/>
-        <rect x="20" y="36" width="80" height="5" rx="2" fill="#94a3b8"/>
-        <rect x="20" y="46" width="160" height="1" rx="1" fill="#e2e8f0"/>
-        <rect x="20" y="54" width="60" height="4" rx="2" fill="#94a3b8" opacity="0.6"/>
-        <rect x="20" y="60" width="140" height="4" rx="2" fill="#e2e8f0"/>
-        <rect x="20" y="82" width="160" height="1" rx="1" fill="#e2e8f0"/>
-        <rect x="20" y="90" width="60" height="4" rx="2" fill="#94a3b8" opacity="0.6"/>
-        {[0,1,2].map(i=><rect key={i} x="20" y={98+i*8} width={140-i*10} height="4" rx="2" fill="#e2e8f0"/>)}
-        <rect x="20" y="128" width="160" height="1" rx="1" fill="#e2e8f0"/>
-        <rect x="20" y="136" width="60" height="4" rx="2" fill="#94a3b8" opacity="0.6"/>
-        {[0,1].map(i=>(<g key={i}><rect x="20" y={144+i*28} width="120" height="5" rx="2" fill="#334155"/><rect x="20" y={152+i*28} width="90" height="4" rx="2" fill="#e2e8f0"/></g>))}
-        <rect x="20" y="204" width="160" height="1" rx="1" fill="#e2e8f0"/>
-        {[0,1,2,3].map(i=><rect key={i} x="20" y={212+i*7} width={130+i%2*10} height="4" rx="2" fill="#e2e8f0"/>)}
+        <rect width="220" height="290" fill="#fff" rx="10"/>
+        <Line x="28" y="28" w="118" h="10" fill="#172033" />
+        <Line x="28" y="48" w="80" h="4" fill="#94a3b8" />
+        <rect x="28" y="66" width="164" height="1" fill="#e2e8f0" />
+        <Section y={82} titleW={62} rows={2} x={28} w={156} />
+        <rect x="28" y="128" width="164" height="1" fill="#e2e8f0" />
+        <Section y={146} titleW={46} rows={3} x={28} w={150} />
+        <rect x="28" y="208" width="164" height="1" fill="#e2e8f0" />
+        {[0,1,2,3].map(i => <Line key={i} x="28" y={226 + i * 10} w={128 + (i % 2) * 16} h="4" />)}
       </svg>
     );
     // Classic (default)
     return (
       <svg viewBox="0 0 220 290" className="rg-template-svg" xmlns="http://www.w3.org/2000/svg">
-        <rect width="220" height="290" fill="#fff" rx="4"/>
-        <rect x="0" y="0" width="220" height="62" fill={accentLight} rx="4"/>
-        <rect x="14" y="14" width="110" height="11" rx="3" fill={accent}/>
-        <rect x="14" y="30" width="80" height="6" rx="2" fill={accent} opacity="0.5"/>
-        <rect x="14" y="41" width="120" height="4" rx="2" fill="#94a3b8" opacity="0.6"/>
-        <rect x="14" y="75" width="50" height="1" rx="1" fill={accent}/>
-        <rect x="14" y="80" width="192" height="1" fill="#e2e8f0"/>
-        {[0,1,2].map(i=><rect key={i} x="14" y={86+i*8} width={160-i*15} height="4" rx="2" fill="#e2e8f0"/>)}
-        <rect x="14" y="118" width="50" height="5" rx="2" fill={accent} opacity="0.8"/>
-        <rect x="14" y="116" width="192" height="1" fill="#e2e8f0"/>
-        {[0,1].map(i=>(<g key={i}><rect x="14" y={126+i*28} width="135" height="5" rx="2" fill="#334155" opacity="0.8"/><rect x="14" y={134+i*28} width="100" height="4" rx="2" fill="#94a3b8" opacity="0.5"/><rect x="14" y={140+i*28} width="160" height="4" rx="2" fill="#e2e8f0"/></g>))}
-        <rect x="14" y="190" width="50" height="5" rx="2" fill={accent} opacity="0.8"/>
-        <rect x="14" y="188" width="192" height="1" fill="#e2e8f0"/>
-        {[0,1,2,3].map(i=><rect key={i} x="14" y={198+i*8} width={155-i*10} height="4" rx="2" fill="#e2e8f0"/>)}
+        <rect width="220" height="290" fill="#fff" rx="10"/>
+        <rect x="0" y="0" width="220" height="70" fill={accentLight} rx="10"/>
+        <Line x="22" y="22" w="112" h="11" fill={accent} />
+        <Line x="22" y="42" w="80" h="5" fill={accent} opacity="0.48" />
+        <Line x="22" y="54" w="126" h="4" fill="#94a3b8" opacity="0.55" />
+        <Section y={88} titleW={56} rows={3} x={22} w={174} />
+        <g>
+          <Line x="22" y="150" w="54" h="5" fill={accent} opacity="0.84" />
+          {[0,1].map(i => (
+            <g key={i}>
+              <Line x="22" y={166 + i * 34} w="130" h="6" fill="#334155" opacity="0.78" />
+              <Line x="22" y={178 + i * 34} w="98" h="4" fill="#94a3b8" opacity="0.52" />
+              <Line x="22" y={186 + i * 34} w="156" h="4" />
+            </g>
+          ))}
+        </g>
+        <Section y={238} titleW={48} rows={2} x={22} w={154} />
       </svg>
     );
   };
@@ -749,16 +789,25 @@ const TemplatePreviewCard = ({ template, onSelect }) => {
       transition={{ type:'spring', stiffness:300, damping:22 }}
       style={{ '--accent': accent }}
     >
-      <div className="rg-template-preview" style={{ background: template.previewBg }}>
-        <PreviewSVG />
+      <div className="rg-template-preview" style={{ '--preview-bg': template.previewBg, '--accent-light': accentLight }}>
+        <div className="rg-template-preview-glow" />
+        <div className="rg-template-paper">
+          <PreviewSVG />
+        </div>
         <div className="rg-ats-badge" style={{ background:accentLight, color:accent, borderColor:accentBorder }}>
-          <Star size={10}/> ATS {template.atsScore}%
+          <Star size={10}/> {template.atsScore}%
         </div>
       </div>
       <div className="rg-template-info">
+        <div className="rg-template-tags">
+          {tags.map(tag => <span key={tag}>{tag}</span>)}
+        </div>
         <h4 className="rg-template-name">{template.name}</h4>
         <p className="rg-template-desc">{template.desc}</p>
-        <div className="rg-template-cta">Use Template <ArrowRight size={13}/></div>
+        <div className="rg-template-footer">
+          <span className="rg-template-score"><CheckCircle2 size={13}/> ATS {template.atsScore}</span>
+          <span className="rg-template-cta">Use Template <ArrowRight size={13}/></span>
+        </div>
       </div>
     </motion.button>
   );
@@ -821,9 +870,9 @@ const validateStep = (stepIdx, data) => {
 };
 
 // ─── Wizard Modal ─────────────────────────────────────────────────────────────
-const ResumeWizard = ({ template, onClose }) => {
+const ResumeWizard = ({ template, onClose, optimizerSeed }) => {
   const [step, setStep]           = useState(0);
-  const [data, setData]           = useState(defaultData());
+  const [data, setData]           = useState(() => applyOptimizerSeed(defaultData(), optimizerSeed));
   const [animDir, setDir]         = useState(1);
   const [key, setKey]             = useState(0);
   const [activeTemplate, setActiveTemplate] = useState(template);
@@ -989,50 +1038,121 @@ const ResumeWizard = ({ template, onClose }) => {
 };
 
 // ─── Landing Page ─────────────────────────────────────────────────────────────
-const TemplateSelector = ({ onSelect }) => (
-  <div className="rg-landing">
-    <div className="rg-landing-hero">
-      <motion.div className="rg-landing-badge" initial={{ opacity:0,y:-10 }} animate={{ opacity:1,y:0 }}>
-        <Sparkles size={13}/> ATS Resume Builder
-      </motion.div>
-      <motion.h2 className="rg-landing-h2" initial={{ opacity:0,y:20 }} animate={{ opacity:1,y:0 }} transition={{ delay:0.1 }}>
-        Build Your <span className="rg-gradient-text">Perfect Resume</span>
-      </motion.h2>
-      <motion.p className="rg-landing-p" initial={{ opacity:0 }} animate={{ opacity:1 }} transition={{ delay:0.2 }}>
-        Choose one of 5 professionally-designed templates. Complete 8 quick steps.<br/>
-        We handle the formatting — you get the job.
-      </motion.p>
-    </div>
+const BUILDER_INFO = [
+  {
+    icon: LayoutTemplate,
+    title: 'Template selected',
+    text: 'The builder loads the chosen layout rules, section order, spacing, and accent style.',
+  },
+  {
+    icon: FileText,
+    title: 'Inputs structured',
+    text: 'Your details are saved as clean resume data instead of being locked to one design.',
+  },
+  {
+    icon: Sparkles,
+    title: 'ATS format applied',
+    text: 'Headings, text flow, and simple formatting are kept readable for resume parsers.',
+  },
+  {
+    icon: Download,
+    title: 'PDF exported',
+    text: 'The renderer converts the final structured resume into a downloadable ATS-friendly PDF.',
+  },
+];
 
-    <motion.div className="rg-how-pills" initial={{ opacity:0 }} animate={{ opacity:1 }} transition={{ delay:0.25 }}>
-      {['Pick a template','Fill 8 steps','Review data','Download PDF'].map((l,i)=>(
-        <div key={i} className="rg-how-pill">
-          <div className="rg-how-pill-num">{i+1}</div>
-          <span>{l}</span>
-        </div>
-      ))}
-    </motion.div>
+const TemplateSelector = ({ onSelect, optimizerSeed }) => {
+  const roadmapRef = useRef(null);
+  const [activeStage, setActiveStage] = useState(0);
+  const [roadmapProgress, setRoadmapProgress] = useState(0.08);
 
-    <div className="rg-templates-grid">
-      {TEMPLATES.map((t,i)=>(
-        <motion.div key={t.id} initial={{ opacity:0,y:24 }} animate={{ opacity:1,y:0 }} transition={{ delay:0.1+i*0.07 }}>
-          <TemplatePreviewCard template={t} onSelect={onSelect}/>
+  useEffect(() => {
+    const updateRoadmap = () => {
+      const el = roadmapRef.current;
+      if (!el) return;
+
+      const viewport = window.innerHeight || 1;
+      const pageTop = window.scrollY || window.pageYOffset || 0;
+      const start = el.offsetTop - viewport * 0.45;
+      const end = start + el.offsetHeight + viewport * 0.55;
+      const raw = (pageTop - start) / Math.max(end - start, 1);
+      const progress = Math.min(Math.max(raw, 0), 1);
+      const stage = Math.min(BUILDER_INFO.length - 1, Math.floor(progress * BUILDER_INFO.length));
+
+      setRoadmapProgress(Math.max(0.08, progress));
+      setActiveStage(stage);
+    };
+
+    updateRoadmap();
+    window.addEventListener('scroll', updateRoadmap, { passive: true });
+    window.addEventListener('resize', updateRoadmap);
+    return () => {
+      window.removeEventListener('scroll', updateRoadmap);
+      window.removeEventListener('resize', updateRoadmap);
+    };
+  }, []);
+
+  return (
+    <div className="rg-landing">
+      <div className="rg-landing-hero">
+        <motion.div className="rg-landing-badge" initial={{ opacity:0,y:-10 }} animate={{ opacity:1,y:0 }}>
+          <Sparkles size={13}/> {optimizerSeed ? 'ATS Optimizer Ready' : 'ATS Resume Builder'}
         </motion.div>
-      ))}
+        <motion.h2 className="rg-landing-h2" initial={{ opacity:0,y:20 }} animate={{ opacity:1,y:0 }} transition={{ delay:0.1 }}>
+          Build Your <span className="rg-gradient-text">Perfect Resume</span>
+        </motion.h2>
+      </div>
+
+      <motion.div
+        ref={roadmapRef}
+        className="rg-builder-info rg-roadmap-info"
+        initial={{ opacity:0,y:18 }}
+        animate={{ opacity:1,y:0 }}
+        transition={{ delay:0.32 }}
+      >
+        <div className="rg-builder-info-grid rg-roadmap-track" style={{ '--roadmap-progress': roadmapProgress }}>
+          {BUILDER_INFO.map(({ icon: Icon, title, text }, i) => (
+            <motion.div
+              key={title}
+              className={`rg-builder-info-card rg-roadmap-node ${i === activeStage ? 'is-active' : ''} ${i < activeStage ? 'is-complete' : ''}`}
+              initial={{ opacity:0, y:24 }}
+              animate={{ opacity:1, y:0 }}
+              transition={{ delay:0.42 + i * 0.11, type:'spring', stiffness:240, damping:22 }}
+            >
+              <div className="rg-builder-info-icon rg-roadmap-icon">
+                <Icon size={18}/>
+              </div>
+              <div>
+                <span className="rg-builder-info-step">Stage {i + 1}</span>
+                <h4>{title}</h4>
+                <p>{text}</p>
+              </div>
+            </motion.div>
+          ))}
+        </div>
+      </motion.div>
+
+      <div className="rg-templates-grid">
+        {TEMPLATES.map((t,i)=>(
+          <motion.div key={t.id} initial={{ opacity:0,y:24 }} animate={{ opacity:1,y:0 }} transition={{ delay:0.1+i*0.07 }}>
+            <TemplatePreviewCard template={t} onSelect={onSelect}/>
+          </motion.div>
+        ))}
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 // ─── Main Export ──────────────────────────────────────────────────────────────
-const ResumeGenerator = () => {
+const ResumeGenerator = ({ optimizerSeed = null }) => {
   const [selected, setSelected] = useState(null);
   const [open, setOpen]         = useState(false);
   const pick  = (t) => { setSelected(t); setOpen(true); };
   const close = ()  => { setOpen(false); setSelected(null); };
   return (
     <>
-      <TemplateSelector onSelect={pick} />
-      {open && selected && <ResumeWizard template={selected} onClose={close} />}
+      <TemplateSelector onSelect={pick} optimizerSeed={optimizerSeed} />
+      {open && selected && <ResumeWizard template={selected} onClose={close} optimizerSeed={optimizerSeed} />}
     </>
   );
 };

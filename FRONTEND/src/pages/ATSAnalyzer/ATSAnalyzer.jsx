@@ -14,6 +14,7 @@ import Footer from "../../components/Footer/Footer";
 import Scene3D from "../../components/Scene3D/Scene3D";
 import BackgroundDecorations from "../../components/BackgroundDecorations/BackgroundDecorations";
 import { useTheme } from "../../context/ThemeContext";
+import api from "../../services/api";
 import ResumeGenerator from "./ResumeGenerator";
 import "./ATSAnalyzer.css";
 import "./ResumeGenerator.css";
@@ -30,18 +31,36 @@ const ATSAnalyzer = () => {
   const navigate = useNavigate();
   const [resume, setResume] = useState(null);
   const [jobDescription, setJobDescription] = useState("");
+  const [jdInputMode, setJdInputMode] = useState("paste");
+  const [jdBrief, setJdBrief] = useState({
+    role: "",
+    company: "",
+    skills: "",
+    responsibilities: "",
+    experience: "",
+    jobUrl: "",
+    notes: "",
+  });
   const [results, setResults] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [liveStatus, setLiveStatus] = useState("");
   const [error, setError] = useState("");
   const [dragActive, setDragActive] = useState(false);
   const [loadingStep, setLoadingStep] = useState(0);
   const [activeTab, setActiveTab] = useState("analyzer"); // 'analyzer' or 'generator'
-  const [showToggle, setShowToggle] = useState(true);
-  const [lastScrollY, setLastScrollY] = useState(0);
+  const [dockReleased, setDockReleased] = useState(false);
   const { isLightMode } = useTheme();
 
 
   const fileInputRef = useRef(null);
+  const previewRequestRef = useRef(0);
+  const footerDockRef = useRef(null);
+
+  const getAuthHeaders = () => {
+    const token = localStorage.getItem("hireiq_token");
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  };
 
   const loadingSteps = [
     "Extracting document text...",
@@ -51,6 +70,130 @@ const ATSAnalyzer = () => {
     "Structuring priority gaps...",
     "Generating intelligence report..."
   ];
+
+  const composeGuidedJobDescription = (brief) => {
+    const parts = [
+      brief.role && `Target role: ${brief.role}`,
+      brief.company && `Company: ${brief.company}`,
+      brief.experience && `Experience requirement: ${brief.experience}`,
+      brief.skills && `Required skills: ${brief.skills}`,
+      brief.responsibilities && `Responsibilities: ${brief.responsibilities}`,
+      brief.notes && `Additional information: ${brief.notes}`,
+    ].filter(Boolean);
+    return parts.join("\n\n");
+  };
+
+  const updateJdBrief = (field, value) => {
+    const next = { ...jdBrief, [field]: value };
+    setJdBrief(next);
+    if (jdInputMode === "guided") {
+      setJobDescription(composeGuidedJobDescription(next));
+    }
+    if (jdInputMode === "link") {
+      setJobDescription([
+        next.jobUrl && `Job URL: ${next.jobUrl}`,
+        next.role && `Target role: ${next.role}`,
+        next.company && `Company: ${next.company}`,
+        next.notes && `Additional information: ${next.notes}`,
+      ].filter(Boolean).join("\n\n"));
+    }
+  };
+
+  const switchJdMode = (mode) => {
+    setJdInputMode(mode);
+    if (mode === "guided") {
+      setJobDescription(composeGuidedJobDescription(jdBrief));
+    }
+    if (mode === "link") {
+      setJobDescription([
+        jdBrief.jobUrl && `Job URL: ${jdBrief.jobUrl}`,
+        jdBrief.role && `Target role: ${jdBrief.role}`,
+        jdBrief.company && `Company: ${jdBrief.company}`,
+        jdBrief.notes && `Additional information: ${jdBrief.notes}`,
+      ].filter(Boolean).join("\n\n"));
+    }
+  };
+
+  const addJdTemplate = () => {
+    const template = [
+      "Target role: Software Engineer",
+      "Company: Target company",
+      "Experience requirement: 0-2 years or entry-level",
+      "Required skills: React, Node.js, Python, SQL, REST API, Git",
+      "Responsibilities: Build scalable web applications, integrate APIs, write clean code, collaborate with cross-functional teams, and improve performance.",
+      "Additional information: Include domain, tools, location, salary range, or any special requirements from the job post.",
+    ].join("\n\n");
+    setJobDescription(template);
+    setJdBrief((prev) => ({
+      ...prev,
+      role: prev.role || "Software Engineer",
+      skills: prev.skills || "React, Node.js, Python, SQL, REST API, Git",
+      responsibilities: prev.responsibilities || "Build scalable web applications, integrate APIs, write clean code, collaborate with cross-functional teams, and improve performance.",
+      experience: prev.experience || "0-2 years or entry-level",
+    }));
+    setJdInputMode("paste");
+  };
+
+  const renderJobInputMethods = (textareaClassName) => (
+    <div className="jd-method-panel">
+      <div className="jd-method-tabs">
+        {[
+          { id: "paste", label: "Paste JD", icon: <FileText size={14} /> },
+          { id: "guided", label: "Guided Brief", icon: <Layout size={14} /> },
+          { id: "link", label: "Job Link", icon: <Search size={14} /> },
+        ].map((mode) => (
+          <button
+            key={mode.id}
+            type="button"
+            className={`jd-method-tab ${jdInputMode === mode.id ? "active" : ""}`}
+            onClick={() => switchJdMode(mode.id)}
+          >
+            {mode.icon} {mode.label}
+          </button>
+        ))}
+      </div>
+
+      {jdInputMode === "guided" ? (
+        <div className="guided-jd-grid">
+          <input value={jdBrief.role} onChange={(e) => updateJdBrief("role", e.target.value)} placeholder="Target role, e.g. Frontend Developer" />
+          <input value={jdBrief.company} onChange={(e) => updateJdBrief("company", e.target.value)} placeholder="Company name or industry" />
+          <input value={jdBrief.experience} onChange={(e) => updateJdBrief("experience", e.target.value)} placeholder="Experience, e.g. 1-3 years" />
+          <input value={jdBrief.skills} onChange={(e) => updateJdBrief("skills", e.target.value)} placeholder="Must-have skills, comma separated" />
+          <textarea value={jdBrief.responsibilities} onChange={(e) => updateJdBrief("responsibilities", e.target.value)} placeholder="Main responsibilities or project expectations" />
+          <textarea value={jdBrief.notes} onChange={(e) => updateJdBrief("notes", e.target.value)} placeholder="Extra details: location, domain, tools, salary, hiring round, etc." />
+        </div>
+      ) : jdInputMode === "link" ? (
+        <div className="job-link-panel">
+          <input value={jdBrief.jobUrl} onChange={(e) => updateJdBrief("jobUrl", e.target.value)} placeholder="Paste job post URL or reference link" />
+          <div className="guided-jd-grid compact">
+            <input value={jdBrief.role} onChange={(e) => updateJdBrief("role", e.target.value)} placeholder="Target role" />
+            <input value={jdBrief.company} onChange={(e) => updateJdBrief("company", e.target.value)} placeholder="Company" />
+          </div>
+          <textarea value={jdBrief.notes} onChange={(e) => updateJdBrief("notes", e.target.value)} placeholder="Paste visible job details, recruiter notes, or extra requirements here" />
+        </div>
+      ) : (
+        <>
+          <textarea
+            className={textareaClassName}
+            placeholder="Paste the full job description, requirements, responsibilities, or recruiter message here..."
+            value={jobDescription}
+            onChange={(e) => setJobDescription(e.target.value)}
+          />
+          <div className="jd-helper-row">
+            <button type="button" onClick={addJdTemplate}>Use smart template</button>
+            <span>{jobDescription.trim().length} characters</span>
+          </div>
+        </>
+      )}
+
+      <div className="jd-input-hints">
+        <span><CheckCircle2 size={12} /> Full JD paste</span>
+        <span><CheckCircle2 size={12} /> Role + skills brief</span>
+        <span><CheckCircle2 size={12} /> Recruiter notes</span>
+        <span><CheckCircle2 size={12} /> Job URL context</span>
+      </div>
+    </div>
+  );
 
   useEffect(() => {
     let interval;
@@ -63,31 +206,52 @@ const ATSAnalyzer = () => {
     return () => clearInterval(interval);
   }, [loading]);
 
-  // Handle scroll for toggle visibility
   useEffect(() => {
-    const handleScroll = () => {
-      const currentScrollY = window.scrollY;
-      
-      // Show toggle if at the very top
-      if (currentScrollY < 10) {
-        setShowToggle(true);
-        setLastScrollY(currentScrollY);
-        return;
-      }
+    if (activeTab !== "analyzer") return;
+    if (!resume || jobDescription.trim().length < 80) {
+      setLiveStatus(resume && jobDescription.trim().length > 0 ? "Add at least 80 JD characters for live ATS preview." : "");
+      return;
+    }
 
-      // Hide if scrolling down, show if scrolling up
-      if (currentScrollY > lastScrollY && currentScrollY > 100) {
-        setShowToggle(false);
-      } else {
-        setShowToggle(true);
+    const controller = new AbortController();
+    const requestId = previewRequestRef.current + 1;
+    previewRequestRef.current = requestId;
+    setLoading(true);
+    setError("");
+    setLiveStatus("Live preview updating...");
+
+    const timer = setTimeout(async () => {
+      const formData = new FormData();
+      formData.append("resume", resume);
+      formData.append("job_description", jobDescription);
+
+      try {
+        const { data } = await api.post("/api/ats/preview", formData, {
+          signal: controller.signal,
+          headers: getAuthHeaders(),
+        });
+        if (previewRequestRef.current === requestId) {
+          setResults(data);
+          setLiveStatus("Live preview ready. Save Deep Scan to store it in history.");
+        }
+      } catch (err) {
+        if (err.name === "CanceledError" || err.code === "ERR_CANCELED") return;
+        if (previewRequestRef.current === requestId) {
+          setError(err.response?.data?.error || "Live preview failed. Please check the backend.");
+          setLiveStatus("");
+        }
+      } finally {
+        if (previewRequestRef.current === requestId) {
+          setLoading(false);
+        }
       }
-      
-      setLastScrollY(currentScrollY);
+    }, 700);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
     };
-
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, [lastScrollY]);
+  }, [resume, jobDescription, activeTab]);
 
   // Smooth scroll to results
   useEffect(() => {
@@ -95,6 +259,54 @@ const ATSAnalyzer = () => {
       document.getElementById("results")?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   }, [results]);
+
+  useEffect(() => {
+    const node = footerDockRef.current;
+    if (!node) return undefined;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setDockReleased(entry.isIntersecting);
+      },
+      { threshold: 0.05 }
+    );
+
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  const renderModeToggle = (extraClass = "") => (
+    <div
+      className={`mode-toggle-container ${dockReleased ? "mode-toggle-released" : "mode-toggle-fixed"} ${isLightMode ? "light-mode" : "dark-mode"} ${extraClass}`.trim()}
+    >
+      <div className="mode-toggle">
+        <motion.div
+          className="active-indicator-bg"
+          initial={false}
+          animate={{
+            x: activeTab === "analyzer" ? "0%" : "100%"
+          }}
+          transition={{ type: "spring", stiffness: 400, damping: 35 }}
+        />
+        <button
+          className={`mode-btn ${activeTab === "analyzer" ? "active" : ""}`}
+          onClick={() => setActiveTab("analyzer")}
+          style={{ color: activeTab === "analyzer" && isLightMode ? "var(--primary)" : "" }}
+        >
+          <ShieldCheck size={18} />
+          <span>ATS Analyzer</span>
+        </button>
+        <button
+          className={`mode-btn ${activeTab === "generator" ? "active" : ""}`}
+          onClick={() => setActiveTab("generator")}
+          style={{ color: activeTab === "generator" && isLightMode ? "var(--primary)" : "" }}
+        >
+          <Sparkles size={18} />
+          <span>Resume Generator</span>
+        </button>
+      </div>
+    </div>
+  );
 
 
 
@@ -112,6 +324,7 @@ const ATSAnalyzer = () => {
     setDragActive(false);
     if (e.dataTransfer.files && e.dataTransfer.files[0]) {
       setResume(e.dataTransfer.files[0]);
+      setResults(null);
       setError("");
     }
   };
@@ -119,12 +332,15 @@ const ATSAnalyzer = () => {
   const handleFileChange = (e) => {
     if (e.target.files && e.target.files[0]) {
       setResume(e.target.files[0]);
+      setResults(null);
       setError("");
     }
   };
 
   const removeFile = () => {
     setResume(null);
+    setResults(null);
+    setLiveStatus("");
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
@@ -133,31 +349,24 @@ const ATSAnalyzer = () => {
     if (!resume) return setError("Please upload your resume");
     if (!jobDescription.trim()) return setError("Please paste the job description");
 
+    setSaving(true);
     setLoading(true);
     setError("");
-    setResults(null);
+    setLiveStatus("Saving final deep scan...");
 
     const formData = new FormData();
     formData.append("resume", resume);
     formData.append("job_description", jobDescription);
 
     try {
-      const token = localStorage.getItem("hireiq_token");
-      const res = await fetch("http://127.0.0.1:5000/api/ats-check", {
-        method: "POST",
-        body: formData,
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      const data = await res.json();
-      if (data.error) {
-        setError(data.error);
-      } else {
-        setResults(data);
-      }
+      const { data } = await api.post("/api/ats-check", formData, { headers: getAuthHeaders() });
+      setResults(data);
+      setLiveStatus("Final deep scan saved to your ATS history.");
     } catch (err) {
-      setError("Could not connect to backend. Please ensure the server is active.");
+      setError(err.response?.data?.error || "Could not connect to backend. Please ensure the server is active.");
     } finally {
       setLoading(false);
+      setSaving(false);
     }
   };
 
@@ -172,9 +381,11 @@ const ATSAnalyzer = () => {
   const getVerdictDetails = (status) => {
     const verdicts = {
       strong_match: { color: "#10b981", icon: <CheckCircle2 size={32} />, label: "Strong Match", class: "verdict-strong" },
+      excellent_match: { color: "#059669", icon: <CheckCircle2 size={32} />, label: "Excellent Match", class: "verdict-strong" },
       good_match: { color: "#3b82f6", icon: <CheckCircle2 size={32} />, label: "Good Match", class: "verdict-good" },
       possible_fit: { color: "#f59e0b", icon: <Info size={32} />, label: "Possible Fit", class: "verdict-possible" },
       weak_match: { color: "#f97316", icon: <AlertTriangle size={32} />, label: "Weak Match", class: "verdict-weak" },
+      needs_major_improvement: { color: "#ef4444", icon: <XCircle size={32} />, label: "Needs Major Improvement", class: "verdict-low" },
       rejected: { color: "#ef4444", icon: <XCircle size={32} />, label: "Not Recommended", class: "verdict-low" },
     };
     return verdicts[status] || verdicts.weak_match;
@@ -186,42 +397,10 @@ const ATSAnalyzer = () => {
     <>
       <Navbar />
 
-      <div className={`mode-toggle-container ${isLightMode ? 'light-mode' : 'dark-mode'} ${!showToggle ? 'toggle-hidden' : ''}`}>
-        <div className="mode-toggle">
-          <motion.div
-            className="active-indicator-bg"
-            initial={false}
-            animate={{
-              x: activeTab === "analyzer" ? "0%" : "100%"
-            }}
-            transition={{ type: "spring", stiffness: 400, damping: 35 }}
-          />
-            <button
-              className={`mode-btn ${activeTab === "analyzer" ? "active" : ""}`}
-              onClick={() => setActiveTab("analyzer")}
-              style={{ color: activeTab === "analyzer" && isLightMode ? "var(--primary)" : "" }}
-            >
-              <ShieldCheck size={18} />
-              <span>ATS Analyzer</span>
-            </button>
-            <button
-              className={`mode-btn ${activeTab === "generator" ? "active" : ""}`}
-              onClick={() => setActiveTab("generator")}
-              style={{ color: activeTab === "generator" && isLightMode ? "var(--primary)" : "" }}
-            >
-              <Sparkles size={18} />
-              <span>Resume Generator</span>
-            </button>
-        </div>
-      </div>
-
-
-
-
       {activeTab === "generator" ? (
         <div className={isLightMode ? "ats-page light-mode" : "ats-modern-container dark-mode"}>
           {!isLightMode && <BackgroundDecorations />}
-          <ResumeGenerator />
+          <ResumeGenerator optimizerSeed={results?.resume_optimizer} />
         </div>
       ) : isLightMode ? (
         <div className="ats-page">
@@ -340,7 +519,6 @@ const ATSAnalyzer = () => {
           </header>
 
 
-
           <section className="ats-upload-section" id="upload">
             <div className="ats-section-header">
               <h2 className="ats-section-title">Upload <span className="gradient-text">Resume</span></h2>
@@ -377,16 +555,12 @@ const ATSAnalyzer = () => {
 
               <div className="ats-card">
                 <h4 className="card-title"><Briefcase size={18} /> Job Description</h4>
-                <textarea
-                  className="jd-input"
-                  placeholder="Paste the job description requirements here..."
-                  value={jobDescription}
-                  onChange={(e) => setJobDescription(e.target.value)}
-                />
+                {renderJobInputMethods("jd-input")}
               </div>
             </div>
 
             {error && <div className="ats-error">{error}</div>}
+            {liveStatus && !error && <div className="ats-live-status">{liveStatus}</div>}
 
             {loading ? (
               <div className="smart-loader-wrapper">
@@ -398,7 +572,7 @@ const ATSAnalyzer = () => {
               </div>
             ) : (
               <button className="analyze-btn" disabled={!resume || !jobDescription} onClick={handleSubmit}>
-                <Bot size={20} /> Deep Scan Match
+                <Bot size={20} /> {saving ? "Saving Deep Scan..." : "Save Deep Scan"}
               </button>
             )}
 
@@ -406,7 +580,73 @@ const ATSAnalyzer = () => {
               <div id="results" className="report-container">
                 <div className="report-header">
                   <div className="report-brand"><FileText size={18} /> Deep-Scan Intelligence Report</div>
-                  <div className="report-date">Generated on {new Date().toLocaleDateString()}</div>
+                  <div className="report-date">
+                    <button className="generate-roadmap-btn" onClick={() => setActiveTab("generator")}>
+                      <Sparkles size={15} /> Build Optimized Resume
+                    </button>
+                    Generated on {new Date().toLocaleDateString()}
+                  </div>
+                </div>
+                {!!results.analysis_warnings?.length && (
+                  <div className="ats-warning-strip">
+                    <AlertTriangle size={16} />
+                    <span>{results.analysis_warnings.slice(0, 2).join(" ")}</span>
+                  </div>
+                )}
+
+                <div className="report-quick-stats">
+                  <div className="quick-stat-card primary" style={{ "--accent": getScoreColor(results.ats_score) }}>
+                    <div className="quick-stat-icon"><Target size={17} /></div>
+                    <div className="quick-stat-copy">
+                      <div className="quick-stat-head">
+                        <span>ATS Score</span>
+                        <strong>{Math.round(results.ats_score)}%</strong>
+                      </div>
+                      <small>{getVerdictDetails(results.verdict.status).label}</small>
+                      <div className="quick-stat-meter">
+                        <i style={{ width: `${Math.min(results.ats_score || 0, 100)}%` }} />
+                      </div>
+                    </div>
+                  </div>
+                  <div className="quick-stat-card" style={{ "--accent": "#2563eb" }}>
+                    <div className="quick-stat-icon"><ShieldCheck size={17} /></div>
+                    <div className="quick-stat-copy">
+                      <div className="quick-stat-head">
+                        <span>Fit Score</span>
+                        <strong>{Math.round(results.fit_score)}%</strong>
+                      </div>
+                      <small>Role alignment</small>
+                      <div className="quick-stat-meter">
+                        <i style={{ width: `${Math.min(results.fit_score || 0, 100)}%` }} />
+                      </div>
+                    </div>
+                  </div>
+                  <div className="quick-stat-card" style={{ "--accent": "#7c3aed" }}>
+                    <div className="quick-stat-icon"><User size={17} /></div>
+                    <div className="quick-stat-copy">
+                      <div className="quick-stat-head">
+                        <span>Recruiter View</span>
+                        <strong>{Math.round(results.recruiter_score)}%</strong>
+                      </div>
+                      <small>Human readability</small>
+                      <div className="quick-stat-meter">
+                        <i style={{ width: `${Math.min(results.recruiter_score || 0, 100)}%` }} />
+                      </div>
+                    </div>
+                  </div>
+                  <div className="quick-stat-card" style={{ "--accent": "#059669" }}>
+                    <div className="quick-stat-icon"><CheckCircle2 size={17} /></div>
+                    <div className="quick-stat-copy">
+                      <div className="quick-stat-head">
+                        <span>Confidence</span>
+                        <strong>{Math.round(results.confidence_score || 0)}%</strong>
+                      </div>
+                      <small>Parse quality</small>
+                      <div className="quick-stat-meter">
+                        <i style={{ width: `${Math.min(results.confidence_score || 0, 100)}%` }} />
+                      </div>
+                    </div>
+                  </div>
                 </div>
 
                 <div className="report-top-split">
@@ -463,6 +703,14 @@ const ATSAnalyzer = () => {
                       </div>
                       <div className="metric-bar-bg"><div className="metric-bar-fill" style={{ width: `${results.score_breakdown ? results.score_breakdown.experience_relevance : results.section_score}%`, background: '#10b981' }}></div></div>
                     </div>
+
+                    <div className="metric-row">
+                      <div className="metric-info">
+                        <span className="metric-name">Formatting Quality</span>
+                        <span className="metric-pct">{Math.round(results.section_score || 0)}/100</span>
+                      </div>
+                      <div className="metric-bar-bg"><div className="metric-bar-fill" style={{ width: `${Math.min(results.section_score || 0, 100)}%`, background: '#f59e0b' }}></div></div>
+                    </div>
                   </div>
                 </div>
 
@@ -473,7 +721,11 @@ const ATSAnalyzer = () => {
                       <span className="panel-cnt">{results.matched_skills?.length || 0}</span>
                     </div>
                     <div className="mini-tags">
-                      {results.matched_skills?.map((s, i) => <span key={i} className="m-tag matched">{s}</span>)}
+                      {results.matched_skills?.length ? (
+                        results.matched_skills.map((s, i) => <span key={i} className="m-tag matched">{s}</span>)
+                      ) : (
+                        <span className="m-tag">No matched keywords yet. Add JD terms truthfully to your resume.</span>
+                      )}
                     </div>
                   </div>
 
@@ -484,12 +736,12 @@ const ATSAnalyzer = () => {
                     </div>
                     <div className="gap-list">
                       {results.priority_gaps ? (
-                        results.priority_gaps.map((g, i) => (
+                        results.priority_gaps.length ? results.priority_gaps.map((g, i) => (
                           <div key={i} className={`gap-item prio-${g.priority.toLowerCase()}`}>
                             <span className="gap-name">{g.skill}</span>
                             <span className="gap-badge">{g.priority} Priority Gap</span>
                           </div>
-                        ))
+                        )) : <div className="gap-item basic"><span className="gap-name">No priority gaps detected.</span></div>
                       ) : (
                         results.missing_skills?.map((s, i) => (
                           <div key={i} className="gap-item basic">
@@ -515,6 +767,48 @@ const ATSAnalyzer = () => {
                     )}
                   </div>
                 </div>
+
+                {(results.skill_intelligence || results.resume_detail_advice?.length > 0) && (
+                  <div className="report-guidance-grid">
+                    <div className="report-skills-panel insight-panel">
+                      <div className="panel-hdr">
+                        <h4><Sparkles size={16} /> Strong Skill Intelligence</h4>
+                        <span className="panel-cnt">{results.skill_intelligence?.coverage?.toFixed?.(0) || 0}%</span>
+                      </div>
+                      <div className="insight-list">
+                        {results.skill_intelligence?.strongest_categories?.length ? (
+                          results.skill_intelligence.strongest_categories.map((cat, i) => (
+                            <div key={i} className="insight-row">
+                              <div>
+                                <strong>{cat.category}</strong>
+                                <span>{cat.matched.slice(0, 5).join(", ")}</span>
+                              </div>
+                              <b>{cat.coverage.toFixed(0)}%</b>
+                            </div>
+                          ))
+                        ) : (
+                          <div className="insight-row"><span>Add more exact JD skills to build stronger category coverage.</span></div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="report-skills-panel insight-panel">
+                      <div className="panel-hdr">
+                        <h4><Lightbulb size={16} /> Useful Sections To Add</h4>
+                        <span className="panel-cnt">{results.resume_detail_advice?.length || 0}</span>
+                      </div>
+                      <div className="section-advice-list">
+                        {results.resume_detail_advice?.map((item, i) => (
+                          <div key={i} className="section-advice-card">
+                            <strong>{item.section}</strong>
+                            <p>{item.why}</p>
+                            <span>{item.example}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </section>
@@ -650,6 +944,7 @@ const ATSAnalyzer = () => {
 
 
 
+
           {/* ─── Input Hub ─── */}
           <section className="ats-input-hub" id="upload">
             <div className="input-hub-grid">
@@ -712,15 +1007,10 @@ const ATSAnalyzer = () => {
                   <div className="hub-icon-box"><Briefcase size={20} /></div>
                   <div className="hub-title-box">
                     <h3>Target Role</h3>
-                    <p>Paste job description below</p>
+                    <p>Paste JD, build a brief, or add a job link</p>
                   </div>
                 </div>
-                <textarea
-                  className="modern-textarea"
-                  placeholder="What job are you applying for? Paste requirements here..."
-                  value={jobDescription}
-                  onChange={(e) => setJobDescription(e.target.value)}
-                />
+                {renderJobInputMethods("modern-textarea")}
               </motion.div>
             </div>
 
@@ -736,6 +1026,7 @@ const ATSAnalyzer = () => {
                 </motion.div>
               )}
             </AnimatePresence>
+            {liveStatus && !error && <div className="hub-live-status">{liveStatus}</div>}
 
             <div className="hub-actions">
               {loading ? (
@@ -752,7 +1043,7 @@ const ATSAnalyzer = () => {
                   onClick={handleSubmit}
                   disabled={!resume || !jobDescription}
                 >
-                  <Rocket size={20} /> Deep Scan Resume
+                  <Rocket size={20} /> {saving ? "Saving Deep Scan..." : "Save Deep Scan"}
                 </button>
               )}
             </div>
@@ -774,9 +1065,18 @@ const ATSAnalyzer = () => {
                     <p>AI generated analysis for technical compatibility</p>
                   </div>
                   <div className="dash-timestamp">
+                    <button className="generate-roadmap-btn v2-roadmap-btn" onClick={() => setActiveTab("generator")}>
+                      <Sparkles size={15} /> Build Optimized Resume
+                    </button>
                     <Calendar size={14} /> Scan ID: #{Math.floor(Math.random() * 900000) + 100000}
                   </div>
                 </div>
+                {!!results.analysis_warnings?.length && (
+                  <div className="ats-warning-strip dark">
+                    <AlertTriangle size={16} />
+                    <span>{results.analysis_warnings.slice(0, 2).join(" ")}</span>
+                  </div>
+                )}
 
                 {/* Top Banner: Score + Verdict */}
                 <div className={`dash-summary-card ${getVerdictDetails(results.verdict.status).class}`}>
@@ -824,6 +1124,11 @@ const ATSAnalyzer = () => {
                       <span className="m-val">{results.score_breakdown ? results.score_breakdown.experience_relevance.toFixed(0) : results.section_score}%</span>
                       <span className="m-lbl">Exp Relevance</span>
                     </div>
+                    <div className="metric-divider"></div>
+                    <div className="metric-v2">
+                      <span className="m-val">{Math.round(results.section_score || 0)}%</span>
+                      <span className="m-lbl">Format Quality</span>
+                    </div>
                   </div>
                 </div>
 
@@ -862,9 +1167,13 @@ const ATSAnalyzer = () => {
                         <div className="skill-group-v2">
                           <label className="green-label"><CheckCircle2 size={12} /> Keywords Found</label>
                           <div className="cloud-v2">
-                            {results.matched_skills?.map((s, i) => (
-                              <span key={i} className="v2-tag found">{s}</span>
-                            ))}
+                            {results.matched_skills?.length ? (
+                              results.matched_skills.map((s, i) => (
+                                <span key={i} className="v2-tag found">{s}</span>
+                              ))
+                            ) : (
+                              <span className="v2-tag">No matched keywords yet. Add truthful JD terms to improve alignment.</span>
+                            )}
                           </div>
                         </div>
 
@@ -872,11 +1181,11 @@ const ATSAnalyzer = () => {
                           <label className="red-label"><AlertCircle size={12} /> Priority Gaps</label>
                           <div className="cloud-v2">
                             {results.priority_gaps ? (
-                              results.priority_gaps.map((g, i) => (
+                              results.priority_gaps.length ? results.priority_gaps.map((g, i) => (
                                 <span key={i} className={`v2-tag missing gap-priority-${g.priority.toLowerCase()}`}>
                                   {g.skill} <span className="prio-lbl">({g.priority})</span>
                                 </span>
-                              ))
+                              )) : <span className="v2-tag found">No priority gaps detected.</span>
                             ) : (
                               results.missing_skills?.map((s, i) => (
                                 <span key={i} className="v2-tag missing">{s}</span>
@@ -901,6 +1210,38 @@ const ATSAnalyzer = () => {
                         </div>
                       </div>
                     </div>
+
+                    {(results.skill_intelligence || results.resume_detail_advice?.length > 0) && (
+                      <div className="glass-card skills-dashboard intelligence-dashboard">
+                        <div className="skills-v2-header">
+                          <h4 className="card-sub-title"><Sparkles size={16} /> Stronger Resume Details</h4>
+                          <div className="skill-count-chip">{results.skill_intelligence?.coverage?.toFixed?.(0) || 0}% Coverage</div>
+                        </div>
+
+                        <div className="skill-group-v2">
+                          <label className="green-label"><CheckCircle2 size={12} /> Strongest Skill Areas</label>
+                          <div className="cloud-v2">
+                            {results.skill_intelligence?.strongest_categories?.length ? (
+                              results.skill_intelligence.strongest_categories.map((cat, i) => (
+                                <span key={i} className="v2-tag found">{cat.category}: {cat.coverage.toFixed(0)}%</span>
+                              ))
+                            ) : (
+                              <span className="v2-tag">Add exact JD skills to strengthen this section.</span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="section-advice-list dark">
+                          {results.resume_detail_advice?.map((item, i) => (
+                            <div key={i} className="section-advice-card">
+                              <strong>{item.section}</strong>
+                              <p>{item.why}</p>
+                              <span>{item.example}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* Suggestions Panel */}
@@ -957,6 +1298,9 @@ const ATSAnalyzer = () => {
           </div>
         </div>
       )}
+      <div ref={footerDockRef}>
+        {renderModeToggle(activeTab === "generator" ? "mode-toggle-generator" : "")}
+      </div>
       <Footer />
     </>
   );

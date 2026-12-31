@@ -3,6 +3,7 @@ import os
 import random
 import re
 from difflib import SequenceMatcher
+from services.evaluator_service import evaluator_service
 
 
 DATASET_PATH = os.path.join(
@@ -166,9 +167,16 @@ def _invalid_domain_result(entry: dict, question_text: str, reason: str) -> dict
         "hint": entry.get("ideal_answer") or "Answer with the core concepts, explanation, and one supporting example.",
         "_evaluation_source": "domain_dataset",
         "_evaluation_reason": "Invalid or insufficient answer." if reason == "too_short_or_noise" else "Off-topic answer.",
+        "_confidence": "low",
         "_matched_question_text": entry.get("question") or question_text,
         "_matched_question_bank_id": entry.get("id"),
     }
+
+
+def _blend_score(primary: float, secondary: float | None, primary_weight: float = 0.7) -> float:
+    if secondary is None:
+        return primary
+    return (primary * primary_weight) + (secondary * (1.0 - primary_weight))
 
 
 def _load_dataset() -> list[dict]:
@@ -339,6 +347,21 @@ def evaluate_domain_answer(
         if len(token) > 2 and token not in _STOPWORDS
     }
 
+    semantic_result = evaluator_service.evaluate_answer(
+        cleaned_transcript,
+        entry.get("ideal_answer", ""),
+        question_text=question_text,
+    )
+    semantic_similarity = None
+    semantic_relevance = None
+    semantic_depth = None
+    semantic_comm = None
+    if semantic_result:
+        semantic_similarity = float(semantic_result.get("similarity_score", 0.0) or 0.0)
+        semantic_relevance = float(semantic_result.get("relevance", 0.0) or 0.0)
+        semantic_depth = float(semantic_result.get("depth", 0.0) or 0.0)
+        semantic_comm = float(semantic_result.get("communication", 0.0) or 0.0)
+
     if ideal_tokens:
         ideal_overlap = (len(ideal_tokens & transcript_tokens) / max(min(len(ideal_tokens), 12), 1)) * 100
     else:
@@ -354,7 +377,7 @@ def evaluate_domain_answer(
     else:
         topic_overlap = 0.0
 
-    concept_alignment = max(keyword_score, ideal_overlap, question_overlap, topic_overlap)
+    concept_alignment = max(keyword_score, ideal_overlap, question_overlap, topic_overlap, semantic_similarity or 0.0)
     if concept_alignment < 8:
         return _invalid_domain_result(entry, question_text, "off_topic")
 
@@ -362,33 +385,56 @@ def evaluate_domain_answer(
     sentence_score = min(sentence_count / 4, 1.0) * 100
     structure_score = min(transcript_word_count / 45, 1.0) * 100
     communication_ceiling = 95 if concept_alignment >= 45 else 55 if concept_alignment >= 20 else 30
-
-    relevance = _clamp(
+    local_relevance = (
         keyword_score * 0.45 +
         ideal_overlap * 0.20 +
         question_overlap * 0.25 +
-        topic_overlap * 0.10,
-        0,
-        97,
+        topic_overlap * 0.10
     )
-    depth = _clamp(
+    local_depth = (
         keyword_score * 0.32 +
         ideal_overlap * 0.28 +
         length_score * 0.20 +
         structure_score * 0.10 +
-        question_overlap * 0.10,
-        0,
-        96,
+        question_overlap * 0.10
     )
+    local_communication = min(
+        communication_ceiling,
+        length_score * 0.22 +
+        sentence_score * 0.12 +
+        structure_score * 0.20 +
+        ideal_overlap * 0.16 +
+        question_overlap * 0.12 +
+        keyword_score * 0.18,
+    )
+
+    relevance = _clamp(_blend_score(local_relevance, semantic_relevance, 0.65), 0, 97)
+    depth = _clamp(_blend_score(local_depth, semantic_depth, 0.70), 0, 96)
+    communication = _clamp(
+        _blend_score(local_communication, semantic_comm, 0.75),
+        0,
+        95,
+    )
+
+    low_confidence = transcript_word_count < 10 or (semantic_similarity is not None and semantic_similarity < 30)
+    if semantic_similarity is not None and semantic_similarity < 15 and question_overlap < 20 and keyword_score < 20:
+        relevance = min(relevance, 18)
+        depth = min(depth, 15)
+        communication = min(communication, 25)
+    elif relevance < 25:
+        depth = min(depth, 25)
+        communication = min(communication, 35)
+    elif relevance < 40:
+        depth = min(depth, 40)
+        communication = min(communication, 50)
+
+    if low_confidence:
+        communication = min(communication, 45)
+
     communication = _clamp(
         min(
-            communication_ceiling,
-            length_score * 0.22 +
-            sentence_score * 0.12 +
-            structure_score * 0.20 +
-            ideal_overlap * 0.16 +
-            question_overlap * 0.12 +
-            keyword_score * 0.18,
+            communication,
+            45 if low_confidence else 95,
         ),
         0,
         95,
@@ -415,11 +461,16 @@ def evaluate_domain_answer(
             "Try answering more directly with the core definitions, tradeoffs, or steps the question is asking for."
         )
 
+    if low_confidence:
+        feedback += " The transcript had limited semantic evidence, so the fallback evaluator kept the score conservative."
+
     tips = []
     if top_missing:
         tips.append(f"Cover these missing concepts explicitly: {', '.join(top_missing[:2])}.")
     if transcript_word_count < 35:
         tips.append("Add one concrete example or tradeoff so the answer has more depth.")
+    if low_confidence:
+        tips.append("Use clearer, more direct language tied to the question so semantic relevance is obvious.")
     tips.append("Use a simple structure: direct answer, explanation, then one supporting detail.")
     tips = tips[:3]
 
@@ -431,7 +482,13 @@ def evaluate_domain_answer(
         "tips": tips,
         "hint": entry.get("ideal_answer") or "Answer with the core concepts, explanation, and one supporting example.",
         "_evaluation_source": "domain_dataset",
-        "_evaluation_reason": "Local fallback scored the answer against the answer-backed domain dataset.",
+        "_evaluation_reason": (
+            "Local fallback used semantic relevance plus domain keywords because Gemini was unavailable."
+            if semantic_result
+            else "Local fallback scored the answer against the answer-backed domain dataset."
+        ),
+        "_confidence": "low" if low_confidence else "medium",
+        "_semantic_similarity": round(semantic_similarity, 1) if semantic_similarity is not None else None,
         "_matched_question_text": entry.get("question") or question_text,
         "_matched_question_bank_id": entry.get("id"),
     }

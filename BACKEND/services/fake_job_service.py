@@ -21,6 +21,7 @@ import re
 import json
 import time
 import requests
+from services.public_web import fetch_public
 import tldextract
 from datetime import datetime, timezone
 from urllib.parse import urlparse
@@ -70,7 +71,7 @@ SCAM_TAXONOMY = [
 # Regex patterns for red-flag detection (28+ patterns, 8 categories)
 PATTERNS = [
     {
-        "re": r"urgent(ly)?|limited time|act now|only \d+ spots?|first come first|apply (today|now|immediately)|don['\u2019]t miss",
+        "re": r"urgent(ly)?|limited time|limited vacancies|act now|only \d+ spots?|first come first|apply (today|now|immediately|fast)|don['\u2019]t miss",
         "flag": "Unusual urgency / pressure tactics",
         "severity": "high",
         "category": "Psychological Pressure",
@@ -107,7 +108,7 @@ PATTERNS = [
         "category": "Qualification Red Flag",
     },
     {
-        "re": r"passive income|financial freedom|earn.{0,20}guaranteed|income.{0,10}guaranteed|make \$\d+ (daily|per day)",
+        "re": r"passive income|financial freedom|earn.{0,20}guaranteed|income.{0,10}guaranteed|payments? guaranteed|weekly payments? guaranteed|guaranteed weekly payments?|make \$\d+ (daily|per day)",
         "flag": "Guaranteed income / passive money claims",
         "severity": "high",
         "category": "Misleading Promise",
@@ -131,6 +132,24 @@ PATTERNS = [
         "category": "Work-From-Home Scam",
     },
     {
+        "re": r"no interview required|without interview|direct joining|instant joining|selection guaranteed",
+        "flag": "No interview or guaranteed selection",
+        "severity": "high",
+        "category": "Hiring Process Red Flag",
+    },
+    {
+        "re": r"joining bonus|welcome bonus|signup bonus|signing bonus",
+        "flag": "Bonus used as recruitment bait",
+        "severity": "medium",
+        "category": "Misleading Promise",
+    },
+    {
+        "re": r"(?:mobile|laptop).{0,35}(?:simple|easy|typing|data entry)|(?:simple|easy).{0,35}(?:mobile|laptop)",
+        "flag": "Low-skill mobile/laptop work pitch",
+        "severity": "medium",
+        "category": "Work-From-Home Scam",
+    },
+    {
         "re": r"(forward|transfer).{0,30}(fund|money|payment|amount).{0,20}(account|client|customer)",
         "flag": "Money mule / fund transfer instructions",
         "severity": "critical",
@@ -149,7 +168,7 @@ SAL_LIMITS = {"day_max": 400, "week_max": 4000}
 
 # Severity → score mapping
 SEVERITY_SCORES = {"critical": 30, "high": 18, "medium": 9, "low": 4}
-SEVERITY_BOOST  = {"critical": 14, "high": 7, "medium": 3, "low": 1}
+SEVERITY_BOOST  = {"critical": 18, "high": 10, "medium": 4, "low": 1}
 
 # Personal email domains
 PERSONAL_DOMAINS = {
@@ -241,8 +260,8 @@ class FakeJobService:
     def fetch_url(self, url):
         """Fetch and extract text from a job posting URL."""
         try:
-            r = requests.get(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edge/120.0.0.0"}, timeout=12)
-            soup = BeautifulSoup(r.text, "html.parser")
+            _, html = fetch_public(url)
+            soup = BeautifulSoup(html, "html.parser")
 
             # Prune noisy tags
             to_remove = ["script", "style", "nav", "footer", "header", "aside", "form", "button", "svg", "noscript", "iframe"]
@@ -313,6 +332,13 @@ class FakeJobService:
 
         # 3. Salary Detection
         m = re.search(r'\$[\d,]+[\s\-–]+\$?[\d,]+|\$[\d,]+\s*(?:per|\/|a)\s*(?:hour|year|month|week|day)', text, re.I)
+        if not m:
+            currency = r'(?:\$|₹|rs\.?|inr)'
+            m = re.search(
+                rf'{currency}\s*[\d,]+(?:\s*[-–—]\s*{currency}?\s*[\d,]+)?\s*(?:per|/|a)?\s*(?:hour|year|month|week|day|hr|yr|mo)?',
+                text,
+                re.I,
+            )
         out["salary"] = m.group(0).strip() if m else None
 
         return out
@@ -401,6 +427,10 @@ class FakeJobService:
                 dims["language"] = min(100, sum(SEVERITY_SCORES.get(f["severity"], 0) for f in nlp_flags))
                 dims["urgency"]  = 82 if any(f["category"] == "Psychological Pressure" for f in nlp_flags) else 5
                 dims["data"]     = 88 if any(f["category"] == "Data Harvesting" for f in nlp_flags) else 4
+                if any(f["category"] == "Contact Legitimacy" for f in nlp_flags):
+                    dims["contact"] = max(dims["contact"], 80)
+                if any(f["category"] == "Hiring Process Red Flag" for f in nlp_flags):
+                    dims["requirements"] = max(dims["requirements"], 74)
 
                 # ── Layer 3: WHOIS Domain Age ─────────────────────
                 extracted_domains = self._extract_domains(job_text)
@@ -484,7 +514,8 @@ class FakeJobService:
                         dims[k] = max(dims[k], v)
 
                 # Requirements heuristic
-                dims["requirements"] = (
+                dims["requirements"] = max(
+                    dims["requirements"],
                     5 if re.search(r'requirements?|qualifications?|experience|skills?', job_text, re.I)
                     else 55
                 )
@@ -650,16 +681,13 @@ class FakeJobService:
                 if domain in PERSONAL_DOMAINS or domain in INFRA_DOMAINS:
                     continue
                 try:
-                    r = requests.head(f"https://{domain}",
-                                     timeout=6, allow_redirects=True,
-                                     headers={"User-Agent": "Mozilla/5.0"})
-
-                    if r.status_code >= 400:
+                    status, _ = fetch_public(f"https://{domain}", method="HEAD", timeout=6)
+                    if status >= 400:
                         out.append({
-                            "flag": f"Company website returns error ({r.status_code}): {domain}",
+                            "flag": f"Company website returns error ({status}): {domain}",
                             "severity": "medium",
                             "category": "Company Verification",
-                            "evidence": f"The website {domain} returned HTTP {r.status_code}. "
+                            "evidence": f"The website {domain} returned HTTP {status}. "
                                         f"Legitimate companies maintain functional websites.",
                         })
                 except requests.exceptions.SSLError:
@@ -812,6 +840,32 @@ class FakeJobService:
     # ── Salary static checks ──────────────────────────────────
     def _check_salary(self, text):
         out = []
+        low_skill_role = re.search(r'\b(data entry|typing|work from home|fresher|10th pass|no experience)\b', text, re.I)
+        low_effort_hours = re.search(r'\b(?:only\s*)?\d+\s*[-–—]\s*\d+\s*hours?\s+per\s+day\b', text, re.I)
+
+        rupee_monthly = re.search(
+            r'(?:₹|rs\.?|inr)\s*([\d,]+)\s*(?:[-–—]\s*(?:₹|rs\.?|inr)?\s*([\d,]+))?\s*(?:per|/|a)?\s*(?:month|monthly|pm|per month)?',
+            text,
+            re.I,
+        )
+        if rupee_monthly:
+            low = int(rupee_monthly.group(1).replace(",", ""))
+            high = int((rupee_monthly.group(2) or rupee_monthly.group(1)).replace(",", ""))
+            amount = max(low, high)
+            if amount >= 50000 and low_skill_role:
+                out.append({
+                    "flag": f"Unusually high monthly pay for low-skill work: ₹{amount:,}",
+                    "severity": "high",
+                    "category": "Salary Anomaly",
+                    "evidence": rupee_monthly.group(0),
+                })
+            elif amount >= 30000 and low_skill_role and low_effort_hours:
+                out.append({
+                    "flag": f"Too-good-to-be-true part-time pay: ₹{amount:,}/month",
+                    "severity": "high",
+                    "category": "Salary Anomaly",
+                    "evidence": rupee_monthly.group(0),
+                })
 
         m = re.search(r'\$?([\d,]+)\s*(?:per|\/|a)\s*(?:day|daily)', text, re.I)
         if m and int(m.group(1).replace(",", "")) > SAL_LIMITS["day_max"]:
@@ -838,6 +892,24 @@ class FakeJobService:
     # ── Contact checks ────────────────────────────────────────
     def _check_contact(self, text):
         out = []
+        m = re.search(r'(?:contact\s+)?(?:hr\s+)?directly\s+on\s+whatsapp|whatsapp|telegram', text, re.I)
+        if m:
+            out.append({
+                "flag": "Recruiter directs candidates to messaging app",
+                "severity": "high",
+                "category": "Contact Legitimacy",
+                "evidence": m.group(0),
+            })
+
+        m = re.search(r'(?:contact|call|message)\s+(?:hr|recruiter)?\s*(?:directly\s*)?(?:on\s*)?(?:\+?\d[\d\sXx-]{8,})', text, re.I)
+        if m:
+            out.append({
+                "flag": "Direct phone contact instead of official application channel",
+                "severity": "medium",
+                "category": "Contact Legitimacy",
+                "evidence": m.group(0),
+            })
+
         for m in re.finditer(r'[\w.\-+]+@([\w.\-]+\.[a-z]{2,})', text, re.I):
             if m.group(1).lower() in PERSONAL_DOMAINS:
                 out.append({
@@ -1009,7 +1081,34 @@ Scoring: 0=clean, 100=definite fraud."""
     def _compute_score(self, dims, flags):
         base  = sum(dims.get(k, 0) * w for k, w in WEIGHTS.items())
         boost = sum(SEVERITY_BOOST.get(f["severity"], 0) for f in flags)
-        return min(100, int(base + boost))
+        score = base + boost
+
+        severities = [f.get("severity") for f in flags]
+        categories = {f.get("category") for f in flags}
+        flag_text = " ".join(f.get("flag", "") for f in flags).lower()
+        critical_count = severities.count("critical")
+        high_count = severities.count("high")
+
+        has_fee = "upfront payment" in flag_text or "fee required" in flag_text or "financial fraud" in categories
+        has_contact_app = "Contact Legitimacy" in categories
+        has_no_interview = "Hiring Process Red Flag" in categories
+        has_salary_bait = "Salary Anomaly" in categories or "Salary Benchmark" in categories
+        has_wfh_easy = "Work-From-Home Scam" in categories
+
+        if critical_count >= 1 and high_count >= 2:
+            score = max(score, 75)
+        if critical_count >= 1 and len(flags) >= 4:
+            score = max(score, 70)
+        if has_fee:
+            score = max(score, 65)
+        if has_fee and (has_contact_app or has_no_interview):
+            score = max(score, 82)
+        if has_fee and has_contact_app and has_no_interview:
+            score = max(score, 88)
+        if has_salary_bait and has_wfh_easy and has_contact_app:
+            score = max(score, 72)
+
+        return min(100, int(score))
 
     # ── Fallback summary ──────────────────────────────────────
     def _infer_summary(self, flags, score):

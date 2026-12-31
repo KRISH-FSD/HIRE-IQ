@@ -4,6 +4,9 @@
 # --- Environment & Secrets ---
 .env
 .env.local
+.firebase/
+firebase-debug*.log
+BACKEND/uploads/
 .env.*.local
 *.env
 **/.env
