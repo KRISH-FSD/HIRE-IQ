@@ -30,4 +30,6 @@ COPY --chown=hireiq:hireiq BACKEND/ ./
 COPY --from=web /web/dist ./dist
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=120s CMD python -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:'+os.environ['PORT']+'/api/health', timeout=4)"
-CMD ["python", "app.py"]
+# Prepare the Railway volume, then drop privileges before starting Flask.
+USER root
+ENTRYPOINT ["python", "-I", "/app/docker_start.py"]

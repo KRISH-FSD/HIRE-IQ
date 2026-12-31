@@ -7,6 +7,8 @@ load_dotenv()
 class Config:
     # ── Database ──────────────────────────────────────────────
     SQLALCHEMY_DATABASE_URI = os.getenv("DATABASE_URL") or os.getenv("MYSQL_URL")
+    if not SQLALCHEMY_DATABASE_URI and os.getenv("FIREBASE_HOSTING") != "1":
+        SQLALCHEMY_DATABASE_URI = "sqlite:///hireiq.sqlite"
     if SQLALCHEMY_DATABASE_URI and SQLALCHEMY_DATABASE_URI.startswith("mysql://"):
         SQLALCHEMY_DATABASE_URI = SQLALCHEMY_DATABASE_URI.replace("mysql://", "mysql+pymysql://", 1)
     SQLALCHEMY_TRACK_MODIFICATIONS = False
@@ -56,7 +58,12 @@ class Config:
             raise ValueError("Set ALLOWED_ORIGINS to explicit HTTPS origins")
         if not JWT_SECRET_KEY or len(JWT_SECRET_KEY) < 32:
             raise ValueError("Supply a strong JWT_SECRET_KEY of at least 32 characters")
-        if not SQLALCHEMY_DATABASE_URI or SQLALCHEMY_DATABASE_URI.startswith("sqlite"):
+        if not SQLALCHEMY_DATABASE_URI or (FIREBASE_HOSTING and SQLALCHEMY_DATABASE_URI.startswith("sqlite")):
             raise ValueError("Supply a persistent DATABASE_URL")
-        SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True, "pool_recycle": 1200}
+        if SQLALCHEMY_DATABASE_URI.startswith("sqlite"):
+            if SQLALCHEMY_DATABASE_URI.endswith(":memory:") or SQLALCHEMY_DATABASE_URI == "sqlite://":
+                raise ValueError("Use a file-backed SQLite database in production")
+            SQLALCHEMY_ENGINE_OPTIONS = {"connect_args": {"timeout": 15}}
+        else:
+            SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True, "pool_recycle": 1200}
         RATELIMIT_STORAGE_URI = os.getenv("REDIS_URL") or "memory://"

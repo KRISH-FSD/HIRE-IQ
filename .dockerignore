@@ -6,6 +6,7 @@
 !FRONTEND/public/**
 !BACKEND/requirements.txt
 !BACKEND/app.py
+!BACKEND/docker_start.py
 !BACKEND/config.py
 !BACKEND/extensions.py
 !BACKEND/frontend.py
