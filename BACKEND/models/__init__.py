@@ -35,6 +35,7 @@ class User(db.Model):
             "name": self.name,
             "email": self.email,
             "mobile": self.mobile,
+            "is_guest": bool(self.email and self.email.endswith("@guest.hireiq.local")),
             "created_at": self.created_at.isoformat() if self.created_at else None
         }
 

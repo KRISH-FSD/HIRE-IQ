@@ -72,9 +72,9 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-    opacity: 0.6; /* Subdued for darker theme */
-    mix-blend-mode: luminosity; /* gives it a stylized moody look */
-    filter: sepia(1) hue-rotate(240deg) saturate(3); /* shift toward purples / blues */
+    opacity: 0.45;
+    mix-blend-mode: multiply;
+    filter: saturate(1.1);
 }
 
 /* We'll use a CSS gradient overlay to make it look cool */
@@ -82,7 +82,7 @@
     content: '';
     position: absolute;
     inset: 0;
-    background: linear-gradient(135deg, rgba(124, 58, 237, 0.4), rgba(15, 23, 42, 0.8));
+    background: linear-gradient(135deg, rgba(124, 58, 237, 0.22), rgba(241, 245, 249, 0.88));
     z-index: 1;
 }
 
@@ -110,7 +110,7 @@
     color: var(--text-main);
     text-decoration: none;
     font-weight: 800;
-    background: linear-gradient(90deg, #fff, var(--primary));
+    background: linear-gradient(90deg, #1e1b4b, var(--primary));
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
 }
@@ -502,7 +502,7 @@
     align-items: center;
     justify-content: center;
     padding: 24px;
-    background: rgba(6, 10, 24, 0.72);
+    background: rgba(15, 23, 42, 0.32);
     backdrop-filter: blur(12px);
 }
 
@@ -510,9 +510,9 @@
     width: min(100%, 440px);
     padding: 28px;
     border-radius: 24px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    background: linear-gradient(180deg, rgba(18, 24, 45, 0.96), rgba(12, 18, 36, 0.98));
-    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.42);
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    box-shadow: 0 24px 70px rgba(15, 23, 42, 0.16);
 }
 
 .otp-modal__header {
@@ -549,7 +549,7 @@
     width: 34px;
     height: 34px;
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.06);
+    background: #f1f5f9;
     font-size: 14px;
 }
 

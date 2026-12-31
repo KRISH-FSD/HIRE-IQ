@@ -4,11 +4,11 @@
 
 .hq-footer {
     position: relative;
-    background: #0a0a0a;
-    color: #ffffff;
+    background: #f8fafc;
+    color: #1e293b;
     overflow: hidden;
     padding-top: 4rem;
-    border-top: 1px solid rgba(255, 255, 255, 0.05);
+    border-top: 1px solid #e2e8f0;
 }
 
 /* ── Ambient Background Glows ── */
@@ -34,8 +34,8 @@
     position: absolute;
     inset: 0;
     background-image:
-        linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+        linear-gradient(rgba(15, 23, 42, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(15, 23, 42, 0.03) 1px, transparent 1px);
     background-size: 40px 40px;
     mask-image: radial-gradient(ellipse at center, black 40%, transparent 80%);
     -webkit-mask-image: radial-gradient(ellipse at center, black 40%, transparent 80%);
@@ -56,14 +56,14 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    background: linear-gradient(145deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.01));
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
     backdrop-filter: blur(20px);
     -webkit-backdrop-filter: blur(20px);
     border-radius: 24px;
     padding: 3.5rem 4rem;
     margin-bottom: 5rem;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.06);
     gap: 2rem;
 }
 
@@ -89,7 +89,7 @@
 
 .hq-footer__cta-desc {
     font-size: 1.1rem;
-    color: rgba(255, 255, 255, 0.6);
+    color: #64748b;
     line-height: 1.6;
     margin: 0;
 }
@@ -102,24 +102,24 @@
 
 .hq-footer__input {
     flex: 1;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
     border-radius: 14px;
     padding: 1.2rem 1.5rem;
     font-size: 1rem;
-    color: #fff;
+    color: #1e293b;
     outline: none;
     transition: all 0.3s ease;
 }
 
 .hq-footer__input::placeholder {
-    color: rgba(255, 255, 255, 0.3);
+    color: #94a3b8;
 }
 
 .hq-footer__input:focus {
-    background: rgba(255, 255, 255, 0.08);
-    border-color: rgba(168, 85, 247, 0.5);
-    box-shadow: 0 0 0 4px rgba(168, 85, 247, 0.15);
+    background: #ffffff;
+    border-color: rgba(109, 40, 217, 0.5);
+    box-shadow: 0 0 0 4px rgba(109, 40, 217, 0.12);
 }
 
 .hq-footer__btn {
@@ -145,7 +145,7 @@
    ═══════════════════════════════════════ */
 .hq-footer__divider {
     height: 1px;
-    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.1), transparent);
+    background: linear-gradient(90deg, transparent, #cbd5e1, transparent);
     margin-bottom: 5rem;
 }
 
@@ -192,12 +192,12 @@
     font-size: 1.6rem;
     font-weight: 800;
     letter-spacing: -0.04em;
-    color: #fff;
+    color: #1e293b;
 }
 
 .hq-footer__brand-desc {
     font-size: 1.05rem;
-    color: rgba(255, 255, 255, 0.5);
+    color: #64748b;
     line-height: 1.7;
     max-width: 340px;
     margin: 0;
@@ -217,9 +217,9 @@
     width: 44px;
     height: 44px;
     border-radius: 12px;
-    background: rgba(255, 255, 255, 0.03);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    color: rgba(255, 255, 255, 0.6);
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    color: #475569;
     transition: all 0.3s ease;
 }
 
@@ -245,7 +245,7 @@
 .hq-footer__col h4 {
     font-size: 0.85rem;
     font-weight: 700;
-    color: #fff;
+    color: #1e293b;
     text-transform: uppercase;
     letter-spacing: 0.15em;
     margin: 0 0 1.5rem;
@@ -261,7 +261,7 @@
 }
 
 .hq-footer__col a {
-    color: rgba(255, 255, 255, 0.5);
+    color: #64748b;
     text-decoration: none;
     font-size: 1rem;
     transition: all 0.3s ease;
@@ -281,9 +281,9 @@
     align-items: center;
     justify-content: space-between;
     padding: 2rem 0;
-    border-top: 1px solid rgba(255, 255, 255, 0.05);
+    border-top: 1px solid #e2e8f0;
     font-size: 0.9rem;
-    color: rgba(255, 255, 255, 0.4);
+    color: #64748b;
 }
 
 .hq-footer__bottom p {
@@ -297,13 +297,13 @@
 }
 
 .hq-footer__legal a {
-    color: rgba(255, 255, 255, 0.4);
+    color: #64748b;
     text-decoration: none;
     transition: color 0.3s ease;
 }
 
 .hq-footer__legal a:hover {
-    color: #fff;
+    color: #6d28d9;
 }
 
 /* ═══════════════════════════════════════

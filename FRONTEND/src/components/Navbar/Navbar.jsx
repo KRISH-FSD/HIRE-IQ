@@ -9,20 +9,16 @@ import {
   BarChart3,
   FileText,
   Mic2,
-  Sun,
-  Moon,
   Layout,
   User,
   LogOut,
 } from "lucide-react";
-import { useTheme } from "../../context/ThemeContext";
 
 const Navbar = ({ hideTop = false }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const { isLightMode, toggleTheme } = useTheme();
   const navRef = useRef(null);
   const location = useLocation();
 
@@ -75,11 +71,7 @@ const Navbar = ({ hideTop = false }) => {
     <>
       {!hideTop && (
         <nav className={`navbar ${scrolled ? "navbar-scrolled" : ""}`} ref={navRef}>
-          <div className="nav-shell-left">
-            <button className="theme-toggle-btn desktop-theme-btn" onClick={toggleTheme} aria-label="Toggle theme">
-              {isLightMode ? <Moon size={18} /> : <Sun size={18} />}
-            </button>
-          </div>
+          <div className="nav-shell-left" />
 
           <div className="nav-shell-center">
             <div className="nav-primary-switch" role="navigation" aria-label="Primary navigation">
@@ -243,11 +235,6 @@ const Navbar = ({ hideTop = false }) => {
             </div>
 
             <div className="nav-auth-mobile">
-              <button className="theme-toggle-btn mobile-theme-btn" onClick={toggleTheme} aria-label="Toggle theme">
-                {isLightMode ? <Moon size={20} /> : <Sun size={20} />}
-                <span>{isLightMode ? "Dark Mode" : "Light Mode"}</span>
-              </button>
-              <div className="nav-divider"></div>
               {isAuthenticated ? (
                 <>
                   <Link to="/dashboard" className="nav-user-info" onClick={closeMobileMenu}>

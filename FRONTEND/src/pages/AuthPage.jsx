@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import api from "../services/api";
 import { gsap } from "gsap";
@@ -25,7 +25,9 @@ const passwordRules = [
 
 export default function AuthPage() {
     const navigate = useNavigate();
-    const { login, isAuthenticated } = useAuth();
+    const location = useLocation();
+    const { login, loginAsGuest, isAuthenticated } = useAuth();
+    const redirectTarget = location.state?.from?.pathname || "/dashboard";
 
     const [isLogin, setIsLogin] = useState(true);
     const [formData, setFormData] = useState({
@@ -93,8 +95,8 @@ export default function AuthPage() {
     });
 
     useEffect(() => {
-        if (isAuthenticated) navigate("/");
-    }, [isAuthenticated, navigate]);
+        if (isAuthenticated) navigate(redirectTarget, { replace: true });
+    }, [isAuthenticated, navigate, redirectTarget]);
 
     useEffect(() => {
         if (otpCooldown <= 0) return undefined;
@@ -265,6 +267,21 @@ export default function AuthPage() {
         }
     };
 
+    const handleGuestLogin = async () => {
+        setIsSubmitting(true);
+        setErrorMsg("");
+        setSuccessMsg("");
+        try {
+            const guestUser = await loginAsGuest();
+            setSuccessMsg(`Signed in as ${guestUser?.name || "Guest"}. Redirecting...`);
+            navigate(redirectTarget, { replace: true });
+        } catch (err) {
+            setErrorMsg(err.response?.data?.message || "Guest login failed. Please try again.");
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
+
     const handleSubmit = async (e) => {
         e.preventDefault();
         setErrorMsg("");
@@ -428,6 +445,16 @@ export default function AuthPage() {
                                 {isSubmitting || isRequestingOtp
                                     ? "Processing..."
                                     : (isLogin ? "Login" : "Send Verification Code")}
+                            </button>
+
+                            <button
+                                type="button"
+                                className="btn-google-modern"
+                                style={{ marginTop: '10px' }}
+                                onClick={handleGuestLogin}
+                                disabled={isSubmitting || isRequestingOtp}
+                            >
+                                <span>Continue as Guest (Temporary)</span>
                             </button>
                         </form>
 

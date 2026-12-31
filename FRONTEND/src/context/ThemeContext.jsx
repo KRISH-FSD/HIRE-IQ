@@ -1,25 +1,17 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useEffect } from 'react';
 
 const ThemeContext = createContext();
 
 export const ThemeProvider = ({ children }) => {
-    const [isLightMode, setIsLightMode] = useState(() => {
-        return localStorage.getItem("theme") === "light";
-    });
+    const isLightMode = true;
 
     useEffect(() => {
-        if (isLightMode) {
-            document.body.classList.add("light-mode");
-            localStorage.setItem("theme", "light");
-        } else {
-            document.body.classList.remove("light-mode");
-            localStorage.setItem("theme", "dark");
-        }
-    }, [isLightMode]);
+        document.body.classList.add("light-mode");
+        localStorage.setItem("theme", "light");
+    }, []);
 
-    const toggleTheme = () => {
-        setIsLightMode(prev => !prev);
-    };
+    const toggleTheme = () => {};
+    const setIsLightMode = () => {};
 
     return (
         <ThemeContext.Provider value={{ isLightMode, toggleTheme, setIsLightMode }}>

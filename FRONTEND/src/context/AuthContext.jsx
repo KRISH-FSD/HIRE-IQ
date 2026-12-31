@@ -44,6 +44,15 @@ export const AuthProvider = ({ children }) => {
         setIsAuthenticated(true);
     };
 
+    const loginAsGuest = async () => {
+        const res = await api.post("/api/auth/guest");
+        const guestUser = res.data?.user || null;
+        if (guestUser) localStorage.setItem("hireiq_user", JSON.stringify(guestUser));
+        setUser(guestUser);
+        setIsAuthenticated(true);
+        return guestUser;
+    };
+
     const logout = async () => {
         try {
             await api.post("/api/auth/logout");
@@ -57,7 +66,7 @@ export const AuthProvider = ({ children }) => {
     };
 
     return (
-        <AuthContext.Provider value={{ user, isAuthenticated, isLoading, login, logout }}>
+        <AuthContext.Provider value={{ user, isAuthenticated, isLoading, login, loginAsGuest, logout }}>
             {children}
         </AuthContext.Provider>
     );

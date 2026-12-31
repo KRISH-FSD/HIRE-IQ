@@ -13,6 +13,8 @@ from services.email_service import send_otp_email
 import re
 import random
 import hashlib
+import secrets
+import uuid
 from google.oauth2 import id_token
 from google.auth.transport import requests as google_requests
 from flask import current_app, Blueprint, request, jsonify, make_response
@@ -383,3 +385,42 @@ def logout():
     resp = jsonify({"message": "Logged out successfully"})
     unset_jwt_cookies(resp)
     return resp, 200
+
+
+# ══════════════════════════════════════════════════════════════════
+#  GUEST LOGIN (temporary unique session)
+# ══════════════════════════════════════════════════════════════════
+
+@auth_bp.route("/guest", methods=["POST"])
+@limiter.limit("30 per hour")
+def guest_login():
+    """Create a unique temporary guest account and issue auth cookies."""
+    try:
+        guest_user = None
+        for _ in range(5):
+            suffix = uuid.uuid4().hex[:10]
+            username = f"guest_{suffix}"
+            email = f"{username}@guest.hireiq.local"
+            if not User.query.filter((User.username == username) | (User.email == email)).first():
+                tag = suffix[:4].upper()
+                random_password = bcrypt.generate_password_hash(secrets.token_urlsafe(32)).decode("utf-8")
+                guest_user = User(
+                    first_name="Guest",
+                    last_name=tag,
+                    username=username,
+                    name=f"Guest {tag}",
+                    email=email,
+                    mobile="",
+                    password=random_password,
+                )
+                break
+
+        if not guest_user:
+            return jsonify({"message": "Could not allocate a unique guest session. Please try again."}), 500
+
+        db.session.add(guest_user)
+        db.session.commit()
+        return _issue_login_response(guest_user, "Guest session created", 201)
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({"message": f"Guest login failed: {str(e)}"}), 500

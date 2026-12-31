@@ -1,11 +1,11 @@
 :root {
-  --dash-bg: #0a0b0d;
-  --dash-card: rgba(255, 255, 255, 0.03);
-  --dash-border: rgba(255, 255, 255, 0.08);
-  --dash-accent: #10b981;
-  --dash-accent-glow: rgba(16, 185, 129, 0.15);
-  --dash-text-pri: #ffffff;
-  --dash-text-sec: #94a3b8;
+  --dash-bg: #f1f5f9;
+  --dash-card: #ffffff;
+  --dash-border: #e2e8f0;
+  --dash-accent: #6d28d9;
+  --dash-accent-glow: rgba(109, 40, 217, 0.16);
+  --dash-text-pri: #1e293b;
+  --dash-text-sec: #64748b;
 }
 
 .dashboard-container {
@@ -49,10 +49,7 @@
 .welcome-section h1 {
   font-size: 2.5rem;
   font-weight: 800;
-  background: linear-gradient(135deg, #fff 0%, #94a3b8 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
+  color: var(--dash-text-pri);
   margin-bottom: 0.5rem;
 }
 
@@ -68,7 +65,7 @@
 
 .btn-primary {
   background: var(--dash-accent);
-  color: #000;
+  color: #ffffff;
   padding: 0.8rem 1.5rem;
   border-radius: 12px;
   font-weight: 600;
@@ -84,7 +81,7 @@
 .btn-primary:hover {
   transform: translateY(-2px);
   box-shadow: 0 8px 25px var(--dash-accent-glow);
-  background: #059669;
+  background: #5b21b6;
 }
 
 /* Stats Grid */
@@ -173,14 +170,14 @@
   align-items: center;
   justify-content: space-between;
   padding: 1.2rem;
-  background: rgba(255, 255, 255, 0.02);
+  background: #f8fafc;
   border: 1px solid var(--dash-border);
   border-radius: 16px;
   transition: all 0.3s ease;
 }
 
 .activity-item:hover {
-  background: rgba(255, 255, 255, 0.04);
+  background: #f1f5f9;
   transform: translateX(5px);
 }
 
@@ -241,7 +238,7 @@
 
 .tool-card {
   padding: 1.5rem;
-  background: rgba(255, 255, 255, 0.02);
+  background: #f8fafc;
   border: 1px solid var(--dash-border);
   border-radius: 18px;
   text-decoration: none;
@@ -253,7 +250,7 @@
 
 .tool-card:hover {
   border-color: var(--dash-accent);
-  background: rgba(16, 185, 129, 0.05);
+  background: rgba(109, 40, 217, 0.05);
   transform: translateY(-3px);
 }
 
